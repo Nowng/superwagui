@@ -1,0 +1,139 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type {
+  AuditEvent,
+  GateId,
+  GateOutcome,
+  OverrideRecord,
+  PipelineContext,
+  PipelineState,
+  TransitionResult,
+} from '@superwagui/core';
+import { canAdvance, legalNext } from './state-machine.js';
+import { GATE_BY_TARGET, evaluateGates } from './gates.js';
+
+export interface StatusReport {
+  state: PipelineState;
+  legalNext: PipelineState[];
+  blocked: { to: PipelineState; gates: { id: GateId; reason?: string }[] }[];
+}
+
+export class Pipeline {
+  private _state: PipelineState;
+  private _ctx: PipelineContext;
+  private _audit: AuditEvent[] = [];
+
+  // The constructor intentionally does NOT enforce legality or gates — any
+  // initial state is allowed (tests and Pipeline.load rely on this). Only
+  // advance() performs the legality check and gate evaluation.
+  constructor(ctx: Partial<PipelineContext> & { state?: PipelineState } = {}) {
+    this._state = ctx.state ?? 'IDLE';
+    this._ctx = {
+      designApproved: false,
+      specIds: [],
+      tasks: [],
+      overrides: [],
+      ...ctx,
+    };
+  }
+
+  get state(): PipelineState {
+    return this._state;
+  }
+
+  get context(): PipelineContext {
+    return this._ctx;
+  }
+
+  get legalNext(): PipelineState[] {
+    return legalNext(this._state);
+  }
+
+  advance(to: PipelineState): TransitionResult {
+    const from = this._state;
+    if (!canAdvance(from, to)) {
+      return {
+        ok: false,
+        code: 'ILLEGAL_TRANSITION',
+        message: `${from} → ${to} is not a legal transition`,
+        current: from,
+      };
+    }
+    const gates = GATE_BY_TARGET[to] ?? [];
+    const outcomes = evaluateGates(gates, this._ctx);
+    const failures = outcomes
+      .map((o, i) => ({ o, id: gates[i] }))
+      .filter((x) => !x.o.passed);
+    if (failures.length > 0) {
+      return {
+        ok: false,
+        code: 'GATE_BLOCKED',
+        message: `gate(s) ${failures.map((f) => f.id).join(', ')} blocked ${to}`,
+        current: from,
+      };
+    }
+    // Success: mutate state, then audit. No partial transitions.
+    this._state = to;
+    this._audit.push({
+      type: 'advance',
+      at: new Date().toISOString(),
+      detail: { from, to },
+    });
+    return { ok: true, from, to };
+  }
+
+  // Upstream decision (c): addOverride both records the override on the
+  // context AND writes a distinct `override` audit event, so overrides are
+  // always visible in the audit log.
+  addOverride(record: OverrideRecord): void {
+    this._ctx.overrides.push(record);
+    this.recordAudit({
+      type: 'override',
+      at: record.at,
+      detail: { gate: record.gate, by: record.by, reason: record.reason },
+    });
+  }
+
+  recordAudit(event: AuditEvent): void {
+    this._audit.push(event);
+  }
+
+  auditLog(): AuditEvent[] {
+    return this._audit;
+  }
+
+  // Phase 1 choice: JSON session file at .superwagui/session.json.
+  // Future phases may swap the persistence backend.
+  // Note: JSON drops non-serializable ctx members (e.g. specExists function).
+  save(path: string): void {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify({ state: this._state, ctx: this._ctx }, null, 2), 'utf8');
+  }
+
+  static load(path: string): Pipeline {
+    const raw = readFileSync(path, 'utf8');
+    const data = JSON.parse(raw) as { state?: PipelineState; ctx?: Partial<PipelineContext> };
+    if (!data || typeof data !== 'object' || !data.state) {
+      throw new Error(`invalid session file: ${path}`);
+    }
+    return new Pipeline({ state: data.state, ...(data.ctx ?? {}) });
+  }
+
+  // Answers "which next states are reachable and what blocks the rest"
+  // (Review Focus #5).
+  status(): StatusReport {
+    const next = legalNext(this._state);
+    const blocked: StatusReport['blocked'] = [];
+    for (const to of next) {
+      const gates = GATE_BY_TARGET[to] ?? [];
+      if (gates.length === 0) continue;
+      const outcomes = evaluateGates(gates, this._ctx);
+      const failures: { id: GateId; reason?: string }[] = [];
+      outcomes.forEach((o: GateOutcome, i: number) => {
+        if (!o.passed) failures.push({ id: gates[i], reason: o.reason });
+      });
+      if (failures.length > 0) blocked.push({ to, gates: failures });
+    }
+    return { state: this._state, legalNext: next, blocked };
+  }
+}
