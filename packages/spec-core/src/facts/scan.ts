@@ -147,7 +147,7 @@ export function scanRepo(opts: ScanOptions): ScanResult {
 /** Read a facts file; throws a clear message on missing or invalid content. */
 export function loadFacts(outPath: string): FactsFile {
   if (!existsSync(outPath)) {
-    throw new Error(`facts file not found: ${outPath}; run wg_scan(root=...) or pass factsPath`);
+    throw new Error(`facts file not found: ${outPath}; run swg_scan(root=...) or pass factsPath`);
   }
   let parsed: unknown;
   try {

@@ -393,7 +393,7 @@ export interface ExportDossierResult {
 
 /**
  * Load a spec store and render the requested format(s) into outDir.
- * Shared by the CLI script and the wg_export_dossier MCP tool.
+ * Shared by the CLI script and the swg_export_dossier MCP tool.
  * Fails loudly: missing outDir, invalid format, or a store root without
  * specs/ all throw — no silent empty dossier.
  */
