@@ -1,9 +1,10 @@
-// Phase 1 status CLI + Phase 2 validation subcommands + Phase 3 verify/override.
+// Phase 1 status CLI + Phase 2 validation subcommands + Phase 3 verify/override + Phase 4 advance.
 // Usage: npx tsx packages/orchestration/src/cli.ts status
 //        npx tsx packages/orchestration/src/cli.ts validate-specs <drafts.json>
 //        npx tsx packages/orchestration/src/cli.ts validate-plan <plan.json>
 //        npx tsx packages/orchestration/src/cli.ts verify [--store <root>] [--test-cmd <cmd>]
 //        npx tsx packages/orchestration/src/cli.ts override <gate> --by <who> --reason <text>
+//        npx tsx packages/orchestration/src/cli.ts advance <STATE>
 // Loads .superwagui/session.json from the current working directory; with no
 // session file, reports a fresh IDLE pipeline.
 import { execFileSync } from 'node:child_process';
@@ -17,10 +18,12 @@ import {
   scanRepo,
   verifyStoreSpecs,
 } from '@superwagui/spec-core';
-import { GATES } from './gates.js';
+import { GATES, GATE_BY_TARGET, evaluateGates } from './gates.js';
 import { Pipeline } from './pipeline.js';
+import { PIPELINE_STATES, legalNext } from './state-machine.js';
 import { validatePlanBinding, validateSpecDrafts } from './spec-binding.js';
 import { runVerification } from './verification.js';
+import type { PipelineState } from '@superwagui/core';
 
 const SESSION_RELATIVE = join('.superwagui', 'session.json');
 
@@ -80,8 +83,12 @@ function main(argv: string[]): void {
     runOverride(argv.slice(1));
     return;
   }
+  if (subcommand === 'advance') {
+    runAdvance(argv.slice(1));
+    return;
+  }
   process.stderr.write(
-    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", or "override"\n`,
+    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", or "advance"\n`,
   );
   process.exit(2);
 }
@@ -214,6 +221,55 @@ function runOverride(args: string[]): void {
   pipeline.addOverride({ gate: gate as keyof typeof GATES, by, reason, at: new Date().toISOString() });
   pipeline.save(sessionPath);
   process.stdout.write(`override recorded: gate=${gate} by=${by} reason=${reason}\n`);
+}
+
+// Phase 4: mechanically advance the pipeline state. A new development request
+// enters here (IDLE → CLARIFYING) instead of writing code first. With no
+// session file a fresh IDLE pipeline is used, then the result is saved.
+function runAdvance(args: string[]): void {
+  const { positionals } = parseFlags(args);
+  const [target] = positionals;
+  if (positionals.length !== 1 || !target) {
+    process.stderr.write(
+      `advance takes exactly one <STATE> argument — expected one of ${PIPELINE_STATES.join(', ')}\n`,
+    );
+    process.exit(2);
+  }
+  if (!(PIPELINE_STATES as readonly string[]).includes(target)) {
+    process.stderr.write(
+      `unknown state: ${target} — legal states: ${PIPELINE_STATES.join(', ')}\n`,
+    );
+    process.exit(2);
+  }
+  const { pipeline, sessionPath } = loadSession();
+  const result = pipeline.advance(target as PipelineState);
+  if (result.ok) {
+    pipeline.save(sessionPath);
+    const next = pipeline.legalNext;
+    process.stdout.write(
+      `advanced: ${result.from} → ${result.to}\nlegalNext: ${next.join(', ') || '(terminal)'}\n`,
+    );
+    return;
+  }
+  if (result.code === 'ILLEGAL_TRANSITION') {
+    process.stdout.write(
+      `illegal transition: ${result.message}\ncurrent state: ${result.current}\nlegalNext: ${
+        legalNext(result.current).join(', ') || '(terminal)'
+      }\n`,
+    );
+    process.exit(1);
+  }
+  // GATE_BLOCKED — print the blocking gates with their reasons so a human
+  // knows exactly what to fix, or which override to record.
+  const gates = GATE_BY_TARGET[target as PipelineState] ?? [];
+  const outcomes = evaluateGates(gates, pipeline.context);
+  const lines = outcomes
+    .map((o, i) => (o.passed ? null : `  ${gates[i]}: ${o.reason ?? 'failed'}`))
+    .filter((l): l is string => l !== null);
+  process.stdout.write(
+    `gate blocked: ${result.message}\ncurrent state: ${result.current}\nblocking gate(s):\n${lines.join('\n')}\n`,
+  );
+  process.exit(1);
 }
 
 main(process.argv.slice(2));

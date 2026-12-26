@@ -398,3 +398,75 @@ describe('override CLI', () => {
     }
   });
 });
+describe('advance CLI', () => {
+  it('advances IDLE → CLARIFYING on a fresh workspace and persists the state', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stdout, status } = runCli(['advance', 'CLARIFYING'], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('advanced: IDLE → CLARIFYING');
+      expect(stdout).toContain('legalNext');
+      const report = JSON.parse(runStatus(dir).stdout);
+      expect(report.state).toBe('CLARIFYING');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects an illegal jump IDLE → PLANNING with exit 1 and legalNext', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stdout, status } = runCli(['advance', 'PLANNING'], dir);
+      expect(status).toBe(1);
+      expect(stdout).toContain('illegal transition');
+      expect(stdout).toContain('current state: IDLE');
+      expect(stdout).toContain('legalNext');
+      // state must not have moved
+      const report = JSON.parse(runStatus(dir).stdout);
+      expect(report.state).toBe('IDLE');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports GATE_BLOCKED with exit 1 when FINISHING → DONE gates fail', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const p = new Pipeline({ state: 'FINISHING', citationsPassed: false, driftPassed: false });
+      p.save(join(dir, '.superwagui', 'session.json'));
+      const { stdout, status } = runCli(['advance', 'DONE'], dir);
+      expect(status).toBe(1);
+      expect(stdout).toContain('gate blocked');
+      expect(stdout).toContain('citations_ok');
+      expect(stdout).toContain('no_blocking_drift');
+      // state must not have moved
+      const report = JSON.parse(runStatus(dir).stdout);
+      expect(report.state).toBe('FINISHING');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 on an unknown target state, listing legal states', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stderr, status } = runCliFull(['advance', 'BOGUS'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('unknown state: BOGUS');
+      expect(stderr).toContain('CLARIFYING');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 when the <STATE> argument is missing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stderr, status } = runCliFull(['advance'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('advance takes exactly one <STATE>');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
