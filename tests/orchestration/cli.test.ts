@@ -1084,3 +1084,155 @@ describe('dossier CLI', () => {
     }
   });
 });
+
+describe('sw help / suggestions CLI', () => {
+  it('help lists all subcommands and exits 0', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stdout, status } = runCli(['help'], dir);
+      expect(status).toBe(0);
+      for (const cmd of ['status', 'validate-specs', 'validate-plan', 'verify', 'override', 'advance', 'record', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'help']) {
+        expect(stdout).toContain(cmd);
+      }
+      expect(stdout).toContain('usage: sw');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('no arguments prints help and exits 2', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stdout, status } = runCli([], dir);
+      expect(status).toBe(2);
+      expect(stdout).toContain('usage: sw');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('suggests the closest subcommand for a near miss', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const near = runCliFull(['stat'], dir);
+      expect(near.status).toBe(2);
+      expect(near.stderr).toContain('did you mean "status"?');
+      const far = runCliFull(['zzzzzzzz'], dir);
+      expect(far.status).toBe(2);
+      expect(far.stderr).not.toContain('did you mean');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('corrupt session file gives an actionable error from status', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      mkdirSync(join(dir, '.superwagui'), { recursive: true });
+      writeFileSync(join(dir, '.superwagui', 'session.json'), '{not json');
+      const res = runCliFull(['status'], dir);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain('session file corrupt');
+      expect(res.stderr).toContain('sw doctor');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('invalid JSON reports the parse error detail', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const file = join(dir, 'broken.json');
+      writeFileSync(file, '{oops');
+      const { stdout } = runCli(['validate-specs', file], dir);
+      expect(stdout).toContain('invalid JSON');
+      expect(stdout).toContain(file);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('sw doctor CLI', () => {
+  it('warns on missing session and facts, exits 0', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stdout, status } = runCli(['doctor'], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('WARN session: no session file');
+      expect(stdout).toContain('WARN facts:');
+      expect(stdout).toContain('summary: 0 failure(s), 2 warning(s)');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails on corrupt session file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      mkdirSync(join(dir, '.superwagui'), { recursive: true });
+      writeFileSync(join(dir, '.superwagui', 'session.json'), '{not json');
+      const { stdout, status } = runCli(['doctor'], dir);
+      expect(status).toBe(1);
+      expect(stdout).toContain('FAIL session: corrupt');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports store counts and the unknown pool warning', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stdout, status } = runCli(['doctor', '--store', storeRoot, '--repo', repo], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('store: 2 spec(s)');
+      expect(stdout).toContain('under_review=1');
+      expect(stdout).toContain('unknown=1');
+      expect(stdout).toContain('unknown pool: 1');
+    } finally {
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('warns when source files are newer than facts', () => {
+    const { dir: repo, cleanup } = makeCodeRepo();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      scanRepo({ repoRoot: repo, outPath: join(repo, 'facts', 'facts.json') });
+      const fresh = runCli(['doctor', '--repo', repo], dir);
+      expect(fresh.stdout).toContain('OK   facts:');
+      expect(fresh.stdout).not.toContain('may be stale');
+      writeFileSync(join(repo, 'later.js'), 'export const later = 1;\n');
+      const stale = runCli(['doctor', '--repo', repo], dir);
+      expect(stale.stdout).toContain('may be stale');
+      expect(stale.status).toBe(0);
+    } finally {
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails when the store cannot be opened', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stdout, status } = runCli(['doctor', '--store', join(dir, 'nope')], dir);
+      expect(status).toBe(1);
+      expect(stdout).toContain('FAIL store: cannot open');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects positional arguments', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const res = runCliFull(['doctor', 'extra'], dir);
+      expect(res.status).toBe(2);
+      expect(res.stderr).toContain('no positional arguments');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -16,11 +16,13 @@
 //        npx tsx packages/orchestration/src/cli.ts review reject <id> --store <root> --by <who> --note <reason>
 //        npx tsx packages/orchestration/src/cli.ts coverage --store <root> --facts <facts.json> [--module <m>] [--kind <k>]
 //        npx tsx packages/orchestration/src/cli.ts dossier --store <root> --out <dir> [--format md|html|both]
+//        npx tsx packages/orchestration/src/cli.ts doctor [--store <root>] [--repo <root>] [--facts <file>]
+//        npx tsx packages/orchestration/src/cli.ts help
 // Loads .superwagui/session.json from the current working directory; with no
 // session file, reports a fresh IDLE pipeline.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import {
   SpecStore,
   SpecStoreError,
@@ -44,6 +46,68 @@ import type { PipelineState, TaskBinding } from '@superwagui/core';
 
 const SESSION_RELATIVE = join('.superwagui', 'session.json');
 
+/** Subcommand names, in help order. */
+const SUBCOMMANDS = [
+  'status', 'validate-specs', 'validate-plan', 'verify', 'override', 'advance',
+  'record', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'help',
+] as const;
+
+const USAGE = `sw — superwagui orchestration CLI
+
+usage: sw <subcommand> [args]
+
+  status                             report pipeline state, legal next, blocked gates
+  validate-specs <drafts.json>       validate spec drafts JSON
+  validate-plan <plan.json>          validate plan task bindings
+  verify [--store <r>] [--test-cmd <cmd>]
+                                     run tests + citations + drift gates
+  override <gate> --by <who> --reason <text>
+                                     record a gate override (audit)
+  advance <STATE>                    advance pipeline state (gates enforced)
+  record design|specs|plan|review    record upstream decisions
+  scan <repo> [--out <facts.json>]   extract code facts
+  seed <candidates.json> --store <r> [--repo <r>] [--by <who>]
+                                     seed spec candidates into a store
+  review list|confirm|reject ...     process the review queue
+  coverage --store <r> --facts <f>   spec coverage report
+  dossier --store <r> --out <dir>    export the spec store as a dossier
+  doctor [--store <r>] [--repo <r>]  diagnose session/store/facts health
+  help                               show this help
+`;
+
+/** Edit distance for near-miss subcommand suggestions. */
+function editDistance(a: string, b: string): number {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+/** Suggest the closest known subcommand for a near-miss input (or null). */
+function suggestSubcommand(input: string, known: readonly string[] = SUBCOMMANDS): string | null {
+  if (!input) return null;
+  const prefixed = known.find((c) => c.startsWith(input) && c !== input);
+  if (prefixed) return prefixed;
+  let best: string | null = null;
+  let bestDistance = Infinity;
+  for (const candidate of known) {
+    const distance = editDistance(input, candidate);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = candidate;
+    }
+  }
+  return bestDistance <= 2 ? best : null;
+}
+
 function readJsonFile(file: string): { ok: true; value: unknown } | { ok: false } {
   if (!existsSync(file)) {
     process.stdout.write(`file not found: ${file}\n`);
@@ -51,19 +115,24 @@ function readJsonFile(file: string): { ok: true; value: unknown } | { ok: false 
   }
   try {
     return { ok: true, value: JSON.parse(readFileSync(file, 'utf8')) };
-  } catch {
-    process.stdout.write(`invalid JSON: ${file}\n`);
+  } catch (error) {
+    process.stdout.write(`invalid JSON: ${file} (${(error as Error).message})\n`);
     return { ok: false };
   }
 }
 
 function main(argv: string[]): void {
   const subcommand = argv[0];
+  if (subcommand === 'help' || subcommand === '--help' || subcommand === '-h') {
+    process.stdout.write(USAGE);
+    return;
+  }
+  if (subcommand === undefined) {
+    process.stdout.write(USAGE);
+    process.exit(2);
+  }
   if (subcommand === 'status') {
-    const sessionPath = join(process.cwd(), SESSION_RELATIVE);
-    const pipeline = existsSync(sessionPath)
-      ? Pipeline.load(sessionPath)
-      : new Pipeline();
+    const { pipeline } = loadSession();
     process.stdout.write(JSON.stringify(pipeline.status(), null, 2) + '\n');
     return;
   }
@@ -128,8 +197,15 @@ function main(argv: string[]): void {
     runDossier(argv.slice(1));
     return;
   }
+  if (subcommand === 'doctor') {
+    runDoctor(argv.slice(1));
+    return;
+  }
+  const suggestion = suggestSubcommand(subcommand);
   process.stderr.write(
-    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", "advance", "record", "scan", "seed", "review", "coverage", or "dossier"\n`,
+    `unknown subcommand: ${subcommand} — expected one of ${SUBCOMMANDS.map((c) => `"${c}"`).join(', ')}` +
+    (suggestion ? `\ndid you mean "${suggestion}"?` : '') +
+    '\n',
   );
   process.exit(2);
 }
@@ -157,8 +233,128 @@ function parseFlags(args: string[]): { positionals: string[]; flags: Record<stri
 
 function loadSession(): { pipeline: Pipeline; sessionPath: string } {
   const sessionPath = join(process.cwd(), SESSION_RELATIVE);
-  const pipeline = existsSync(sessionPath) ? Pipeline.load(sessionPath) : new Pipeline();
-  return { pipeline, sessionPath };
+  if (!existsSync(sessionPath)) return { pipeline: new Pipeline(), sessionPath };
+  try {
+    return { pipeline: Pipeline.load(sessionPath), sessionPath };
+  } catch (error) {
+    process.stderr.write(
+      `session file corrupt: ${sessionPath} — ${(error as Error).message}. ` +
+      'Fix or delete the file to start a fresh session; run `sw doctor` for diagnostics.\n',
+    );
+    process.exit(1);
+  }
+}
+
+// ── sw doctor ──────────────────────────────────────────────────────────
+
+const FACTS_SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'specs', 'facts', '.wagui']);
+const FACTS_SOURCE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.ts']);
+
+/** Newest mtime among source files under root, or 0 when there are none. */
+function newestSourceMtime(root: string): number {
+  let newest = 0;
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!FACTS_SKIP_DIRS.has(entry.name)) stack.push(full);
+      } else if (entry.isFile() && FACTS_SOURCE_EXTENSIONS.has(extname(full))) {
+        try {
+          newest = Math.max(newest, statSync(full).mtimeMs);
+        } catch {
+          // unreadable file — ignore for staleness purposes
+        }
+      }
+    }
+  }
+  return newest;
+}
+
+function runDoctor(args: string[]): void {
+  const { positionals, flags } = parseFlags(args);
+  if (positionals.length > 0) {
+    process.stderr.write(`doctor takes no positional arguments, got: ${positionals.join(', ')}\n`);
+    process.exit(2);
+  }
+  const repoRoot = flags.repo ?? process.cwd();
+  const factsPath = flags.facts ?? join(repoRoot, 'facts', 'facts.json');
+  const lines: string[] = ['sw doctor — pipeline diagnostics'];
+  let failures = 0;
+  let warnings = 0;
+  const ok = (message: string): void => { lines.push(`OK   ${message}`); };
+  const warn = (message: string): void => { warnings++; lines.push(`WARN ${message}`); };
+  const fail = (message: string): void => { failures++; lines.push(`FAIL ${message}`); };
+
+  // session + gates
+  const sessionPath = join(process.cwd(), SESSION_RELATIVE);
+  if (!existsSync(sessionPath)) {
+    warn('session: no session file in cwd — a fresh IDLE pipeline is assumed; run `sw advance <STATE>` to start work here');
+  } else {
+    try {
+      const status = Pipeline.load(sessionPath).status();
+      ok(`session: state=${status.state}, legalNext=${status.legalNext.join(', ') || '(none — terminal state)'}`);
+      if (status.blocked.length === 0) {
+        ok('gates: no blocked transitions from the current state');
+      } else {
+        for (const block of status.blocked) {
+          for (const gate of block.gates) {
+            warn(`gates: ${block.to} blocked by ${gate.id}${gate.reason ? ` — ${gate.reason}` : ''}`);
+          }
+        }
+      }
+    } catch (error) {
+      fail(`session: corrupt file ${sessionPath} — ${(error as Error).message}. Fix or delete it to start a fresh session.`);
+    }
+  }
+
+  // spec store
+  if (!flags.store) {
+    lines.push('SKIP store: pass --store <root> to check the spec store');
+  } else {
+    try {
+      const store = SpecStore.open(flags.store);
+      const nodes = store.list().map((f) => f.node);
+      const byStatus = new Map<string, number>();
+      for (const node of nodes) byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
+      const counts = [...byStatus.entries()].sort().map(([s, n]) => `${s}=${n}`).join(', ');
+      ok(`store: ${nodes.length} spec(s) at ${flags.store}${counts ? ` — ${counts}` : ''}`);
+      const unknownCount = byStatus.get('unknown') ?? 0;
+      if (unknownCount > 0) {
+        warn(`unknown pool: ${unknownCount} unknown spec(s) — rework or delete per docs/specs/11-REVERSE-PATH.md`);
+      }
+      store.close();
+    } catch (error) {
+      fail(`store: cannot open ${flags.store} — ${(error as Error).message}`);
+    }
+  }
+
+  // facts
+  if (!existsSync(factsPath)) {
+    warn(`facts: ${factsPath} missing — run \`sw scan ${repoRoot}\` if you need coverage/drift`);
+  } else {
+    try {
+      const facts = loadFacts(factsPath);
+      ok(`facts: ${facts.fileCount} file(s), ${facts.facts.length} fact(s), generated ${facts.generatedAt}`);
+      const newestSource = newestSourceMtime(repoRoot);
+      if (newestSource > statSync(factsPath).mtimeMs) {
+        warn(`facts: source files under ${repoRoot} are newer than ${factsPath} — facts may be stale; re-run \`sw scan\``);
+      }
+    } catch (error) {
+      fail(`facts: cannot read ${factsPath} — ${(error as Error).message}`);
+    }
+  }
+
+  lines.push(`summary: ${failures} failure(s), ${warnings} warning(s)`);
+  process.stdout.write(lines.join('\n') + '\n');
+  process.exit(failures > 0 ? 1 : 0);
 }
 
 // Phase 3: run tests + citations + drift with real backends, fold the
