@@ -91,5 +91,30 @@ Phase 3 deliverables:
 - `packages/orchestration/src/gates.ts` — DONE gate（citations_ok / no_blocking_drift）與有效 override 判定
 - `packages/skills/sw-verify-before-finish/` — 「無通過報告不得宣稱完成」skill 契約
 
-### Phase 4–7
+### Phase 4 — bootstrap 與自動化觸發 ✅
+- [x] 存在 `sw-using-superwagui` bootstrap skill，內容含強制流程宣告（EXTREMELY_IMPORTANT 風格）
+- [x] 至少一個目標 harness（pi）可安裝並在新 session 生效（repo-local extension＋`pi install` 步骤見下）
+- [x] 新開發請求被引導進入 CLARIFYING（`node scripts/phase4-demo.mjs` 可重現）
+- [x] 安裝步驟有文件（本節＋`packages/skills/README.md`）
+- [x] 能用 `sw-pipeline-status`／`sw status` 觀察狀態
+
+Phase 4 deliverables:
+- `packages/skills/sw-using-superwagui/SKILL.md` — bootstrap skill：任何新開發請求第一步是看狀態、IDLE 時先 `sw advance CLARIFYING` 而不是直接寫 code；含 state machine 摘要、gate/override 規則、狀態→skill 路由表、red flags
+- `extensions/pi/index.ts` — pi extension：session_start/session_compact 後在每次 provider request 的 context 注入 bootstrap（不回寫 history、不重複注入）
+- `packages/orchestration/src/cli.ts` — `sw advance <STATE>` 子命令：IDLE→CLARIFYING 機械入口；非法跳轉 exit 1＋legalNext；gate 被封鎖時列出 blocking gates
+- `scripts/phase4-demo.mjs` — 可重現示範：IDLE → advance CLARIFYING → 非法跳轉被拒 → 印出強制流程宣告
+
+#### 安裝（pi）
+
+```sh
+# 方式一：pi package 安裝（repo 根 package.json 已標 pi-package manifest）
+pi install /path/to/superwagui
+
+# 方式二：repo-local（在 superwagui repo 內直接跑 pi，extension 由 pi.extensions 自動發現）
+cd /path/to/superwagui && pi
+```
+
+驗證：新 session 開始時应看到 `superwagui:sw-using-superwagui bootstrap` marker 注入；或跑 `node scripts/phase4-demo.mjs` 確認全流程；`sw status` 觀察狀態。
+
+### Phase 5–7
 Not started. See `docs/specs/08-IMPLEMENTATION-PHASES.md`.
