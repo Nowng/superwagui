@@ -65,17 +65,17 @@ Phase 2 deliverables:
 - `packages/orchestration/src/spec-binding.ts` — design→spec draft 驗證層（id/枚舉/confidence 檢查、`validatePlanBinding`）
 - `packages/orchestration/src/cli.ts` — `validate-specs` / `validate-plan` 子命令（硬軌驗證入口）
 - `packages/skills/sw-bind-design-to-specs/`、`packages/skills/sw-plan-with-specs/` — 兩個 skill 契約
-- `scripts/phase2-demo.mjs` — 對 wagui MCP server 的可重複 demo（open store → upsert → query → 負例拒絕）
+- `scripts/phase2-demo.mjs` — 對內建 spec-mcp server 的可重複 demo（open store → upsert → query → 負例拒絕）
 - 策略註記：wagui core state machine 與 `confirmed` citation-verified gate 未修改（Approach C）；demo 負例證實 store 會拒絕非法 id 與無 citation 的 `confirmed`（硬軌）。
 
-### Phase 2.5 — vendor + built-in swg_* MCP server
-- [ ] wagui core vendored 為 `packages/spec-core`（@superwagui/spec-core），vendored 測試全過
-- [ ] MCP server vendored 為 `packages/spec-mcp`，16 個工具 `wg_*` → `swg_*`，handlers 邏輯不改
-- [ ] `node packages/spec-mcp/dist/index.js` 可啟動 stdio server
-- [ ] demo 腳本改走內建 server，全流程不依賴 `repo/wagui` 或外部安裝
-- [ ] superpowers 15 個 skills 收編進 `packages/skills/`，無 `superpowers:` 殘留引用
-- [ ] `NOTICE.md` 齊備雙上游 MIT 聲明
-- [ ] `pnpm test` / `pnpm typecheck` / demo 全過
+### Phase 2.5 — vendor + built-in swg_* MCP server ✅
+- [x] wagui core vendored 為 `packages/spec-core`（@superwagui/spec-core），vendored 測試全過
+- [x] MCP server vendored 為 `packages/spec-mcp`，16 個工具 `wg_*` → `swg_*`，handlers 邏輯不改
+- [x] `node packages/spec-mcp/dist/index.js` 可啟動 stdio server
+- [x] demo 腳本改走內建 server，全流程不依賴 `repo/wagui` 或外部安裝
+- [x] superpowers 15 個 skills 收編進 `packages/skills/`，無 `superpowers:` 殘留引用
+- [x] `NOTICE.md` 齊備雙上游 MIT 聲明
+- [x] `pnpm test` / `pnpm typecheck` / demo 全過
 
 ### Phase 3–7
 Not started. See `docs/specs/08-IMPLEMENTATION-PHASES.md`.

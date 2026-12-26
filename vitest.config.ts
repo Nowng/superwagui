@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 export default defineConfig({
   test: {
-    include: ['tests/**/*.test.ts', 'packages/spec-core/src/**/*.test.ts'],
+    include: ['tests/**/*.test.ts', 'packages/spec-core/src/**/*.test.ts', 'packages/spec-mcp/src/**/*.test.ts'],
   },
   resolve: {
     alias: {

@@ -39,6 +39,19 @@ Coding agent 在宣稱「Phase X 完成」之前，必須逐項對照並滿足�
 - [x] 至少有一個自動化測試或可重複腳本示範「design → specs → plan」
 - [x] 測試通過
 
+## Phase 2.5 驗收（方向修正：vendor + 內建 swg_* MCP server + skills 收編）
+
+- [x] wagui core vendored 為 `packages/spec-core`（@superwagui/spec-core），vendored 測試全過；core 狀態機與 confirmed gate 零修改
+- [x] wagui mcp vendored 為 `packages/spec-mcp`（@superwagui/spec-mcp），16 個工具全部 `wg_*` → `swg_*`，handler 邏輯不改
+- [x] `node packages/spec-mcp/dist/index.js` 可啟動 stdio server（"[superwagui-mcp] listening on stdio"）
+- [x] demo 腳本（`scripts/phase2-demo.mjs`）改走內建 server，全流程不依賴 `repo/wagui` 或外部安裝；PHASE2 DEMO PASS（含硬軌負例）
+- [x] skill 契約（sw-bind-design-to-specs / sw-plan-with-specs）改用 `swg_*`
+- [x] superpowers 15 個 skills 收編進 `packages/skills/`（原名保留），`superpowers:` 殘留引用已清除（grep 歸零）
+- [x] `NOTICE.md` 齊備雙上游 MIT 聲明（wagui © 2026 Nowng、superpowers © 2025 Jesse Vincent）
+- [x] `pnpm test`（35 files / 237 tests）/ `pnpm typecheck` / demo 全過
+
+已知限制：superpowers 的 SessionStart bootstrap（`.pi/extensions/superpowers.ts`）未收編，屬 Phase 4 範圍。
+
 ## Phase 3 驗收
 
 - [ ] `sw-verify-before-finish` 會執行（或呼叫）：
