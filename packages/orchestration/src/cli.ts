@@ -1,13 +1,26 @@
-// Phase 1 status CLI + Phase 2 validation subcommands.
+// Phase 1 status CLI + Phase 2 validation subcommands + Phase 3 verify/override.
 // Usage: npx tsx packages/orchestration/src/cli.ts status
 //        npx tsx packages/orchestration/src/cli.ts validate-specs <drafts.json>
 //        npx tsx packages/orchestration/src/cli.ts validate-plan <plan.json>
+//        npx tsx packages/orchestration/src/cli.ts verify [--store <root>] [--test-cmd <cmd>]
+//        npx tsx packages/orchestration/src/cli.ts override <gate> --by <who> --reason <text>
 // Loads .superwagui/session.json from the current working directory; with no
 // session file, reports a fresh IDLE pipeline.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  SpecStore,
+  checkDrift,
+  loadFacts,
+  looksLikeCodeRoot,
+  scanRepo,
+  verifyStoreSpecs,
+} from '@superwagui/spec-core';
+import { GATES } from './gates.js';
 import { Pipeline } from './pipeline.js';
 import { validatePlanBinding, validateSpecDrafts } from './spec-binding.js';
+import { runVerification } from './verification.js';
 
 const SESSION_RELATIVE = join('.superwagui', 'session.json');
 
@@ -59,10 +72,148 @@ function main(argv: string[]): void {
     }
     process.exit(1);
   }
+  if (subcommand === 'verify') {
+    runVerify(argv.slice(1));
+    return;
+  }
+  if (subcommand === 'override') {
+    runOverride(argv.slice(1));
+    return;
+  }
   process.stderr.write(
-    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", or "validate-plan"\n`,
+    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", or "override"\n`,
   );
   process.exit(2);
+}
+
+// Flag parsing shared by verify/override: --key value or --key=value.
+function parseFlags(args: string[]): { positionals: string[]; flags: Record<string, string> } {
+  const positionals: string[] = [];
+  const flags: Record<string, string> = {};
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a.startsWith('--')) {
+      const eq = a.indexOf('=');
+      if (eq >= 0) {
+        flags[a.slice(2, eq)] = a.slice(eq + 1);
+      } else {
+        flags[a.slice(2)] = args[i + 1] ?? '';
+        i++;
+      }
+    } else {
+      positionals.push(a);
+    }
+  }
+  return { positionals, flags };
+}
+
+function loadSession(): { pipeline: Pipeline; sessionPath: string } {
+  const sessionPath = join(process.cwd(), SESSION_RELATIVE);
+  const pipeline = existsSync(sessionPath) ? Pipeline.load(sessionPath) : new Pipeline();
+  return { pipeline, sessionPath };
+}
+
+// Phase 3: run tests + citations + drift with real backends, fold the
+// results into the session, print the report, exit 1 when not ok.
+function runVerify(args: string[]): void {
+  const { positionals, flags } = parseFlags(args);
+  if (positionals.length > 0) {
+    process.stderr.write(`verify takes no positional arguments (got: ${positionals.join(', ')})\n`);
+    process.exit(2);
+  }
+  const storeRoot = flags['store'];
+  const testCmd = flags['test-cmd'] ?? 'pnpm test';
+  const { pipeline, sessionPath } = loadSession();
+
+  const report = runVerification({
+    runTests: () => {
+      try {
+        execFileSync(testCmd, { shell: true, stdio: 'pipe' });
+        return { passed: true, detail: `test command succeeded: ${testCmd}` };
+      } catch (e) {
+        const status = (e as { status?: number }).status;
+        return { passed: false, detail: `test command failed (exit ${status ?? 'n/a'}): ${testCmd}` };
+      }
+    },
+    verifyCitations: () => {
+      if (!storeRoot) {
+        return {
+          passed: false,
+          detail: 'no store root given — citations cannot be verified',
+        };
+      }
+      const store = SpecStore.open(storeRoot);
+      const nodes = store.list().map((f) => f.node);
+      const { verdicts, passRate } = verifyStoreSpecs(nodes, store.sourceRoot);
+      const failing = verdicts.filter((v) => v.status !== 'verified');
+      return {
+        passed: failing.length === 0 && passRate.total > 0,
+        detail: `citations verified ${passRate.passed}/${passRate.total}${
+          passRate.total === 0 ? ' (store has no specs)' : ''
+        }`,
+        failingIds: failing.map((v) => v.specId),
+      };
+    },
+    checkDrift: () => {
+      if (!storeRoot) {
+        return {
+          passed: false,
+          detail: 'no store root given — drift cannot be checked',
+        };
+      }
+      const store = SpecStore.open(storeRoot);
+      const nodes = store.list().map((f) => f.node);
+      const factsPath = join(store.root, 'facts', 'facts.json');
+      if (!existsSync(factsPath)) {
+        if (!looksLikeCodeRoot(store.sourceRoot)) {
+          return {
+            passed: false,
+            detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked — fix the store sourceRoot or provide a code repo, then re-run verify`,
+          };
+        }
+        scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
+      }
+      const facts = loadFacts(factsPath).facts;
+      const drift = checkDrift(nodes, facts, store.sourceRoot);
+      return {
+        passed: drift.drift.length === 0,
+        detail: `drift: ${drift.drift.length} finding(s), ${drift.clean} clean, ${drift.unverifiableIds.length} unverifiable`,
+        driftKinds: [...new Set(drift.drift.map((d) => d.kind))],
+      };
+    },
+  });
+
+  pipeline.recordVerification(report);
+  pipeline.save(sessionPath);
+  process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  process.exit(report.ok ? 0 : 1);
+}
+
+// Phase 3: record a human gate override. Strict by design — gate id must be
+// known and by/reason must be non-empty, otherwise exit 2.
+function runOverride(args: string[]): void {
+  const { positionals, flags } = parseFlags(args);
+  const [gate, ...rest] = positionals;
+  if (rest.length > 0) {
+    process.stderr.write(`override takes exactly one <gate> argument (got extra: ${rest.join(', ')})\n`);
+    process.exit(2);
+  }
+  if (!gate || !(gate in GATES)) {
+    process.stderr.write(
+      `unknown or missing gate: ${gate ?? '(none)'} — expected one of ${Object.keys(GATES).join(', ')}\n`,
+    );
+    process.exit(2);
+  }
+  const by = (flags['by'] ?? '').trim();
+  const reason = (flags['reason'] ?? '').trim();
+  if (!by || !reason) {
+    process.stderr.write('override requires --by <who> and --reason <text> (both non-empty)\n');
+    process.exit(2);
+  }
+  const { pipeline, sessionPath } = loadSession();
+  pipeline.addOverride({ gate: gate as keyof typeof GATES, by, reason, at: new Date().toISOString() });
+  pipeline.save(sessionPath);
+  process.stdout.write(`override recorded: gate=${gate} by=${by} reason=${reason}\n`);
 }
 
 main(process.argv.slice(2));

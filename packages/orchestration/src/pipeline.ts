@@ -11,6 +11,7 @@ import type {
 } from '@superwagui/core';
 import { canAdvance, legalNext } from './state-machine.js';
 import { GATE_BY_TARGET, evaluateGates } from './gates.js';
+import { applyVerification, type VerificationReport } from './verification.js';
 
 export interface StatusReport {
   state: PipelineState;
@@ -96,6 +97,20 @@ export class Pipeline {
 
   recordAudit(event: AuditEvent): void {
     this._audit.push(event);
+  }
+
+  // Phase 3: fold a verification report into the context flags the gates
+  // consume, and leave an audit trace of what was checked.
+  recordVerification(report: VerificationReport): void {
+    Object.assign(this._ctx, applyVerification(report));
+    this.recordAudit({
+      type: 'verify',
+      at: new Date().toISOString(),
+      detail: {
+        ok: report.ok,
+        checks: report.checks.map((c) => ({ id: c.id, passed: c.passed })),
+      },
+    });
   }
 
   auditLog(): AuditEvent[] {

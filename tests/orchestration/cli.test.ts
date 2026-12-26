@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pipeline } from '@superwagui/orchestration';
+import { SpecStore, computeDigest, scanRepo, type SpecNode } from '@superwagui/spec-core';
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), '../../..');
 const cliPath = join(repoRoot, 'packages/orchestration/src/cli.ts');
@@ -97,6 +98,64 @@ function writeJson(dir: string, name: string, value: unknown): string {
   return file;
 }
 
+function runCliFull(args: string[], cwd: string): { stdout: string; stderr: string; status: number } {
+  try {
+    const stdout = execFileSync(tsxBin, [cliPath, ...args], { cwd, encoding: 'utf8', stdio: 'pipe' });
+    return { stdout, stderr: '', status: 0 };
+  } catch (e) {
+    const err = e as { stdout?: string; stderr?: string; status?: number };
+    return { stdout: err.stdout ?? '', stderr: err.stderr ?? '', status: err.status ?? 1 };
+  }
+}
+
+// dir = CLI cwd (session lives here); storeRoot = the code repo that also hosts specs/.
+function makeWorkspace(): { dir: string; storeRoot: string; cleanup: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), 'sw-cli-verify-'));
+  const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-store-'));
+  return {
+    dir,
+    storeRoot,
+    cleanup: () => {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(storeRoot, { recursive: true, force: true });
+    },
+  };
+}
+
+function demoNode(path: string, startLine: number, endLine: number, digest: string): SpecNode {
+  return {
+    id: 'req.demo',
+    type: 'requirement',
+    ears: null,
+    status: 'generated',
+    nature: 'technical',
+    origin: 'explicit',
+    confidence: 0.5,
+    title: 'Demo requirement',
+    sources: [{ path, startLine, endLine, digest, certainty: 'static' }],
+    edges: [],
+    review: [],
+  };
+}
+
+type ParsedCheck = { id: string; passed: boolean; detail?: string; suggestions: string[] };
+
+function checksById(report: { checks: ParsedCheck[] }): Record<string, ParsedCheck> {
+  return Object.fromEntries(report.checks.map((c) => [c.id, c]));
+}
+
+// Scan a throwaway copy of storeRoot to learn the exact range/digest a real
+// extraction would record for the `add` function, so specs can cite it truthfully.
+function probeAddFact(storeRoot: string, probeOut: string): { startLine: number; endLine: number; digest: string } {
+  scanRepo({ repoRoot: storeRoot, outPath: probeOut });
+  const facts = JSON.parse(readFileSync(probeOut, 'utf8')).facts as {
+    kind: string; name: string; startLine: number; endLine: number; digest: string;
+  }[];
+  const fn = facts.find((f) => f.kind === 'function' && f.name === 'add');
+  if (!fn) throw new Error('probe scan found no `add` function fact');
+  return { startLine: fn.startLine, endLine: fn.endLine, digest: fn.digest };
+}
+
 describe('validate-specs CLI', () => {
   it('exits 0 for a valid draft batch', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
@@ -170,6 +229,172 @@ describe('validate-plan CLI', () => {
       expect(stdout).toContain('has no spec ids');
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('verify CLI', () => {
+  it('runs tests but fails citations and drift without a store root', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const { stdout, status } = runCli(['verify', '--test-cmd', 'true'], dir);
+      expect(status).toBe(1);
+      const report = JSON.parse(stdout);
+      expect(report.ok).toBe(false);
+      const byId = checksById(report);
+      expect(byId.tests.passed).toBe(true);
+      expect(byId.citations.passed).toBe(false);
+      expect(byId.citations.detail).toContain('no store root');
+      expect(byId.drift.passed).toBe(false);
+      expect(byId.drift.detail).toContain('no store root');
+      // The report must tell a human exactly which override to record.
+      expect(byId.citations.suggestions.join(' ')).toContain('sw override citations_ok');
+      expect(byId.drift.suggestions.join(' ')).toContain('sw override no_blocking_drift');
+      // Results land in the session so gates consume them.
+      const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
+      expect(session.ctx.testsPassed).toBe(true);
+      expect(session.ctx.citationsPassed).toBe(false);
+      expect(session.ctx.driftPassed).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('reports a failing test command and suggests the tests_pass override', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const { stdout, status } = runCli(['verify', '--test-cmd', 'exit 1'], dir);
+      expect(status).toBe(1);
+      const byId = checksById(JSON.parse(stdout));
+      expect(byId.tests.passed).toBe(false);
+      expect(byId.tests.detail).toContain('exit 1');
+      expect(byId.tests.suggestions.join(' ')).toContain('sw override tests_pass');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 2 on positional arguments', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const { stderr, status } = runCliFull(['verify', 'extra'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('positional');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('passes all three checks against a green store built from a real scan', () => {
+    const { dir, storeRoot, cleanup } = makeWorkspace();
+    try {
+      writeFileSync(join(storeRoot, 'add.c'), 'int add(int a, int b) {\n  return a + b;\n}\n');
+      const fact = probeAddFact(storeRoot, join(dir, 'probe-facts.json'));
+      const store = SpecStore.open(storeRoot, { create: true });
+      store.upsert(demoNode('add.c', fact.startLine, fact.endLine, fact.digest));
+      store.close();
+      const { stdout, status } = runCli(['verify', '--store', storeRoot, '--test-cmd', 'true'], dir);
+      expect(status).toBe(0);
+      const report = JSON.parse(stdout);
+      expect(report.ok).toBe(true);
+      const byId = checksById(report);
+      expect(byId.tests.passed).toBe(true);
+      expect(byId.citations.passed).toBe(true);
+      expect(byId.drift.passed).toBe(true);
+      const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
+      expect(session.ctx.citationsPassed).toBe(true);
+      expect(session.ctx.driftPassed).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('detects real drift when cited code changes after the spec was mined', () => {
+    const { dir, storeRoot, cleanup } = makeWorkspace();
+    try {
+      writeFileSync(join(storeRoot, 'add.c'), 'int add(int a, int b) {\n  return a + b;\n}\n');
+      const fact = probeAddFact(storeRoot, join(dir, 'probe-facts.json'));
+      const store = SpecStore.open(storeRoot, { create: true });
+      store.upsert(demoNode('add.c', fact.startLine, fact.endLine, fact.digest));
+      store.close();
+      // A real code change after mining: same range, different content.
+      writeFileSync(join(storeRoot, 'add.c'), 'int add(int a, int b) {\n  return a - b;\n}\n');
+      const { stdout, status } = runCli(['verify', '--store', storeRoot, '--test-cmd', 'true'], dir);
+      expect(status).toBe(1);
+      const report = JSON.parse(stdout);
+      expect(report.ok).toBe(false);
+      const byId = checksById(report);
+      expect(byId.drift.passed).toBe(false);
+      expect(byId.drift.detail).toContain('1 finding(s)');
+      // Citations fail too: the recorded digest no longer matches the file.
+      expect(byId.citations.passed).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe('override CLI', () => {
+  it('records a valid override into the session', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const { stdout, status } = runCliFull(
+        ['override', 'tests_pass', '--by', 'alice', '--reason', 'known flake, re-run pending'],
+        dir,
+      );
+      expect(status).toBe(0);
+      expect(stdout).toContain('override recorded');
+      const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
+      expect(session.ctx.overrides).toHaveLength(1);
+      const rec = session.ctx.overrides[0];
+      expect(rec.gate).toBe('tests_pass');
+      expect(rec.by).toBe('alice');
+      expect(rec.reason).toContain('known flake');
+      expect(Number.isNaN(Date.parse(rec.at))).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('rejects unknown gates, missing by/reason, and extra positionals with exit 2', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const bad: [string[], string][] = [
+        [['override', 'bogus_gate', '--by', 'a', '--reason', 'b'], 'unknown or missing gate'],
+        [['override', '--by', 'a', '--reason', 'b'], 'unknown or missing gate'],
+        [['override', 'tests_pass', '--by', 'alice'], 'requires --by'],
+        [['override', 'tests_pass', '--reason', 'why'], 'requires --by'],
+        [['override', 'tests_pass', '--by', '  ', '--reason', 'why'], 'requires --by'],
+        [['override', 'tests_pass', 'extra', '--by', 'a', '--reason', 'b'], 'exactly one'],
+      ];
+      for (const [args, msg] of bad) {
+        const { stderr, status } = runCliFull(args, dir);
+        expect(status).toBe(2);
+        expect(stderr).toContain(msg);
+      }
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('unblocks the DONE gates in status once valid overrides are recorded', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const p = new Pipeline({ state: 'FINISHING', citationsPassed: false, driftPassed: false });
+      p.save(join(dir, '.superwagui', 'session.json'));
+      let report = JSON.parse(runStatus(dir).stdout);
+      expect(report.blocked).toHaveLength(1);
+      expect(report.blocked[0].to).toBe('DONE');
+      expect(report.blocked[0].gates.map((g: { id: string }) => g.id).sort()).toEqual([
+        'citations_ok',
+        'no_blocking_drift',
+      ]);
+      runCliFull(['override', 'citations_ok', '--by', 'alice', '--reason', 'accepted risk'], dir);
+      runCliFull(['override', 'no_blocking_drift', '--by', 'bob', '--reason', 'accepted risk'], dir);
+      report = JSON.parse(runStatus(dir).stdout);
+      expect(report.blocked).toHaveLength(0);
+    } finally {
+      cleanup();
     }
   });
 });

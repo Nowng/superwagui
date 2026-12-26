@@ -32,6 +32,9 @@ importers:
       '@superwagui/core':
         specifier: workspace:*
         version: link:../core
+      '@superwagui/spec-core':
+        specifier: workspace:*
+        version: link:../spec-core
     devDependencies:
       typescript:
         specifier: ~5.7.0
