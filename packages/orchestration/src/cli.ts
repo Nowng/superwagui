@@ -37,7 +37,7 @@ import {
   verifyStoreSpecs,
 } from '@superwagui/spec-core';
 import { GATES, GATE_BY_TARGET, OVERRIDABLE_GATES, evaluateGates } from './gates.js';
-import { Pipeline } from './pipeline.js';
+import { FASTPATH_MIN_REASON, Pipeline } from './pipeline.js';
 import { seedCandidates } from './reverse-seed.js';
 import { PIPELINE_STATES, legalNext } from './state-machine.js';
 import { validatePlanBinding, validateSpecDrafts } from './spec-binding.js';
@@ -251,6 +251,19 @@ function loadSession(): { pipeline: Pipeline; sessionPath: string } {
   }
 }
 
+// ── shared store-open helper ────────────────────────────────────────────
+
+// m6 fix: consistent store-open error handling — a bad --store value gives a
+// clean stderr message + exit 1 instead of a SpecStoreError stack trace.
+function openStoreOrExit(root: string): SpecStore {
+  try {
+    return SpecStore.open(root);
+  } catch (error) {
+    process.stderr.write(`store open failed: ${root} — ${(error as Error).message}\n`);
+    process.exit(1);
+  }
+}
+
 // ── sw doctor ──────────────────────────────────────────────────────────
 
 const FACTS_SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'specs', 'facts', '.wagui']);
@@ -392,17 +405,28 @@ function runVerify(args: string[]): void {
           detail: 'no store root given — citations cannot be verified',
         };
       }
-      const store = SpecStore.open(storeRoot);
-      const nodes = store.list().map((f) => f.node);
-      const { verdicts, passRate } = verifyStoreSpecs(nodes, store.sourceRoot);
-      const failing = verdicts.filter((v) => v.status !== 'verified');
-      return {
-        passed: failing.length === 0 && passRate.total > 0,
-        detail: `citations verified ${passRate.passed}/${passRate.total}${
-          passRate.total === 0 ? ' (store has no specs)' : ''
-        }`,
-        failingIds: failing.map((v) => v.specId),
-      };
+      let store: SpecStore;
+      try {
+        store = SpecStore.open(storeRoot);
+      } catch (error) {
+        // m6: a bad --store value fails this gate cleanly instead of
+        // crashing the whole verify run with a stack trace.
+        return { passed: false, detail: `store open failed: ${(error as Error).message}` };
+      }
+      try {
+        const nodes = store.list().map((f) => f.node);
+        const { verdicts, passRate } = verifyStoreSpecs(nodes, store.sourceRoot);
+        const failing = verdicts.filter((v) => v.status !== 'verified');
+        return {
+          passed: failing.length === 0 && passRate.total > 0,
+          detail: `citations verified ${passRate.passed}/${passRate.total}${
+            passRate.total === 0 ? ' (store has no specs)' : ''
+          }`,
+          failingIds: failing.map((v) => v.specId),
+        };
+      } finally {
+        store.close();
+      }
     },
     checkDrift: () => {
       if (!storeRoot) {
@@ -411,25 +435,34 @@ function runVerify(args: string[]): void {
           detail: 'no store root given — drift cannot be checked',
         };
       }
-      const store = SpecStore.open(storeRoot);
-      const nodes = store.list().map((f) => f.node);
-      const factsPath = join(store.root, 'facts', 'facts.json');
-      if (!existsSync(factsPath)) {
-        if (!looksLikeCodeRoot(store.sourceRoot)) {
-          return {
-            passed: false,
-            detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked — fix the store sourceRoot or provide a code repo, then re-run verify`,
-          };
-        }
-        scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
+      let store: SpecStore;
+      try {
+        store = SpecStore.open(storeRoot);
+      } catch (error) {
+        return { passed: false, detail: `store open failed: ${(error as Error).message}` };
       }
-      const facts = loadFacts(factsPath).facts;
-      const drift = checkDrift(nodes, facts, store.sourceRoot);
-      return {
-        passed: drift.drift.length === 0,
-        detail: `drift: ${drift.drift.length} finding(s), ${drift.clean} clean, ${drift.unverifiableIds.length} unverifiable`,
-        driftKinds: [...new Set(drift.drift.map((d) => d.kind))],
-      };
+      try {
+        const nodes = store.list().map((f) => f.node);
+        const factsPath = join(store.root, 'facts', 'facts.json');
+        if (!existsSync(factsPath)) {
+          if (!looksLikeCodeRoot(store.sourceRoot)) {
+            return {
+              passed: false,
+              detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked — fix the store sourceRoot or provide a code repo, then re-run verify`,
+            };
+          }
+          scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
+        }
+        const facts = loadFacts(factsPath).facts;
+        const drift = checkDrift(nodes, facts, store.sourceRoot);
+        return {
+          passed: drift.drift.length === 0,
+          detail: `drift: ${drift.drift.length} finding(s), ${drift.clean} clean, ${drift.unverifiableIds.length} unverifiable`,
+          driftKinds: [...new Set(drift.drift.map((d) => d.kind))],
+        };
+      } finally {
+        store.close();
+      }
     },
   });
 
@@ -564,12 +597,19 @@ function runRecord(args: string[]): void {
     const storeRoot = flags['store'];
     if (storeRoot) {
       // Verify every id actually exists in the store before binding.
-      const known = new Set(SpecStore.open(storeRoot).list().map((f) => f.node.id));
+      const store = openStoreOrExit(storeRoot);
+      const known = new Set(store.list().map((f) => f.node.id));
+      store.close();
       const missing = ids.filter((id) => !known.has(id));
       if (missing.length > 0) {
         process.stdout.write(`unknown spec id(s) in store ${storeRoot}: ${missing.join(', ')}\n`);
         process.exit(1);
       }
+    } else {
+      // m7: without --store the ids bind unvalidated — say so loudly.
+      process.stderr.write(
+        'warning: record specs without --store — ids are NOT validated against a spec store\n',
+      );
     }
     pipeline.bindSpecs(ids, by || undefined);
     pipeline.save(sessionPath);
@@ -592,9 +632,19 @@ function runRecord(args: string[]): void {
     // knownSpecIds: prefer the store's ids when --store is given, otherwise
     // fall back to the ids already bound in the session (empty = bind first).
     const storeRoot = flags['store'];
-    const knownSpecIds = storeRoot
-      ? SpecStore.open(storeRoot).list().map((f) => f.node.id)
-      : pipeline.context.specIds;
+    let knownSpecIds: string[];
+    if (storeRoot) {
+      const store = openStoreOrExit(storeRoot);
+      knownSpecIds = store.list().map((f) => f.node.id);
+      store.close();
+    } else {
+      knownSpecIds = pipeline.context.specIds;
+      // m7: without --store the plan is validated only against ids bound in
+      // this session — which may themselves be unvalidated. Say so loudly.
+      process.stderr.write(
+        'warning: record plan without --store — spec ids are NOT validated against a spec store\n',
+      );
+    }
     const tasks = parsed.value as TaskBinding[];
     const result = validatePlanBinding(tasks, knownSpecIds);
     if (!result.ok) {
@@ -908,7 +958,8 @@ function runDossier(args: string[]): void {
 // store is given, --scope must name the touched files and none of them may
 // intersect cited spec sources — otherwise the change is not "very small
 // with minimal behavioural impact" and the normal flow applies.
-const FASTPATH_MIN_REASON = 10;
+// (FASTPATH_MIN_REASON is imported from pipeline.js — the API enforces the
+// same minimum, audit finding m8.)
 
 function runFastpath(args: string[]): void {
   const { positionals, flags } = parseFlags(args);
@@ -941,7 +992,7 @@ function runFastpath(args: string[]): void {
   }
   if (storeRoot && scopeRaw.length > 0) {
     const normalize = (p: string): string => p.replace(/^\.\//, '').replace(/^\//, '');
-    const store = SpecStore.open(storeRoot);
+    const store = openStoreOrExit(storeRoot);
     const cited = new Set<string>();
     for (const f of store.list()) {
       for (const s of f.node.sources) cited.add(normalize(s.path));

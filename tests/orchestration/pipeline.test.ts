@@ -284,3 +284,45 @@ describe('Pipeline fastpath recording (Phase 7)', () => {
     expect(p.context.fastPaths).toEqual([]);
   });
 });
+
+describe('Pipeline API guards (audit m8)', () => {
+  it('recordDesignApproval rejects an empty by', () => {
+    const p = new Pipeline();
+    expect(() => p.recordDesignApproval('')).toThrow(/non-empty by/);
+    expect(() => p.recordDesignApproval('   ')).toThrow(/non-empty by/);
+  });
+
+  it('bindSpecs rejects empty and non-string ids', () => {
+    const p = new Pipeline();
+    expect(() => p.bindSpecs([])).toThrow(/at least one spec id/);
+    expect(() => p.bindSpecs([''])).toThrow(/non-empty string ids/);
+    expect(() => p.bindSpecs([42 as unknown as string])).toThrow(/non-empty string ids/);
+  });
+
+  it('recordReviewDone rejects an empty by', () => {
+    const p = new Pipeline();
+    expect(() => p.recordReviewDone('')).toThrow(/non-empty by/);
+  });
+
+  it('recordFastpath enforces by and the minimum reason length', () => {
+    const p = new Pipeline();
+    expect(() => p.recordFastpath('', 'a reasonably long reason', null)).toThrow(/non-empty by/);
+    expect(() => p.recordFastpath('alice', 'short', null)).toThrow(/at least/);
+  });
+
+  it('setPlan copies the tasks array (no reference leak)', () => {
+    const p = new Pipeline();
+    const tasks = [validTask];
+    p.setPlan(tasks, 'bob');
+    tasks.push({ ...validTask, task_id: 't2' });
+    expect(p.context.tasks).toHaveLength(1);
+  });
+
+  it('auditLog returns a copy (mutating it cannot alter the trail)', () => {
+    const p = new Pipeline();
+    p.recordDesignApproval('alice');
+    const log = p.auditLog();
+    log.length = 0;
+    expect(p.auditLog()).toHaveLength(1);
+  });
+});

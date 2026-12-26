@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type {
   AuditEvent,
@@ -13,6 +13,16 @@ import type {
 import { PIPELINE_STATES, canAdvance, legalNext } from './state-machine.js';
 import { GATE_BY_TARGET, evaluateGates } from './gates.js';
 import { applyVerification, type VerificationReport } from './verification.js';
+
+// m8 fix: the CLI enforces these recording rules (cli.ts); mirror them at the
+// API level so direct callers cannot bypass the audit requirements.
+export const FASTPATH_MIN_REASON = 10;
+
+function requireWho(method: string, by: string): void {
+  if (typeof by !== 'string' || by.trim().length === 0) {
+    throw new Error(`${method} requires a non-empty by`);
+  }
+}
 
 export interface StatusReport {
   state: PipelineState;
@@ -109,6 +119,7 @@ export class Pipeline {
   // into the context the gates consume. Each method mutates the context and
   // writes a distinct `decision` audit event, mirroring addOverride.
   recordDesignApproval(by: string): void {
+    requireWho('recordDesignApproval', by);
     this._ctx.designApproved = true;
     this.recordAudit({
       type: 'decision',
@@ -118,6 +129,12 @@ export class Pipeline {
   }
 
   bindSpecs(ids: string[], by?: string): void {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new Error('bindSpecs requires at least one spec id');
+    }
+    if (ids.some((id) => typeof id !== 'string' || id.trim().length === 0)) {
+      throw new Error('bindSpecs requires non-empty string ids');
+    }
     this._ctx.specIds = [...ids];
     this.recordAudit({
       type: 'decision',
@@ -127,7 +144,8 @@ export class Pipeline {
   }
 
   setPlan(tasks: TaskBinding[], by?: string): void {
-    this._ctx.tasks = tasks;
+    // m8: defensive copy — the caller's array must not alias session state.
+    this._ctx.tasks = [...tasks];
     this.recordAudit({
       type: 'decision',
       at: new Date().toISOString(),
@@ -136,6 +154,7 @@ export class Pipeline {
   }
 
   recordReviewDone(by: string): void {
+    requireWho('recordReviewDone', by);
     this._ctx.reviewDone = true;
     this.recordAudit({
       type: 'decision',
@@ -148,6 +167,12 @@ export class Pipeline {
   // lives on the context (durable across save/load, like overrides) AND
   // writes a `decision` audit event. Scope is null when not supplied.
   recordFastpath(by: string, reason: string, scope: string[] | null): void {
+    requireWho('recordFastpath', by);
+    if (typeof reason !== 'string' || reason.trim().length < FASTPATH_MIN_REASON) {
+      throw new Error(
+        `recordFastpath requires a reason of at least ${FASTPATH_MIN_REASON} characters`,
+      );
+    }
     const record = {
       at: new Date().toISOString(),
       by,
@@ -177,7 +202,8 @@ export class Pipeline {
   }
 
   auditLog(): AuditEvent[] {
-    return this._audit;
+    // m8: return a copy — callers must not be able to mutate the audit trail.
+    return [...this._audit];
   }
 
   // Phase 1 choice: JSON session file at .superwagui/session.json.
@@ -185,7 +211,11 @@ export class Pipeline {
   // Note: JSON drops non-serializable ctx members (e.g. specExists function).
   save(path: string): void {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify({ state: this._state, ctx: this._ctx }, null, 2), 'utf8');
+    // m9: tmp+rename so a crash/ENOSPC mid-write cannot truncate the session
+    // (mirrors spec-core's own persistence).
+    const tmp = `${path}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ state: this._state, ctx: this._ctx }, null, 2), 'utf8');
+    renameSync(tmp, path);
   }
 
   static load(path: string): Pipeline {

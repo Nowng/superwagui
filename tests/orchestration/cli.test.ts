@@ -99,13 +99,10 @@ function writeJson(dir: string, name: string, value: unknown): string {
 }
 
 function runCliFull(args: string[], cwd: string): { stdout: string; stderr: string; status: number } {
-  try {
-    const stdout = execFileSync(tsxBin, [cliPath, ...args], { cwd, encoding: 'utf8', stdio: 'pipe' });
-    return { stdout, stderr: '', status: 0 };
-  } catch (e) {
-    const err = e as { stdout?: string; stderr?: string; status?: number };
-    return { stdout: err.stdout ?? '', stderr: err.stderr ?? '', status: err.status ?? 1 };
-  }
+  // spawnSync (not execFileSync) so stderr is captured on BOTH paths —
+  // execFileSync discards it when the child exits 0.
+  const r = spawnSync(tsxBin, [cliPath, ...args], { cwd, encoding: 'utf8' });
+  return { stdout: r.stdout ?? '', stderr: r.stderr ?? '', status: r.status ?? 1 };
 }
 
 // dir = CLI cwd (session lives here); storeRoot = the code repo that also hosts specs/.
@@ -577,6 +574,32 @@ describe('record CLI', () => {
     }
   });
 
+  it('record specs --store with a bad store gives a clean error, not a stack trace (m6)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const res = runCliFull(
+        ['record', 'specs', '--ids', 'req.a', '--store', join(dir, 'no-such-store')],
+        dir,
+      );
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain('store open failed');
+      expect(res.stderr).not.toContain('SpecStoreError');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('record specs without --store warns that ids are unvalidated (m7)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const res = runCliFull(['record', 'specs', '--ids', 'req.a'], dir);
+      expect(res.status).toBe(0);
+      expect(res.stderr).toContain('NOT validated');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('records a valid plan and unblocks the READY_TO_IMPLEMENT gate', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
     try {
@@ -617,6 +640,21 @@ describe('record CLI', () => {
       const { stdout, status } = runCli(['record', 'plan', '--file', file], dir);
       expect(status).toBe(1);
       expect(stdout).toContain('JSON array');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('record plan without --store warns that spec ids are unvalidated (m7)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      seedSession(dir, { state: 'PLANNING', specIds: ['req.demo'] });
+      const file = writeJson(dir, 'plan.json', [
+        { task_id: 't1', title: 'x', files: ['a.c'], spec_ids: ['req.demo'], verification: 'pnpm test' },
+      ]);
+      const res = runCliFull(['record', 'plan', '--file', file], dir);
+      expect(res.status).toBe(0);
+      expect(res.stderr).toContain('NOT validated');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -721,7 +759,7 @@ describe('scan CLI', () => {
   it('warns on a non-code root but still exits 0', () => {
     const empty = mkdtempSync(join(tmpdir(), 'sw-cli-empty-'));
     try {
-      // spawnSync captures stderr on the success path (runCliFull only sees it on failure).
+      // (runCliFull also captures stderr now; kept as spawnSync for parity.)
       const res = spawnSync(tsxBin, [cliPath, 'scan', empty], { cwd: process.cwd(), encoding: 'utf8' });
       expect(res.status).toBe(0);
       expect(res.stderr).toContain('does not look like a code root');
@@ -1256,6 +1294,23 @@ describe('sw help / suggestions CLI', () => {
       expect(res.status).toBe(1);
       expect(res.stderr).toContain('session file corrupt');
       expect(res.stderr).toContain('sw doctor');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('status reports an unknown pipeline state as a corrupt session, not a crash (M4)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      mkdirSync(join(dir, '.superwagui'), { recursive: true });
+      writeFileSync(
+        join(dir, '.superwagui', 'session.json'),
+        JSON.stringify({ state: 'FOO', ctx: {} }),
+      );
+      const res = runCliFull(['status'], dir);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain('session file corrupt');
+      expect(res.stderr).toContain('not a pipeline state');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
