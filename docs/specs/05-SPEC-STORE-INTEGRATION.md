@@ -1,38 +1,38 @@
 # 05. Spec Store Integration
 
-## 5.1 定位
+## 5.1 Positioning
 
-Spec Store 是 superwagui 的**單一真相來源**。  
-所有設計決策、實作任務、驗證結果最終都應能追溯到 Store 中的節點。
+The Spec Store is the **single source of truth** for superwagui.  
+All design decisions, implementation tasks, and verification results must ultimately be traceable to nodes in the Store.
 
-## 5.2 資料模型（沿用並擴充 wagui）
+## 5.2 Data Model (follows and extends wagui)
 
-### 核心概念
+### Core Concepts
 
-- **Spec Node**：一個可識別的規格單位（功能、行為、模組契約、重要不變量等）。
-- **Citation**：Spec 對原始碼的引用（檔案、範圍、內容 digest）。
-- **Digest**：內容的 SHA256（或同等）雜湊，用來偵測變更。
-- **Lifecycle State**：規格目前的狀態。
-- **Edge / Link**：Spec 之間或 Spec 與 Design/Plan 的關係。
-- **Audit Event**：所有重要操作的日誌。
+- **Spec Node**: An identifiable spec unit (a feature, behavior, module contract, important invariant, etc.).
+- **Citation**: A Spec's citation of the source code (file, range, content digest).
+- **Digest**: A SHA256 (or equivalent) hash of the content, used to detect changes.
+- **Lifecycle State**: The current state of a spec.
+- **Edge / Link**: Relationships between Specs, or between a Spec and a Design/Plan.
+- **Audit Event**: A log of all significant operations.
 
-### 建議的 Lifecycle States
+### Recommended Lifecycle States
 
 ```
-proposed       → 剛從 design 建立，尚未有可靠 citation
-under_review   → 進入審查
-confirmed      → 已確認，可作為實作依據
-implemented    → 已有對應實作且 citation 有效
-drifted        → 偵測到與 code 不一致
-deprecated     → 不再適用
-rejected       → 審查未通過
+proposed       → just created from the design; no reliable citation yet
+under_review   → entered review
+confirmed      → confirmed; can serve as the basis for implementation
+implemented    → has a corresponding implementation and the citation is valid
+drifted        → inconsistency with the code has been detected
+deprecated     → no longer applicable
+rejected       → failed review
 ```
 
-狀態轉換必須留下審計記錄。
+State transitions must leave an audit record.
 
-### Task 與 Spec 的關係
+### Relationship Between Task and Spec
 
-每個 implementation task **必須**持有：
+Every implementation task **must** hold:
 
 ```json
 {
@@ -43,135 +43,141 @@ rejected       → 審查未通過
 }
 ```
 
-沒有 `spec_ids` 的 task 視為不合法。
+A task without `spec_ids` is considered invalid.
 
-## 5.3 與 Pipeline 的綁定規則
+## 5.3 Binding Rules with the Pipeline
 
-| Pipeline 階段 | Spec Store 動作 |
+| Pipeline Phase | Spec Store Action |
 |---------------|-----------------|
-| CLARIFYING / DESIGN_REVIEW | 可先起草 proposed specs（可選） |
-| SPEC_BINDING | **必須**建立或更新 spec 節點，產出 `spec_ids[]` |
-| PLANNING | 每個 task 綁定 `spec_ids` |
-| IMPLEMENTING | 實作時查詢 spec；完成後可更新狀態為 implemented |
-| VERIFYING | **必須**跑 citation verify + drift check |
-| FINISHING | **必須**再次確認無未處理的 drift |
-| Reverse 路徑 | scan → 產生 specs → review → confirmed |
+| CLARIFYING / DESIGN_REVIEW | May draft proposed specs first (optional) |
+| SPEC_BINDING | **Must** create or update spec nodes, producing `spec_ids[]` |
+| PLANNING | Every task binds `spec_ids` |
+| IMPLEMENTING | Query specs during implementation; after completion the state may be updated to implemented |
+| VERIFYING | **Must** run citation verify + drift check |
+| FINISHING | **Must** confirm again that there is no unhandled drift |
+| Reverse path | scan → generate specs → review → confirmed |
 
-## 5.4 必要 MCP / 能力使用時機
+## 5.4 When Required MCP / Capabilities Must Be Used
 
-> 工具名以 wagui 原名 `wg_*` 書寫；superwagui 中的等價工具為 `swg_*`
-> （改名註記見 §5.9）。
+> Tool names are written with wagui's original names `wg_*`; the equivalent tools in
+> superwagui are `swg_*` (see §5.9 for the rename note).
 
-- **SPEC_BINDING**：
+- **SPEC_BINDING**:
   - `wg_store_open`
   - `wg_spec_upsert`
-  - `wg_spec_link`（連結 design 或相關 specs）
-  - 必要時 `wg_scan`
+  - `wg_spec_link` (link the design or related specs)
+  - `wg_scan` when necessary
 
-- **IMPLEMENTING**：
+- **IMPLEMENTING**:
   - `wg_spec_get` / `wg_spec_query`
-  - 可選 `wg-implement` 流程
+  - Optional `wg-implement` flow
 
-- **VERIFYING / FINISHING**：
-  - `wg_verify_citations`（強制）
-  - `wg_check_drift`（強制）
-  - `wg_coverage`（建議）
+- **VERIFYING / FINISHING**:
+  - `wg_verify_citations` (mandatory)
+  - `wg_check_drift` (mandatory)
+  - `wg_coverage` (recommended)
 
-- **Reverse**：
+- **Reverse**:
   - `wg_scan`
   - `wg_reverse_report`
-  - review 相關 tools
+  - review-related tools
 
-## 5.5 Citation 與 Drift 政策
+## 5.5 Citation and Drift Policy
 
 ### Citation
 
-- 新功能在 SPEC_BINDING 階段可以先沒有完整 citation（狀態 `proposed`）。
-- 進入 IMPLEMENTING 之後，應盡快補上 citation。
-- VERIFYING 時，與本次變更相關的 confirmed/implemented specs 應盡可能通過 citation 驗證。
+- For new features, during the SPEC_BINDING phase it is acceptable to not yet have complete citations (state `proposed`).
+- After entering IMPLEMENTING, citations should be added as soon as possible.
+- During VERIFYING, confirmed/implemented specs related to the current change should pass citation verification as much as possible.
 
 ### Drift
 
-- Drift 檢查失敗時，預設行為是**阻擋完成**。
-- 允許的處理方式：
-  1. 修改 code 讓它重新符合 spec。
-  2. 更新 spec（並走適當的 review / transition）。
-  3. 人類明確 override，並寫入審計（必須包含理由）。
+- When a drift check fails, the default behavior is to **block completion**.
+- Allowed handling:
+  1. Modify the code so it conforms to the spec again.
+  2. Update the spec (and go through the appropriate review / transition).
+  3. An explicit human override, written into the audit (must include the reason).
 
-- Agent **不得**在沒有記錄的情況下忽略 drift。
+- The agent **must not** ignore drift without a record.
 
-## 5.6 Design Document 與 Spec 的映射建議
+## 5.6 Recommended Mapping Between the Design Document and Specs
 
-Design 中的每個主要行為或元件，應對應至少一個 Spec Node。
+Every major behavior or component in the Design should correspond to at least one Spec Node.
 
-範例映射：
+Example mapping:
 
-| Design 段落 | Spec Node 建議 |
+| Design Section | Recommended Spec Node |
 |-------------|----------------|
-| 「使用者登入成功後應建立 session」 | `auth.login.success` |
-| 「連續失敗 N 次應鎖定」 | `auth.login.lockout` |
-| 「API 回應格式」 | `api.response.envelope` |
+| "After the user logs in successfully, a session should be created" | `auth.login.success` |
+| "After N consecutive failures, the account should be locked" | `auth.login.lockout` |
+| "API response format" | `api.response.envelope` |
 
-命名建議使用穩定、可讀的 id（點分隔或斜線分隔皆可，但專案內需一致）。
+Naming should use stable, readable ids (dot-separated or slash-separated are both fine, but must be consistent within the project).
 
-## 5.7 審計要求
+## 5.7 Audit Requirements
 
-以下事件必須寫入 audit trail：
+The following events must be written to the audit trail:
 
-- Spec 建立 / 更新 / 狀態轉換
-- Review 決定（confirm / reject）
-- Drift 被偵測
-- Drift 被修復或被 override
-- Task 與 spec_ids 的綁定
-- 最終 VERIFYING / FINISHING 的檢查結果
+- Spec creation / update / state transition
+- Review decision (confirm / reject)
+- Drift detected
+- Drift fixed or overridden
+- Task binding to spec_ids
+- Final VERIFYING / FINISHING check results
 
-## 5.8 實作注意事項
+## 5.8 Implementation Notes
 
-### 5.8.0 實作註記（2026-12-26 核准，approach C — 以 wagui 原始碼為準）
+### 5.8.0 Implementation note (approved 2026-12-26, approach C — based on the wagui source code)
 
-> 本节為規格補充，與上文衝突時以本节為準。上游 reference：
-> `repo/wagui/packages/core/src/store/state-machine.ts`、`repo/wagui/packages/core/src/models/spec.ts`。
+> This section is a spec supplement; where it conflicts with the text above, this
+> section prevails. Upstream references:
+> `repo/wagui/packages/core/src/store/state-machine.ts`, `repo/wagui/packages/core/src/models/spec.ts`.
 
-1. **生命週期以 wagui 實際狀態機為準**：`generated / under_review / confirmed /
-   superseded / deleted / unknown`。本文 5.2 的 `proposed / implemented /
-   drifted / deprecated / rejected` **不寫進 Spec Store**；drift 永遠是報告
-   （`wg_check_drift`），不是狀態。「開發過程視角」的成熟度
-   （`bound_from_design → cited_in_code → verified`）由 orchestration 層自行追蹤。
-2. **不修改 wagui core 的 state machine 與 confirmed gate**（iron rule）。
-3. **Forward path 規則**（design 先行、code 後補）：
-   - SPEC_BINDING：spec 以 wagui 合法初始狀態（`generated` 或 `under_review`）進
-     store；sources 可為空或指向 design doc（若 wagui 允許非 code 來源）；此階段
-     不要求通過 confirm gate。產出 `spec_ids[]`。
-   - PLANNING：task 必須（且可以）引用尚未 `confirmed` 的 spec_ids；
-     `plan_has_spec_ids` gate 只要求 spec id **存在於 store**。
-   - IMPLEMENTING 之後：code 存在後補上真正的 code citation（path + 行範圍 +
-     digest），再經 wagui API transition 到 `confirmed`；orchestration 同步更新
-     開發視角成熟度。
-   - VERIFYING / FINISHING：強制 `wg_verify_citations` + `wg_check_drift`；本次
-     變更宣稱已實作的 specs 若無法 `confirmed` 或 drift 有問題 → 阻擋 DONE；
-     override 必須寫入審計（誰、何時、為什麼）。
-4. **雙軌 enforcement**：硬軌＝orchestration/MCP API 在非法轉換或未過 gate 時
-   直接 return error、不產生副作用；軟軌＝skill 與 SessionStart bootstrap 提示。
-   不得假設能物理阻擋 agent 寫 code；阻擋點在「完成宣告與狀態推進必經的 API」。
-5. 完整設計見 `docs/superpowers/specs/2026-12-26-superwagui-design.md`。
+1. **The lifecycle follows wagui's actual state machine**: `generated / under_review / confirmed /
+   superseded / deleted / unknown`. The `proposed / implemented /
+   drifted / deprecated / rejected` in §5.2 of this document are **not written into the Spec
+   Store**; drift is always a report
+   (`wg_check_drift`), not a state. The "development-process perspective" maturity
+   (`bound_from_design → cited_in_code → verified`) is tracked by the orchestration layer itself.
+2. **Do not modify wagui core's state machine or the confirmed gate** (iron rule).
+3. **Forward path rules** (design first, code added later):
+   - SPEC_BINDING: specs enter the store with wagui's legal initial state (`generated` or
+     `under_review`); sources may be empty or point to the design doc (if wagui allows
+     non-code sources); passing the confirm gate is not required at this phase. Produces
+     `spec_ids[]`.
+   - PLANNING: tasks must (and may) reference spec_ids that are not yet `confirmed`;
+     the `plan_has_spec_ids` gate only requires that the spec ids **exist in the store**.
+   - After IMPLEMENTING: once the code exists, add the real code citation (path + line range +
+     digest), then transition to `confirmed` via the wagui API; orchestration synchronously updates
+     the development-perspective maturity.
+   - VERIFYING / FINISHING: enforce `wg_verify_citations` + `wg_check_drift`; if the specs
+     claimed as implemented by the current change cannot be `confirmed`, or drift has problems →
+     block DONE; overrides must be written into the audit (who, when, why).
+4. **Dual-track enforcement**: hard track = the orchestration/MCP API directly returns an error
+   without side effects on illegal transitions or failed gates; soft track = skills and the
+   SessionStart bootstrap prompts.
+   Do not assume the agent can be physically blocked from writing code; the blocking point is at
+   the "APIs that completion declarations and state advancement must pass through".
+5. See `docs/superpowers/specs/2026-12-26-superwagui-design.md` for the full design.
 
 
-1. 不要重新發明一套與 wagui 不相容的 store 格式；優先相容現有 SQLite + Markdown 結構。
-2. Orchestration 應把 `spec_ids[]` 當成一等公民資料，在 plan、task、驗證報告中傳遞。
-3. 提供 `sw-pipeline-status` 時，應能回報目前關聯的 spec 狀態摘要。
-4. 對於「完全無行為變更」的變更，允許標記 `no-spec-needed`，但必須寫明理由，且不得濫用。
+1. Do not reinvent a store format incompatible with wagui; prefer compatibility with the existing SQLite + Markdown structure.
+2. Orchestration should treat `spec_ids[]` as first-class data and pass it through plans, tasks, and verification reports.
+3. When providing `sw-pipeline-status`, it should be able to report a summary of the currently related spec states.
+4. For changes with "no behavior change at all", marking `no-spec-needed` is allowed, but the reason must be stated explicitly and it must not be abused.
 
-## 5.9 Phase 2.5 修正註記（2026-12-26）
+## 5.9 Phase 2.5 Fix Note (2026-12-26)
 
-策略由「依賴外部 wagui MCP（Approach C 原案）」修正為 **vendor + 內建 MCP server**：
+The strategy was revised from "relying on the external wagui MCP (the original Approach C proposal)" to **vendor + built-in MCP server**:
 
-1. **動機**：wagui 未發布 npm（`@wagui/core`、`@wagui/mcp` 皆 `private: true`），
-   依賴式不可行；且產品定位是「使用者只安裝一套 superwagui，不再安裝
-   superpowers 與 wagui」。
-2. **做法**：wagui core → `packages/spec-core/`；wagui mcp → `packages/spec-mcp/`，
-   16 個工具改名 `wg_*` → `swg_*`（避免命名衝突），handler 邏輯、狀態機與
-   `confirmed` citation-verified gate **零修改**（本文件 5.8 的 iron rules 全部保留，
-   上文提到的 `wg_verify_citations` / `wg_check_drift` 等在 superwagui 中的等價工具
-   為 `swg_verify_citations` / `swg_check_drift`）。
-3. **授權**：MIT vendor 合法；聲明見根 `NOTICE.md`。
-4. 執行計畫：`docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`。
+1. **Motivation**: wagui is not published to npm (`@wagui/core` and `@wagui/mcp` are both
+   `private: true`), so dependency is not feasible; and the product positioning is that
+   "users install only one set of superwagui and no longer install superpowers and wagui".
+2. **Approach**: wagui core → `packages/spec-core/`; wagui mcp → `packages/spec-mcp/`,
+   with 16 tools renamed `wg_*` → `swg_*` (to avoid naming collisions); handler logic, the state
+   machine, and the `confirmed` citation-verified gate are modified by **zero** (all iron rules
+   in §5.8 of this document are preserved; the equivalent tools in superwagui for the
+   `wg_verify_citations` / `wg_check_drift` mentioned above are
+   `swg_verify_citations` / `swg_check_drift`).
+3. **Licensing**: MIT vendoring is legal; see the root `NOTICE.md` for the declaration.
+4. Execution plan: `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`.

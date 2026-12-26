@@ -1,176 +1,176 @@
 # 08. Implementation Phases
 
-本專案分階段實作，每一階段都有明確可交付成果與驗收標準。  
-Coding agent 必須**按階段順序**進行，完成並通過當前階段驗收後，才能進入下一階段。
+This project is implemented in phases; each phase has clear deliverables and acceptance criteria.
+The coding agent must proceed **in phase order**, and may move to the next phase only after completing the current phase and passing its acceptance.
 
-## Phase 0：專案骨架與文件落地
+## Phase 0: Project Skeleton and Documentation Landing
 
-**目標**：建立可運作的 repo 骨架，並把本規格目錄納入專案。
+**Goal**: Establish a working repo skeleton and bring this spec directory into the project.
 
-**工作項目**：
-1. 初始化 pnpm workspace / TypeScript 專案。
-2. 建立 `packages/orchestration`、`packages/skills`、`packages/core` 空殼。
-3. 加入 LICENSE（MIT）、根 README、基本 CI（至少能跑 `pnpm install` 與空測試）。
-4. 把本規格文件放入 `docs/specs/` 或同等位置。
-5. 決定並記錄與 superpowers / wagui 的整合策略（依賴 or vendor）。
+**Work items**:
+1. Initialize a pnpm workspace / TypeScript project.
+2. Create empty shells for `packages/orchestration`, `packages/skills`, and `packages/core`.
+3. Add LICENSE (MIT), root README, and basic CI (at minimum able to run `pnpm install` and an empty test).
+4. Place this spec documentation in `docs/specs/` or an equivalent location.
+5. Decide and document the integration strategy with superpowers / wagui (dependency or vendor).
 
-**交付物**：
-- 可 clone 後 `pnpm install` 成功的 repo
-- 目錄結構符合 `07-DIRECTORY-STRUCTURE.md` 的最小版本
-- 根 README 說明專案目標與目前階段
+**Deliverables**:
+- A repo that clones successfully and where `pnpm install` succeeds
+- A directory structure matching the minimal version in `07-DIRECTORY-STRUCTURE.md`
+- A root README explaining the project goal and the current phase
 
-**驗收**：見 `09-ACCEPTANCE-CRITERIA.md` Phase 0。
+**Acceptance**: See `09-ACCEPTANCE-CRITERIA.md` Phase 0.
 
 ---
 
-## Phase 1：Pipeline 狀態機 + 基本 Gate
+## Phase 1: Pipeline State Machine + Basic Gates
 
-**目標**：實作 Orchestration 核心，讓系統「知道自己在哪個階段」。
+**Goal**: Implement the Orchestration core so the system "knows which stage it is in."
 
-**工作項目**：
-1. 實作狀態機（狀態定義、合法轉換、非法轉換拒絕）。
-2. 實作主要 gate：
+**Work items**:
+1. Implement the state machine (state definitions, legal transitions, rejection of illegal transitions).
+2. Implement the main gates:
    - `has_approved_design`
    - `specs_bound`
    - `plan_has_spec_ids`
-   - `tests_pass`（可先做介面）
-   - `no_blocking_drift`（可先做介面）
-3. 實作 `sw-pipeline-status` skill（能回報目前狀態與阻擋原因）。
-4. 單元測試覆蓋狀態轉換與 gate 邏輯。
+   - `tests_pass` (interface may come first)
+   - `no_blocking_drift` (interface may come first)
+3. Implement the `sw-pipeline-status` skill (able to report the current status and blocking reasons).
+4. Unit tests covering state transitions and gate logic.
 
-**交付物**：
-- `packages/orchestration` 可被測試
-- `sw-pipeline-status` 可用
-- 測試通過
+**Deliverables**:
+- `packages/orchestration` is testable
+- `sw-pipeline-status` is usable
+- Tests pass
 
-**驗收**：見 Phase 1 驗收標準。
-
----
-
-## Phase 2：Spec Binding 與 Plan 強制關聯
-
-**目標**：打通 Design → Spec Store → Plan（tasks 帶 spec_ids）這條線。
-
-**工作項目**：
-1. 整合 wagui 的 Spec Store 開啟與基本 CRUD（至少 upsert / get / query）。
-2. 實作 `sw-bind-design-to-specs`：
-   - 輸入 design
-   - 輸出 `spec_ids[]`
-3. 實作 `sw-plan-with-specs`：
-   - 強制每個 task 包含 `spec_ids`
-   - 產出後驗證
-4. 把上述技能接到狀態機的 SPEC_BINDING 與 PLANNING 階段。
-5. 測試：給定一份簡單 design，能產生 specs 與合法 plan。
-
-**交付物**：
-- 可運行的 bind 與 plan 包裝 skill
-- 整合測試或腳本示範
-
-**驗收**：見 Phase 2。
+**Acceptance**: See the Phase 1 acceptance criteria.
 
 ---
 
-## Phase 2.5：Vendor + 內建 swg_* MCP server + skills 收編（方向修正）
+## Phase 2: Spec Binding and Mandatory Plan Association
 
-**目標**：使用者只安裝一套 superwagui（不再安裝 superpowers / wagui）。
+**Goal**: Connect the Design → Spec Store → Plan (tasks carrying spec_ids) line.
 
-**工作項目**：
-1. wagui core vendor 為 `packages/spec-core`；wagui mcp vendor 為 `packages/spec-mcp`，工具 `wg_*` → `swg_*`（core 狀態機與 confirmed gate 零修改）。
-2. superpowers 15 個 skills 收編進 `packages/skills/`，清除 `superpowers:` 殘留引用。
-3. demo 與 skill 契約改走內建 server；`NOTICE.md` 雙上游 MIT 聲明。
+**Work items**:
+1. Integrate wagui's Spec Store opening and basic CRUD (at minimum upsert / get / query).
+2. Implement `sw-bind-design-to-specs`:
+   - Input: design
+   - Output: `spec_ids[]`
+3. Implement `sw-plan-with-specs`:
+   - Enforce that every task contains `spec_ids`
+   - Validate after generation
+4. Wire the above skills into the SPEC_BINDING and PLANNING phases of the state machine.
+5. Test: given a simple design, be able to produce specs and a legal plan.
 
-**驗收**：見 `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md` 與根 README「Phase 2.5」區塊。
+**Deliverables**:
+- Working bind and plan wrapper skills
+- An integration test or script demonstration
 
----
-
-## Phase 3：驗證 Gate（Citation + Drift + Tests）
-
-**目標**：在完成前強制跑驗證，失敗能阻擋。
-
-**工作項目**：
-1. 實作 `sw-verify-before-finish`：
-   - 呼叫測試
-   - 呼叫 `swg_verify_citations`
-   - 呼叫 `swg_check_drift`
-   - 彙總 pass/fail 與修復建議
-2. 將此 skill 接到 VERIFYING 與 FINISHING 前的 gate。
-3. 實作簡單的 override 記錄機制（人類可強制通過，但必須留理由）。
-4. 測試：模擬 drift 存在時無法進入 DONE。
-
-**交付物**：
-- 強制驗證流程可運作
-- 失敗時有清楚訊息
-
-**驗收**：見 Phase 3。
+**Acceptance**: See Phase 2.
 
 ---
 
-## Phase 4：Bootstrap 與自動化觸發
+## Phase 2.5: Vendor + Built-in swg_* MCP Server + Skills Intake (Direction Correction)
 
-**目標**：減少人工提醒，讓新 session 與新請求自動進入正確流程。
+**Goal**: The user installs only one package, superwagui (no longer installing superpowers / wagui).
 
-**工作項目**：
-1. 實作 `sw-using-superwagui` bootstrap skill。
-2. 為至少一個主要 harness（建議先 pi）實作 SessionStart / extension 註冊。
-3. 在「偵測到新開發請求」時，自動建議或強制進入 CLARIFYING。
-4. 文件化各 harness 的安裝方式。
-5. 手動或自動測試：新 session 是否載入正確規則。
+**Work items**:
+1. Vendor wagui core as `packages/spec-core`; vendor wagui mcp as `packages/spec-mcp`, with tools renamed `wg_*` → `swg_*` (zero modifications to the core state machine and confirmed gate).
+2. Bring the 15 superpowers skills into `packages/skills/`, removing leftover `superpowers:` references.
+3. Switch the demo and skill contracts to the built-in server; `NOTICE.md` states dual-upstream MIT attribution.
 
-**交付物**：
-- 至少一個 harness 上的可安裝版本
-- 安裝與驗證說明
-
-**驗收**：見 Phase 4。
+**Acceptance**: See `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md` and the "Phase 2.5" section in the root README.
 
 ---
 
-## Phase 5：完整流程串接與範例
+## Phase 3: Verification Gates (Citation + Drift + Tests)
 
-**目標**：跑通一條完整的「新功能開發」快樂路徑，並留下可重複的範例。
+**Goal**: Enforce verification runs before completion, with failures able to block.
 
-**工作項目**：
-1. 選一個小範例（例如簡易 auth 或 counter 服務）。
-2. 從需求 → design → bind specs → plan → TDD 實作 → verify → finish 完整走一遍。
-3. 修正流程中發現的斷點。
-4. 把範例與執行紀錄放入 `examples/`。
-5. 更新根 README，說明如何用 superwagui 完成一次開發。
+**Work items**:
+1. Implement `sw-verify-before-finish`:
+   - Invoke tests
+   - Invoke `swg_verify_citations`
+   - Invoke `swg_check_drift`
+   - Summarize pass/fail and repair suggestions
+2. Wire this skill into the gates before VERIFYING and FINISHING.
+3. Implement a simple override logging mechanism (humans can force a pass, but must leave a reason).
+4. Test: when drift exists, verify that entering DONE is impossible.
 
-**交付物**：
-- 可重現的 end-to-end 範例
-- 更新後的使用文件
+**Deliverables**:
+- The enforced verification flow works
+- Clear messages on failure
 
-**驗收**：見 Phase 5。
-
----
-
-## Phase 6：Reverse 路徑與強化（已完成 2026-12-26）
-
-**目標**：支援從既有 code 抽取 specs，並納入同一套 pipeline。
-
-**工作項目**：
-1. 整合 wagui reverse / scan 流程。
-2. 定義 Reverse 完成後如何進入正式開發流程。
-3. 至少一個小 codebase 的 reverse 示範。
-4. 強化 coverage 報告與 dossier 匯出（若時間允許）。
-
-**交付物**：
-- Reverse 路徑文件與示範
-- 與 forward 流程的銜接說明
+**Acceptance**: See Phase 3.
 
 ---
 
-## Phase 7：多 Harness 與打磨（已完成 2026-12-26）
+## Phase 4: Bootstrap and Automated Triggers
 
-- 支援更多 coding agent（Claude Code、Cursor 等）
-- 改進 fast path 判斷
-- 更好的錯誤訊息與診斷 skill
-- 效能與大 repo 測試
-- 社群文件與貢獻指南
+**Goal**: Reduce manual reminders so new sessions and new requests automatically enter the correct flow.
 
-## 執行規則（給 coding agent）
+**Work items**:
+1. Implement the `sw-using-superwagui` bootstrap skill.
+2. Implement SessionStart / extension registration for at least one major harness (pi recommended first).
+3. When a "new development request is detected," automatically suggest or force entry into CLARIFYING.
+4. Document the installation method for each harness.
+5. Manual or automated test: does a new session load the correct rules?
 
-1. **一次只做一個 Phase**。
-2. 完成當前 Phase 的驗收標準後，才能開始下一個 Phase。
-3. 每個 Phase 結束時，更新根 README 的「目前進度」區塊。
-4. 若發現規格有矛盾，先記錄問題並提出修改建議，而不是默默偏離規格。
-5. 優先保證 gate 與狀態機的正確性，再追求更多功能。
+**Deliverables**:
+- An installable version on at least one harness
+- Installation and verification instructions
+
+**Acceptance**: See Phase 4.
+
+---
+
+## Phase 5: Full Flow Wiring and Examples
+
+**Goal**: Run one complete "new feature development" happy path through, and leave a repeatable example.
+
+**Work items**:
+1. Pick a small example (e.g., a simple auth or counter service).
+2. Walk the full line: requirements → design → bind specs → plan → TDD implementation → verify → finish.
+3. Fix the breakpoints discovered along the way.
+4. Place the example and its execution log into `examples/`.
+5. Update the root README to explain how to complete one development with superwagui.
+
+**Deliverables**:
+- A reproducible end-to-end example
+- Updated usage documentation
+
+**Acceptance**: See Phase 5.
+
+---
+
+## Phase 6: Reverse Path and Enhancements (Completed 2026-12-26)
+
+**Goal**: Support extracting specs from existing code and bringing them into the same pipeline.
+
+**Work items**:
+1. Integrate the wagui reverse / scan flow.
+2. Define how to enter the formal development flow after Reverse completes.
+3. A reverse demonstration on at least one small codebase.
+4. Enhance coverage reports and dossier export (if time permits).
+
+**Deliverables**:
+- Reverse path documentation and demonstration
+- Explanation of how it connects with the forward flow
+
+---
+
+## Phase 7: Multi-Harness and Polish (Completed 2026-12-26)
+
+- Support more coding agents (Claude Code, Cursor, etc.)
+- Improve fast path determination
+- Better error messages and diagnostic skills
+- Performance and large-repo testing
+- Community documentation and contribution guide
+
+## Execution Rules (For the Coding Agent)
+
+1. **Do only one Phase at a time**.
+2. Only start the next Phase after completing the current Phase's acceptance criteria.
+3. At the end of each Phase, update the "current progress" section in the root README.
+4. If a contradiction in the spec is found, first record the issue and propose a change, rather than silently deviating from the spec.
+5. Prioritize the correctness of gates and the state machine, then pursue more features.

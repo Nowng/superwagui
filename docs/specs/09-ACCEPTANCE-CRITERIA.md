@@ -1,142 +1,142 @@
 # 09. Acceptance Criteria
 
-本文件定義每個 Phase 的通過條件。  
-Coding agent 在宣稱「Phase X 完成」之前，必須逐項對照並滿足。
+This document defines the pass criteria for each Phase.  
+Before declaring "Phase X complete," the coding agent must check and satisfy each item one by one.
 
-## Phase 0 驗收
+## Phase 0 Acceptance
 
-- [ ] Repo 可以成功 `pnpm install`
-- [ ] 存在 `packages/orchestration`、`packages/skills`、`packages/core`（可為空殼）
-- [ ] 存在 MIT LICENSE
-- [ ] 根 README 說明專案目標、與 superpowers/wagui 的關係、目前階段
-- [ ] 本規格文件集被納入專案（例如 `docs/specs/`）
-- [ ] 已書面記錄採用的整合策略（依賴或 vendor）
+- [ ] The repo can successfully `pnpm install`
+- [ ] `packages/orchestration`, `packages/skills`, and `packages/core` exist (they may be empty shells)
+- [ ] An MIT LICENSE exists
+- [ ] The root README explains the project goals, the relationship with superpowers/wagui, and the current stage
+- [ ] This spec document set is included in the project (e.g., `docs/specs/`)
+- [ ] The adopted integration strategy (dependency or vendor) is documented in writing
 
-## Phase 1 驗收
+## Phase 1 Acceptance
 
-- [ ] 狀態機實作了 `03-CORE-WORKFLOW.md` 中定義的主要狀態
-- [ ] 非法狀態轉換會被拒絕，並回傳清楚錯誤
-- [ ] 至少實作以下 gate 的邏輯介面與基本行為：
+- [ ] The state machine implements the main states defined in `03-CORE-WORKFLOW.md`
+- [ ] Illegal state transitions are rejected and return a clear error
+- [ ] At least the following gates have their logical interface and basic behavior implemented:
   - `has_approved_design`
   - `specs_bound`
   - `plan_has_spec_ids`
-  - `tests_pass`（可先 mock）
-  - `no_blocking_drift`（可先 mock）
-- [ ] `sw-pipeline-status` 能回報目前狀態與未通過的 gate
-- [ ] 有單元測試覆蓋狀態轉換與 gate
-- [ ] 測試全部通過
+  - `tests_pass` (may be mocked for now)
+  - `no_blocking_drift` (may be mocked for now)
+- [ ] `sw-pipeline-status` can report the current state and the failing gates
+- [ ] There are unit tests covering state transitions and gates
+- [ ] All tests pass
 
-## Phase 2 驗收
+## Phase 2 Acceptance
 
-- [x] 能開啟 / 使用 Spec Store（整合 wagui 能力）
-- [x] `sw-bind-design-to-specs`：
-  - 輸入一份簡單 Design 後，能產出非空的 `spec_ids[]`
-  - 失敗時有明確錯誤訊息
-- [x] `sw-plan-with-specs`：
-  - 產出的每個 task 都包含 `spec_ids`
-  - 若有 task 缺少 `spec_ids`，驗證會失敗
-- [x] 狀態機在 SPEC_BINDING / PLANNING 階段會使用上述能力
-- [x] 至少有一個自動化測試或可重複腳本示範「design → specs → plan」
-- [x] 測試通過
+- [x] The Spec Store can be opened / used (integrating wagui capabilities)
+- [x] `sw-bind-design-to-specs`:
+  - After inputting a simple Design, it produces a non-empty `spec_ids[]`
+  - On failure there is a clear error message
+- [x] `sw-plan-with-specs`:
+  - Every produced task contains `spec_ids`
+  - If a task is missing `spec_ids`, validation fails
+- [x] The state machine uses the above capabilities during the SPEC_BINDING / PLANNING stages
+- [x] There is at least one automated test or reproducible script demonstrating "design → specs → plan"
+- [x] Tests pass
 
-## Phase 2.5 驗收（方向修正：vendor + 內建 swg_* MCP server + skills 收編）
+## Phase 2.5 Acceptance (direction correction: vendor + built-in swg_* MCP server + skills incorporation)
 
-- [x] wagui core vendored 為 `packages/spec-core`（@superwagui/spec-core），vendored 測試全過；core 狀態機與 confirmed gate 零修改
-- [x] wagui mcp vendored 為 `packages/spec-mcp`（@superwagui/spec-mcp），16 個工具全部 `wg_*` → `swg_*`，handler 邏輯不改
-- [x] `node packages/spec-mcp/dist/index.js` 可啟動 stdio server（"[superwagui-mcp] listening on stdio"）
-- [x] demo 腳本（`scripts/phase2-demo.mjs`）改走內建 server，全流程不依賴 `repo/wagui` 或外部安裝；PHASE2 DEMO PASS（含硬軌負例）
-- [x] skill 契約（sw-bind-design-to-specs / sw-plan-with-specs）改用 `swg_*`
-- [x] superpowers 15 個 skills 收編進 `packages/skills/`（原名保留），`superpowers:` 殘留引用已清除（grep 歸零）
-- [x] `NOTICE.md` 齊備雙上游 MIT 聲明（wagui © 2026 Nowng、superpowers © 2025 Jesse Vincent）
-- [x] `pnpm test`（35 files / 237 tests）/ `pnpm typecheck` / demo 全過
+- [x] wagui core vendored as `packages/spec-core` (@superwagui/spec-core); all vendored tests pass; zero modifications to the core state machine and the confirmed gate
+- [x] wagui mcp vendored as `packages/spec-mcp` (@superwagui/spec-mcp); all 16 tools `wg_*` → `swg_*`; handler logic unchanged
+- [x] `node packages/spec-mcp/dist/index.js` can start the stdio server ("[superwagui-mcp] listening on stdio")
+- [x] The demo script (`scripts/phase2-demo.mjs`) switched to the built-in server; the whole flow does not depend on `repo/wagui` or external installation; PHASE2 DEMO PASS (including the hard-track negative case)
+- [x] The skill contracts (sw-bind-design-to-specs / sw-plan-with-specs) switched to `swg_*`
+- [x] The 15 superpowers skills were incorporated into `packages/skills/` (original names kept); residual `superpowers:` references have been cleared (grep returns zero)
+- [x] `NOTICE.md` has complete MIT notices for both upstreams (wagui © 2026 Nowng, superpowers © 2025 Jesse Vincent)
+- [x] `pnpm test` (35 files / 237 tests) / `pnpm typecheck` / demo all pass
 
-已知限制：superpowers 的 SessionStart bootstrap（`.pi/extensions/superpowers.ts`）未收編，屬 Phase 4 範圍。
+Known limitation: the superpowers SessionStart bootstrap (`.pi/extensions/superpowers.ts`) has not been incorporated; it belongs to Phase 4 scope.
 
-## Phase 3 驗收
+## Phase 3 Acceptance
 
-- [x] `sw-verify-before-finish` 會執行（或呼叫）：
-  - [x] 測試（`sw verify --test-cmd <cmd>`，預設 `pnpm test`）
-  - [x] citation verification（`verifyStoreSpecs`：存在＋行-range＋digest）
-  - [x] drift check（`scanRepo`＋`checkDrift`：changed/moved/missing）
-- [x] 當 drift 或 citation 失敗時，pipeline **不能**進入 DONE
-  - `gates.ts` 的 `citations_ok` / `no_blocking_drift` gate 把守 FINISHING→DONE；`sw status` 實測 blocked（override 測試覆蓋）
-- [x] 支援人類 override，且 override 必須寫入可查的記錄（理由、時間、操作者）
-  - `sw override <gate> --by <who> --reason <why>`；`OverrideRecord{gate,by,reason,at}` 持久化於 session `ctx.overrides`；by/reason 空白的記錄無效（gate 仍 blocked）
-- [x] 失敗時回傳可行動的修復建議
-  - 每個失敗 check 附 `detail`＋`suggestions`（citations 列出失敗 spec id 與 `swg_spec_upsert` 修復途徑；drift 列出 finding 種類；tests 给出 `sw override tests_pass` 提示）
-- [x] 有測試覆蓋「失敗阻擋」與「成功放行」兩種路徑
-  - 阻擋：無 store root、測試指令失敗、真實 drift（mining 後改code）；放行：green store 三检查全過、有效 override 解 blocked
-- [x] 測試通過（37 files / 287 tests，`pnpm test`；`pnpm typecheck` 全綠）
+- [x] `sw-verify-before-finish` runs (or calls):
+  - [x] Tests (`sw verify --test-cmd <cmd>`, default `pnpm test`)
+  - [x] citation verification (`verifyStoreSpecs`: existence + line-range + digest)
+  - [x] drift check (`scanRepo` + `checkDrift`: changed/moved/missing)
+- [x] When drift or citation fails, the pipeline **must not** enter DONE
+  - The `citations_ok` / `no_blocking_drift` gates in `gates.ts` guard FINISHING→DONE; `sw status` verified blocked in practice (covered by override tests)
+- [x] Human override is supported, and every override must be written to an inspectable record (reason, time, operator)
+  - `sw override <gate> --by <who> --reason <why>`; `OverrideRecord{gate,by,reason,at}` persisted in the session `ctx.overrides`; records with blank by/reason are invalid (the gate remains blocked)
+- [x] Returns actionable fix suggestions on failure
+  - Each failed check comes with `detail` + `suggestions` (citations list the failing spec ids and the `swg_spec_upsert` fix path; drift lists the finding types; tests provides the `sw override tests_pass` hint)
+- [x] There are tests covering both the "blocked on failure" and "released on success" paths
+  - Blocking: no store root, failing test command, real drift (code changed after mining); released: green store passes all three checks, valid override unblocks
+- [x] Tests pass (37 files / 287 tests, `pnpm test`; `pnpm typecheck` all green)
 
 Phase 3 deliverables:
-- `packages/orchestration/src/verification.ts` — `runVerification`（tests/citations/drift 三检查＋suggestions）
-- `packages/orchestration/src/pipeline.ts` — `recordVerification` 把检查結果映射到 gate ctx flags＋audit event
-- `packages/orchestration/src/cli.ts` — `verify` / `override` 子命令
-- `packages/orchestration/src/gates.ts` — `citations_ok` / `no_blocking_drift` gate 與 `hasValidOverride`
-- `packages/skills/sw-verify-before-finish/` — skill 契約（含 override 屬人類決定、agent 不可自助）
+- `packages/orchestration/src/verification.ts` — `runVerification` (tests/citations/drift three checks + suggestions)
+- `packages/orchestration/src/pipeline.ts` — `recordVerification` maps check results to gate ctx flags + audit event
+- `packages/orchestration/src/cli.ts` — `verify` / `override` subcommands
+- `packages/orchestration/src/gates.ts` — the `citations_ok` / `no_blocking_drift` gates and `hasValidOverride`
+- `packages/skills/sw-verify-before-finish/` — skill contract (including that override is a human decision; the agent cannot self-serve)
 
-已知限制：drift check 需要 store source root 看着像 code repo（`looksLikeCodeRoot`），否則報告 unverifiable 而非硬失敗；override 記錄存於 session ctx（`session.json`），可查但非獨立 ledger 檔。
+Known limitation: the drift check requires the store source root to look like a code repo (`looksLikeCodeRoot`); otherwise it reports unverifiable rather than a hard failure; override records are stored in the session ctx (`session.json`) — inspectable but not a standalone ledger file.
 
-## Phase 4 驗收
+## Phase 4 Acceptance
 
-- [x] 存在 `sw-using-superwagui` bootstrap，內容包含強制流程宣告
-  - `packages/skills/sw-using-superwagui/SKILL.md`：`<EXTREMELY_IMPORTANT>` 包圍的強制流程宣告（新開發請求第一步看狀態、IDLE 先 `sw advance CLARIFYING` 而非直接寫 code）＋state machine 摘要＋gate/override 規則＋狀態→skill 路由表＋red flags
-- [x] 至少在一個目標 harness（pi）上可以安裝並在新 session 生效
-  - 實測 `HOME=$(mktemp -d) pi install <repo>` exit 0；`pi list` 列出 package；`pi extensions list` 顯示 `extensions/pi/index.ts` 已啟用（[x]）；注入邏輯由 `tests/extensions/pi.test.ts`（fake pi harness）覆蓋：session_start/compact 後注入 marker、不重複注入
-- [x] 新開發請求會被引導進入 CLARIFYING（而不是直接寫 code）——至少在文件與示範中可重現
-  - `node scripts/phase4-demo.mjs` 全綠（PHASE4 DEMO PASS）：IDLE → `sw advance CLARIFYING` → 狀態變 CLARIFYING；非法跳轉 CLARIFYING→REVIEWING exit 1＋legalNext；並印出 bootstrap 強制流程宣告片段
-  - `sw advance` 子命令（`packages/orchestration/src/cli.ts`）：ILLEGAL_TRANSITION exit 1、GATE_BLOCKED exit 1＋列 blocking gates、unknown state exit 2
-- [x] 安裝步驟有文件
-  - `README.md` Phase 4 段：`pi install <repo>` 與 repo-local 兩種方式＋驗證步驟；`packages/skills/README.md` 補齊全部 sw-* skills
-- [x] 能用 `sw-pipeline-status` 觀察狀態
-  - `sw-pipeline-status` skill（Phase 1）＋`sw status` CLI：印 state/legalNext/blocked；demo step 1/3 實測 IDLE→CLARIFYING 狀態可觀察
+- [x] The `sw-using-superwagui` bootstrap exists, and its content includes the mandatory workflow declaration
+  - `packages/skills/sw-using-superwagui/SKILL.md`: mandatory workflow declaration wrapped in `<EXTREMELY_IMPORTANT>` (for a new development request, the first step is to check status; when IDLE, run `sw advance CLARIFYING` instead of writing code directly) + state machine summary + gate/override rules + state→skill routing table + red flags
+- [x] It can be installed on at least one target harness (pi) and take effect in a new session
+  - Verified in practice: `HOME=$(mktemp -d) pi install <repo>` exit 0; `pi list` lists the package; `pi extensions list` shows `extensions/pi/index.ts` enabled ([x]); the injection logic is covered by `tests/extensions/pi.test.ts` (fake pi harness): marker injected after session_start/compact, no duplicate injection
+- [x] New development requests are guided into CLARIFYING (instead of writing code directly) — at least reproducible in the docs and demos
+  - `node scripts/phase4-demo.mjs` all green (PHASE4 DEMO PASS): IDLE → `sw advance CLARIFYING` → state becomes CLARIFYING; illegal jump CLARIFYING→REVIEWING exit 1 + legalNext; and it prints a snippet of the bootstrap mandatory workflow declaration
+  - The `sw advance` subcommand (`packages/orchestration/src/cli.ts`): ILLEGAL_TRANSITION exit 1, GATE_BLOCKED exit 1 + lists blocking gates, unknown state exit 2
+- [x] The installation steps are documented
+  - `README.md` Phase 4 section: the two methods `pi install <repo>` and repo-local + verification steps; `packages/skills/README.md` completed with all sw-* skills
+- [x] The state can be observed with `sw-pipeline-status`
+  - The `sw-pipeline-status` skill (Phase 1) + the `sw status` CLI: prints state/legalNext/blocked; demo step 1/3 verified in practice that the IDLE→CLARIFYING state is observable
 
-已知限制：pi session 層級的实际注入驗證需真實 provider session（fake-pi 測試固定了依賴的最小表面：`on` 註冊、handler 回傳 `{messages}`）；`pi.skills` glob 展開以 `pi extensions list`＋package 註冊為間接證據。
+Known limitation: actual injection verification at the pi session level requires a real provider session (the fake-pi test pins the minimal surface it depends on: `on` registration, handler returning `{messages}`); `pi.skills` glob expansion uses `pi extensions list` + package registration as indirect evidence.
 
-## Phase 5 驗收
+## Phase 5 Acceptance
 
-- [x] `examples/` 中有一個完整可重現的小專案示範
-  - `examples/counter-service/`：requirements.md（4 種 EARS 型）、design.md、specs-drafts.json（4 條）、plan.json（spec_ids）、src/counter.js、test/counter.test.js（node:test 4 cases）、build-store.ts、README.md（手動 walkthrough）、RUNLOG.md（實跑錄）
-- [x] 示範涵蓋：需求 → design → bind specs → plan（含 spec_ids）→ 實作 → verify → finish
-  - `scripts/phase5-demo.mjs` steps 1–8 全链：gate breakpoint 拒未記錄的 advance、TDD red/green、store build（4 specs citing src/counter.js:4-29）、verify 三 checks 全過、最終 DONE（RUNLOG.md 有錄）
-- [x] 依文件操作可以走完快樂路徑
-  - 2026-12-26 依 `examples/counter-service/README.md` Manual walkthrough 逐條實跑：red → record design/specs/plan → green 4/4 → build-store → verify → VERIFYING → REVIEWING → FINISHING → DONE，`sw status` 印 DONE
-- [x] 根 README 更新了使用方式與目前進度
-  - README.md Phase 5 段：example 內容、`sw record` 語意、demo 指令、已知限制（MCP 與 CLI 兩軌並行；reverse 屬 Phase 6）
-- [x] 已知限制有寫清楚
-  - README Phase 5 已知限制＋RUNLOG 環境備註；Phase 6 reverse 路徑明示未開始
+- [x] There is a complete, reproducible small-project demo in `examples/`
+  - `examples/counter-service/`: requirements.md (4 EARS types), design.md, specs-drafts.json (4 entries), plan.json (spec_ids), src/counter.js, test/counter.test.js (node:test 4 cases), build-store.ts, README.md (manual walkthrough), RUNLOG.md (run log)
+- [x] The demo covers: requirements → design → bind specs → plan (with spec_ids) → implementation → verify → finish
+  - `scripts/phase5-demo.mjs` steps 1–8 full chain: gate breakpoint rejects unrecorded advance, TDD red/green, store build (4 specs citing src/counter.js:4-29), verify all three checks pass, final DONE (recorded in RUNLOG.md)
+- [x] Following the docs, the happy path can be walked end to end
+  - 2026-12-26, ran through item by item following the `examples/counter-service/README.md` Manual walkthrough: red → record design/specs/plan → green 4/4 → build-store → verify → VERIFYING → REVIEWING → FINISHING → DONE, `sw status` prints DONE
+- [x] The root README was updated with usage and current progress
+  - README.md Phase 5 section: example contents, `sw record` semantics, demo commands, known limitations (MCP and CLI tracks run in parallel; reverse belongs to Phase 6)
+- [x] The known limitations are clearly written
+  - README Phase 5 known limitations + RUNLOG environment notes; the Phase 6 reverse path is explicitly stated as not started
 
-## Phase 6 驗收（已執行）
+## Phase 6 Acceptance (executed)
 
-- [x] Reverse 路徑有文件與至少一個示範
-  - `docs/specs/11-REVERSE-PATH.md`（全貌圖、各步語意、unknown discipline、已知限制）＋`packages/skills/sw-reverse/SKILL.md`（觸發/輸入/輸出/失敗行為）
-  - `examples/reverse-demo/`（target 4 functions、candidates 3 verified + 1 broken digest、rework payload、plan.json、README walkthrough）＋`scripts/phase6-demo.mjs`（輸出 `PHASE6 DEMO PASS`，2026-12-26 實跑 green）
-- [x] 從 code 抽取出的 specs 能進入 review，並在確認後被後續 plan/task 使用
-  - seed 後 verified 落 `under_review` 進 review queue、broken digest 落 `unknown`；`confirm` unknown 被 gate 拒（exit 1）；rework seed 走 `unknown → under_review` 後 confirm 成功；`record specs --ids`（4 條）→`record plan`（3 tasks）→`validate-plan` passed→verify citations 4/4、drift clean、coverage 4/4
-- [x] 與 forward 流程的銜接點有說明
-  - `11-REVERSE-PATH.md` §11.5（record specs/record plan/validate-plan 三步）＋`examples/reverse-demo/README.md`「The junction point」節＋根 README Phase 6 段
+- [x] The reverse path has documentation and at least one demo
+  - `docs/specs/11-REVERSE-PATH.md` (overview diagram, per-step semantics, unknown discipline, known limitations) + `packages/skills/sw-reverse/SKILL.md` (trigger/input/output/failure behavior)
+  - `examples/reverse-demo/` (target 4 functions, candidates 3 verified + 1 broken digest, rework payload, plan.json, README walkthrough) + `scripts/phase6-demo.mjs` (outputs `PHASE6 DEMO PASS`; ran green on 2026-12-26)
+- [x] Specs extracted from code can enter review, and once confirmed are used by subsequent plan/tasks
+  - After seeding, the verified ones land in `under_review` and enter the review queue; the broken digest lands in `unknown`; `confirm` on unknown is rejected by the gate (exit 1); the rework seed goes `unknown → under_review` and then confirm succeeds; `record specs --ids` (4 entries) → `record plan` (3 tasks) → `validate-plan` passed → verify citations 4/4, drift clean, coverage 4/4
+- [x] The junction points with the forward flow are explained
+  - `11-REVERSE-PATH.md` §11.5 (the three steps record specs / record plan / validate-plan) + the "The junction point" section in `examples/reverse-demo/README.md` + the root README Phase 6 section
 
-## Phase 7 驗收（Phase 7 plan 提案，2026-12-26）
+## Phase 7 Acceptance (Phase 7 plan proposal, 2026-12-26)
 
-> 規格缺口記錄：Phase 7 在 08 只有條列、無專屬 spec 文件，以下標準由
-> `docs/plans/2026-12-26-phase-7-multi-harness-polish.md` 提案，依執行規則 4 記錄。
+> Spec gap record: Phase 7 has only a bulleted list in 08 and no dedicated spec document; the criteria below are
+> proposed by `docs/plans/2026-12-26-phase-7-multi-harness-polish.md`, recorded per execution rule 4.
 
-- [x] `sw help` 列出所有 subcommand；unknown subcommand 給近似建議；session 檔損壞時給可操作的錯誤訊息
-  - `sw help` 列 15 個 subcommand（cli.ts SUBCOMMANDS）；unknown → editDistance 近似建議（cli.ts suggestSubcommand）；corrupt session → `session file corrupt` 可操作錯誤（cli.ts:247/320）＋tests cli.test.ts:1128/1170（commit 59341ac）
-- [x] `sw doctor` 能診斷常見問題（session 缺漏/損壞、store 無法開啟、facts 缺少或過期、gate 阻擋原因、unknown pool）並輸出可操作提示
-  - `sw doctor`（cli.ts runDoctor，commit 59341ac）逐項檢查 session/store/facts/gates/unknown pool 並印提示
-- [x] Fast path 有嚴格判斷標準與記錄機制（`sw fastpath`），`sw-fast-path` skill 存在且寫清觸發條件/輸入/輸出/失敗行為
-  - `sw fastpath --by --reason [--store --scope]`（cli.ts runFastpath：FASTPATH_MIN_REASON=10、scope 與 cited sources 相交→exit 1）；`packages/skills/sw-fast-path/SKILL.md`；`pipeline.recordFastpath`（commit 43b4502）
-- [x] Claude Code 與 Cursor 整合模板存在、JSON 配置有效、限制有標明（06 §6.5）
-  - `extensions/claude-code/{settings.template.json,session-start.mjs}`、`extensions/cursor/{superwagui-rules.mdc,mcp.template.json}`、`docs/specs/12-MULTI-HARNESS.md`（§限制 4 條）；tests/extensions/templates.test.ts 6 tests（commit 4ffda82）
-- [x] 大 repo 效能測試腳本存在且結果有記錄（非強制 gate）
-  - `scripts/perf-large-repo.mjs`＋`docs/perf/baseline.json`（200 檔/2000 函數：scan 72ms、seed 15ms、verify 12ms、coverage 2ms、drift 3ms；含環境註記）（commit fcd32bc）
-- [x] CONTRIBUTING.md 存在；根 README「目前進度」更新；00 索引更新
-  - `CONTRIBUTING.md`（iron rules/指令/workflow/測試慣例）；根 README「Phase 7 — multi-harness & polish ✅」段；`docs/specs/00-README.md` 導覽表加 12-MULTI-HARNESS.md 列
+- [x] `sw help` lists all subcommands; unknown subcommands get approximate suggestions; a corrupted session file gives an actionable error message
+  - `sw help` lists 15 subcommands (cli.ts SUBCOMMANDS); unknown → editDistance approximate suggestion (cli.ts suggestSubcommand); corrupt session → `session file corrupt` actionable error (cli.ts:247/320) + tests cli.test.ts:1128/1170 (commit 59341ac)
+- [x] `sw doctor` can diagnose common problems (session missing/corrupt, store cannot be opened, facts missing or stale, gate blocking reasons, unknown pool) and output actionable hints
+  - `sw doctor` (cli.ts runDoctor, commit 59341ac) checks session/store/facts/gates/unknown pool item by item and prints hints
+- [x] The fast path has strict criteria and a recording mechanism (`sw fastpath`); the `sw-fast-path` skill exists with trigger conditions/input/output/failure behavior clearly written
+  - `sw fastpath --by --reason [--store --scope]` (cli.ts runFastpath: FASTPATH_MIN_REASON=10, scope intersected with cited sources → exit 1); `packages/skills/sw-fast-path/SKILL.md`; `pipeline.recordFastpath` (commit 43b4502)
+- [x] Claude Code and Cursor integration templates exist; the JSON configs are valid; the limitations are marked (06 §6.5)
+  - `extensions/claude-code/{settings.template.json,session-start.mjs}`, `extensions/cursor/{superwagui-rules.mdc,mcp.template.json}`, `docs/specs/12-MULTI-HARNESS.md` (§ limitations, 4 items); tests/extensions/templates.test.ts 6 tests (commit 4ffda82)
+- [x] A large-repo performance test script exists and the results are recorded (not a mandatory gate)
+  - `scripts/perf-large-repo.mjs` + `docs/perf/baseline.json` (200 files / 2000 functions: scan 72ms, seed 15ms, verify 12ms, coverage 2ms, drift 3ms; includes environment notes) (commit fcd32bc)
+- [x] CONTRIBUTING.md exists; the root README "Current progress" is updated; the 00 index is updated
+  - `CONTRIBUTING.md` (iron rules/commands/workflow/testing conventions); the root README "Phase 7 — multi-harness & polish ✅" section; the `docs/specs/00-README.md` navigation table adds a 12-MULTI-HARNESS.md row
 
-## 通用驗收規則（所有 Phase）
+## General Acceptance Rules (All Phases)
 
-1. 不得刪除或繞過本規格中定義的強制 gate（除非規格本身被更新）。
-2. 所有公開 skill 的 SKILL.md 必須寫清觸發條件、輸入、輸出、失敗行為。
-3. 宣稱完成某 Phase 時，必須在 PR / commit message 或進度文件中列出對應的驗收勾選結果。
-4. 若某項暫時無法完成，必須標記為已知限制，而不是默默省略。
+1. The mandatory gates defined in this spec must not be removed or bypassed (unless the spec itself is updated).
+2. Every public skill's SKILL.md must clearly state its trigger conditions, input, output, and failure behavior.
+3. When declaring a Phase complete, the corresponding acceptance checkbox results must be listed in the PR / commit message or progress document.
+4. If an item cannot be completed for now, it must be marked as a known limitation rather than silently omitted.

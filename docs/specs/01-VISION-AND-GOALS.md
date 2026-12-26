@@ -1,66 +1,66 @@
 # 01. Vision and Goals
 
-## 1.1 願景（Vision）
+## 1.1 Vision (Vision)
 
-打造一套**強制執行、規格真實、可審計**的 AI 軟體開發系統。  
-Agent 不再是「被提醒才會用正確流程」的工具，而是被系統**強制引導**通過完整的規格驅動開發閉環。
+Build an AI software development system that is **mandatory-enforced, spec-faithful, and auditable**.  
+Agents are no longer tools that "only use the correct process when reminded," but are **forcibly guided** by the system through the complete spec-driven development loop.
 
-最終使用者體驗應接近：
+The end-user experience should be close to:
 
-> 我告訴 agent 我想做什麼 → agent 自動走完整個流程（釐清 → 規格 → 計畫 → TDD 實作 → 驗證 → 審查 → 完成），中間幾乎不需要我手動提醒它去用某個 skill 或跑 drift check。
+> I tell the agent what I want to do → the agent automatically goes through the entire process (clarify → spec → plan → TDD implementation → verify → review → finish), and I barely need to manually remind it to use a skill or run a drift check along the way.
 
-## 1.2 核心目標（Goals）
+## 1.2 Core Goals (Goals)
 
-### G1. 流程強制性（Process Enforcement）
-- 在關鍵節點，agent **必須**執行指定 skill，不能直接跳到寫 code。
-- 使用 SessionStart hook、skill 優先檢查、以及明確的 gate 來達成。
+### G1. Process Enforcement (Process Enforcement)
+- At key nodes, the agent **must** execute the designated skill; it cannot jump straight to writing code.
+- Achieved via SessionStart hook, skill-priority check, and explicit gates.
 
-### G2. 規格真實性（Spec Fidelity）
-- 所有重要行為都有對應的 Spec，且 Spec 帶有可驗證的 citation（來源位置 + digest）。
-- 程式碼變更後能自動偵測 drift。
-- Spec 與 code 的對齊狀態是可見、可查詢、可阻擋完成的。
+### G2. Spec Fidelity (Spec Fidelity)
+- All important behaviors have a corresponding spec, and specs carry verifiable citations (source location + digest).
+- Drift is automatically detected after code changes.
+- The alignment state between spec and code is visible, queryable, and able to block completion.
 
-### G3. 單一真相來源（Single Source of Truth）
-- Spec Store 是開發過程中規格的權威來源。
-- 計畫（plan）、任務（task）、審查結果都應能連結回 Spec Store 中的節點。
+### G3. Single Source of Truth (Single Source of Truth)
+- The Spec Store is the authoritative source for specs during development.
+- Plans, tasks, and review results should all be linkable back to nodes in the Spec Store.
 
-### G4. 高度自動化（High Automation）
-- 減少「人工提醒 agent 去用某個工具」的次數。
-- 在 design 完成、task 開始、實作中、branch 結束等節點自動觸發必要檢查。
+### G4. High Automation (High Automation)
+- Reduce the number of times "a human reminds the agent to use a certain tool."
+- Automatically trigger necessary checks at nodes such as design completion, task start, during implementation, and branch end.
 
-### G5. 可組合與可擴充
-- 保留 superpowers 與 wagui 原有的技能與 MCP tools 能力。
-- 新系統以整合層（orchestration layer）串接兩邊，而不是完全重寫。
+### G5. Composable and Extensible
+- Preserve the existing skills and MCP tools capabilities of superpowers and wagui.
+- The new system connects both sides via an orchestration layer, rather than rewriting everything.
 
-## 1.3 成功定義（Definition of Success）
+## 1.3 Definition of Success (Definition of Success)
 
-一個成功的 superwagui 實作應滿足以下觀察結果：
+A successful superwagui implementation should exhibit the following observable outcomes:
 
-1. 使用者說「幫我做一個 XXX 功能」後，agent 會先進入 brainstorming / 規格釐清，而不是直接寫 code。
-2. Design 被核准後，系統會自動或半自動在 Spec Store 建立對應節點。
-3. 每個 implementation task 都關聯至少一個 verified spec。
-4. 實作過程強制走 TDD（紅 → 綠 → 重構）。
-5. 在準備結束 branch 或 merge 前，系統會自動跑 drift detection 與必要的 coverage/citation 檢查。
-6. 若 drift 存在或 citation 失效，agent 不能宣稱「完成」，必須先處理或明確記錄例外。
-7. 整個過程的關鍵決策有審計軌跡（audit trail）。
+1. After the user says "help me build an XXX feature," the agent first enters brainstorming / spec clarification, instead of writing code directly.
+2. After the design is approved, the system automatically or semi-automatically creates corresponding nodes in the Spec Store.
+3. Every implementation task is associated with at least one verified spec.
+4. The implementation process enforces TDD (red → green → refactor).
+5. Before wrapping up a branch or merging, the system automatically runs drift detection and the necessary coverage/citation checks.
+6. If drift exists or citations are invalid, the agent cannot claim "done"; it must first handle it or explicitly record an exception.
+7. Key decisions throughout the process have an audit trail.
 
-## 1.4 非目標（Non-Goals）
+## 1.4 Non-Goals (Non-Goals)
 
-- 不追求支援世界上所有 coding harness（初期鎖定 1–2 個主要目標即可）。
-- 不要求把 superpowers 或 wagui 的原始 repo 完全 fork 並改寫所有歷史。
-- 不追求一次到位的完美 UI / Web 介面（CLI + MCP + skill 優先）。
-- 不取代人類最終決策權（設計核准、重大架構選擇仍需人類確認）。
+- Not pursuing support for every coding harness in the world (initially targeting 1–2 major ones is enough).
+- Not requiring a complete fork of the original superpowers or wagui repos with all history rewritten.
+- Not pursuing a perfect one-shot UI / web interface (CLI + MCP + skill-first).
+- Not replacing human final decision-making (design approval and major architecture choices still require human confirmation).
 
-## 1.5 設計原則
+## 1.5 Design Principles
 
-1. **強制優於建議**：關鍵流程用 gate 與 hook，而不是「建議 agent 記得做」。
-2. **規格優先於實作**：沒有關聯 verified spec 的 task，不應進入實作階段。
-3. **可驗證優於可描述**：Spec 必須能對回原始碼位置與內容 digest。
-4. **最小必要狀態**：只把真正需要跨 session 持久化的資訊放進 Spec Store。
-5. **失敗要明顯**：檢查失敗時要清楚阻擋，並給出可行動的下一步。
+1. **Enforcement over suggestion**: Use gates and hooks for key process steps, rather than "reminding the agent to remember to do it."
+2. **Specs over implementation**: A task without an associated verified spec should not enter the implementation phase.
+3. **Verifiability over describability**: Specs must be traceable back to source code locations and content digests.
+4. **Minimal necessary state**: Only put information that truly needs to persist across sessions into the Spec Store.
+5. **Failures must be obvious**: When a check fails, block clearly and provide an actionable next step.
 
-## 1.6 目標使用者
+## 1.6 Target Users
 
-- 已經在使用 AI coding agent（Claude Code、pi、Cursor 等）的開發者。
-- 需要處理既有大型 codebase，又希望新功能開發有紀律的人。
-- 希望減少「agent 亂寫、規格與 code 脫節」的團隊或個人。
+- Developers already using AI coding agents (Claude Code, pi, Cursor, etc.).
+- People who need to work with existing large codebases while wanting disciplined feature development.
+- Teams or individuals who want to reduce "the agent writing random code, specs and code drifting apart."

@@ -1,45 +1,45 @@
 # superwagui
 
-**規格驅動 + 強制流程的 AI 軟體開發系統**
+**A spec-driven + mandatory-workflow AI software development system**
 
-本專案目標是把 `obra/superpowers` 的強制開發方法論與 `Nowng/wagui` 的規格真實性、引用驗證、漂移偵測能力整合成一套**盡可能全自動**的開發流程。
+This project aims to integrate the mandatory development methodology of `obra/superpowers` with the spec fidelity, citation verification, and drift detection capabilities of `Nowng/wagui` into a development workflow that is **as fully automated as possible**.
 
-## 核心承諾
+## Core Commitments
 
-1. Agent 在關鍵節點**必須**觸發對應技能，不能跳過。
-2. Spec Store 是整個開發過程的**單一真相來源**（Single Source of Truth）。
-3. 每一個實作任務都必須關聯到至少一個已驗證的 Spec。
-4. 程式碼變更後會自動偵測與 Spec 的漂移，並阻擋不安全的完成。
-5. 流程由 superpowers 主導，規格細節由 wagui 機制處理。
+1. Agents **must** trigger the corresponding skill at key nodes; skipping is not allowed.
+2. The Spec Store is the **Single Source of Truth** for the entire development process.
+3. Every implementation task must be associated with at least one verified spec.
+4. After code changes, drift against specs is automatically detected, and unsafe completion is blocked.
+5. The workflow is led by superpowers; spec details are handled by the wagui mechanism.
 
-## 文件導覽（請 coding agent 依序閱讀）
+## Document Guide (coding agents should read in order)
 
-| 檔案 | 用途 |
-|------|------|
-| `00-README.md` | 本檔，專案總覽與導覽 |
-| `01-VISION-AND-GOALS.md` | 願景、目標、成功定義、非目標 |
-| `02-ARCHITECTURE.md` | 整體架構、元件、資料流、責任邊界 |
-| `03-CORE-WORKFLOW.md` | 強制開發 pipeline 的詳細步驟與觸發點 |
-| `04-SKILLS-AND-TRIGGERS.md` | 技能清單、觸發條件、強制性規則 |
-| `05-SPEC-STORE-INTEGRATION.md` | Spec Store 資料模型、生命週期、與流程的綁定 |
-| `06-AUTOMATION-AND-HOOKS.md` | 全自動化機制、SessionStart、強制檢查點 |
-| `07-DIRECTORY-STRUCTURE.md` | 建議的 repo 結構與檔案職責 |
-| `08-IMPLEMENTATION-PHASES.md` | 分階段實作計畫與優先順序 |
-| `09-ACCEPTANCE-CRITERIA.md` | 每個階段的驗收標準 |
-| `10-CODING-AGENT-INSTRUCTIONS.md` | 給下游 coding agent 的執行指令與約束 |
-| `11-REVERSE-PATH.md` | Reverse 路徑（code → specs）全貌與 unknown discipline |
-| `12-MULTI-HARNESS.md` | 多 harness 支援矩陣（pi / Claude Code / Cursor / 通用）與限制 |
+| File | Purpose |
+|------|---------|
+| `00-README.md` | This file: project overview and guide |
+| `01-VISION-AND-GOALS.md` | Vision, goals, definition of success, non-goals |
+| `02-ARCHITECTURE.md` | Overall architecture, components, data flow, responsibility boundaries |
+| `03-CORE-WORKFLOW.md` | Detailed steps and trigger points of the mandatory development pipeline |
+| `04-SKILLS-AND-TRIGGERS.md` | Skill list, trigger conditions, mandatory rules |
+| `05-SPEC-STORE-INTEGRATION.md` | Spec Store data model, lifecycle, and binding to the workflow |
+| `06-AUTOMATION-AND-HOOKS.md` | Full automation mechanisms, SessionStart, mandatory checkpoints |
+| `07-DIRECTORY-STRUCTURE.md` | Recommended repo structure and file responsibilities |
+| `08-IMPLEMENTATION-PHASES.md` | Phased implementation plan and priorities |
+| `09-ACCEPTANCE-CRITERIA.md` | Acceptance criteria for each phase |
+| `10-CODING-AGENT-INSTRUCTIONS.md` | Execution instructions and constraints for downstream coding agents |
+| `11-REVERSE-PATH.md` | The full reverse path (code → specs) and unknown discipline |
+| `12-MULTI-HARNESS.md` | Multi-harness support matrix (pi / Claude Code / Cursor / generic) and limitations |
 
-## 授權
+## License
 
-本專案基於 MIT 授權的 superpowers 與 wagui 進行整合與延伸。新專案同樣採用 MIT License。
+This project is built on the MIT-licensed superpowers and wagui, with integration and extension. The new project likewise adopts the MIT License.
 
-## 命名
+## Naming
 
-- 專案名稱：`superwagui`
-- 技能前綴建議：`sw-`（superwagui）或保留原有 `wg-` / superpowers 技能名稱並加上整合層
-- MCP server 名稱建議：`superwagui`
+- Project name: `superwagui`
+- Recommended skill prefix: `sw-` (superwagui), or keep the original `wg-` / superpowers skill names and add an integration layer
+- Recommended MCP server name: `superwagui`
 
 ---
 
-**給 coding agent 的第一條指令**：請完整閱讀本目錄下所有 `.md` 檔案後，再開始任何實作。不得跳過任何規格檔。
+**First instruction for coding agents**: Read all `.md` files in this directory in full before starting any implementation. Do not skip any spec file.

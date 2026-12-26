@@ -1,247 +1,247 @@
-# 03. Core Workflow（強制開發 Pipeline）
+# 03. Core Workflow (Mandatory Development Pipeline)
 
-本文件定義 superwagui 的**唯一正式開發流程**。  
-Coding agent 與 Orchestration 層都必須遵守此流程，不得自行簡化或跳過強制節點。
+This document defines the **single official development process** of superwagui.  
+Both the coding agent and the Orchestration layer must follow this process and must not simplify it on their own or skip mandatory nodes.
 
-## 3.1 流程總覽
+## 3.1 Process Overview
 
 ```
 User Request
     │
     ▼
-[1] CLARIFYING          ← brainstorming skill（強制）
+[1] CLARIFYING          ← brainstorming skill (mandatory)
     │
     ▼
-[2] DESIGN_REVIEW       ← 人類核准 Design Doc
+[2] DESIGN_REVIEW       ← Human approves the Design Doc
     │
     ▼
-[3] SPEC_BINDING        ← 寫入 / 連結 Spec Store（強制）
+[3] SPEC_BINDING        ← Write into / link to the Spec Store (mandatory)
     │
     ▼
-[4] PLANNING            ← writing-plans skill（強制）
-    │                     每個 task 必須有 spec_ids
+[4] PLANNING            ← writing-plans skill (mandatory)
+    │                     every task must have spec_ids
     ▼
-[5] READY_TO_IMPLEMENT  ← plan 核准 + 所有 task 都有 verified spec
+[5] READY_TO_IMPLEMENT  ← plan approved + all tasks have a verified spec
     │
     ▼
 [6] IMPLEMENTING        ← TDD + subagent-driven-development
-    │                     實作中可呼叫 wg-implement / reverse 相關能力
+    │                     during implementation, wg-implement / reverse capabilities may be invoked
     ▼
-[7] VERIFYING           ← tests + citation verify + drift check（強制）
+[7] VERIFYING           ← tests + citation verify + drift check (mandatory)
     │
     ▼
 [8] REVIEWING           ← requesting-code-review
     │
     ▼
 [9] FINISHING           ← finishing-a-development-branch
-    │                     再次強制 drift / coverage 檢查
+    │                     enforce drift / coverage checks again
     ▼
 [10] DONE
 ```
 
-## 3.2 各階段詳細規格
+## 3.2 Detailed Specifications for Each Stage
 
 ### Stage 1: CLARIFYING
 
-**觸發條件**：
-- 使用者提出任何「要做新功能 / 改行為 / 重構有行為影響」的請求。
-- 或 Orchestration 判斷目前沒有已核准的 Design。
+**Trigger conditions**:
+- The user makes any request to "build a new feature / change behavior / refactor with behavioral impact".
+- Or Orchestration determines that there is currently no approved Design.
 
-**必須執行**：
-- 使用 brainstorming skill（或 superwagui 包裝後的版本）。
-- 產出簡短或完整的 Design Document（依變更規模）。
-- 把理解回放給使用者確認。
+**Must execute**:
+- Use the brainstorming skill (or the version wrapped by superwagui).
+- Produce a brief or complete Design Document (depending on the size of the change).
+- Replay the understanding back to the user for confirmation.
 
-**禁止**：
-- 直接開始寫 production code。
-- 直接進入 PLANNING 而沒有 Design。
+**Prohibited**:
+- Directly starting to write production code.
+- Directly entering PLANNING without a Design.
 
-**完成條件**：
-- 有一份 Design Document。
-- 使用者明確表示核准（或小變更的快速確認）。
+**Completion criteria**:
+- There is a Design Document.
+- The user explicitly indicates approval (or fast confirmation for small changes).
 
-**輸出**：
-- `design.md`（或同等內容）
-- 進入 DESIGN_REVIEW → 核准後進入 SPEC_BINDING
+**Output**:
+- `design.md` (or equivalent content)
+- Enter DESIGN_REVIEW → after approval, enter SPEC_BINDING
 
 ---
 
 ### Stage 2: DESIGN_REVIEW
 
-**責任**：人類（或被授權的審核者）
+**Responsibility**: Human (or authorized reviewer)
 
-**完成條件**：
-- Design 被明確核准。
+**Completion criteria**:
+- The Design is explicitly approved.
 
-**若被拒絕**：
-- 回到 CLARIFYING，根據反饋修改。
+**If rejected**:
+- Return to CLARIFYING, revise based on feedback.
 
 ---
 
-### Stage 3: SPEC_BINDING（關鍵整合點）
+### Stage 3: SPEC_BINDING (Key Integration Point)
 
-**目的**：把 Design 轉成 Spec Store 中可追蹤、可驗證的節點。
+**Purpose**: Convert the Design into traceable, verifiable nodes in the Spec Store.
 
-**必須執行的動作**：
-1. 開啟或建立對應的 Spec Store。
-2. 為 Design 中的主要行為 / 元件建立或更新 Spec 節點。
-3. 盡可能補上 citation（若是新功能可先標記為 `proposed`，後續實作時補齊）。
-4. 記錄 design → spec 的連結關係。
+**Actions that must be executed**:
+1. Open or create the corresponding Spec Store.
+2. Create or update Spec nodes for the main behaviors / components in the Design.
+3. Add citations where possible (for new features, may first mark as `proposed`, and fill in during later implementation).
+4. Record the design → spec link relationships.
 
-**建議呼叫的能力**：
+**Recommended capabilities to invoke**:
 - `swg_store_open`
 - `swg_spec_upsert`
 - `swg_spec_link`
-- 必要時 `swg_scan`（若有既有 code 可參考）
+- `swg_scan` when necessary (if there is existing code to reference)
 
-**完成條件**：
-- Spec Store 中存在與本次 Design 對應的 spec 節點，且有穩定的 `spec_id` 列表可供後續 task 引用。
+**Completion criteria**:
+- Spec nodes corresponding to this Design exist in the Spec Store, with a stable `spec_id` list available for subsequent tasks to reference.
 
-**輸出**：
-- `spec_ids[]`（本次變更相關的規格 ID 列表）
-- 進入 PLANNING
+**Output**:
+- `spec_ids[]` (list of spec IDs relevant to this change)
+- Enter PLANNING
 
 ---
 
 ### Stage 4: PLANNING
 
-**必須執行**：
-- writing-plans skill。
-- 把工作拆成小 task。
-- **每一個 task 都必須包含 `spec_ids` 欄位**（至少一個）。
+**Must execute**:
+- writing-plans skill.
+- Break the work into small tasks.
+- **Every task must include a `spec_ids` field** (at least one).
 
-**Task 資料結構要求**（最低限度）：
+**Task data structure requirements** (minimum):
 
 ```yaml
 task_id: "T001"
-title: "實作 XXX 行為"
+title: "Implement XXX behavior"
 files:
   - "src/foo.ts"
 spec_ids:
   - "module.behavior.xxx"
 verification:
-  - "單元測試通過"
-  - "相關 citation 仍有效"
+  - "Unit tests pass"
+  - "Related citations still valid"
 ```
 
-**禁止**：
-- 產生沒有 `spec_ids` 的 task。
-- 產生過大、無法單次驗證的 task。
+**Prohibited**:
+- Generating tasks without `spec_ids`.
+- Generating tasks that are too large to be verified in a single pass.
 
-**完成條件**：
-- Plan 被人類（或規則）核准。
-- 所有 task 都有有效的 `spec_ids`。
-- 進入 READY_TO_IMPLEMENT。
+**Completion criteria**:
+- The Plan is approved by a human (or by rules).
+- All tasks have valid `spec_ids`.
+- Enter READY_TO_IMPLEMENT.
 
 ---
 
 ### Stage 5: READY_TO_IMPLEMENT
 
-**檢查清單（Gate）**：
-- [ ] Design 已核准
-- [ ] Spec 節點已建立/綁定
-- [ ] Plan 已核准
-- [ ] 每個 task 都有 `spec_ids`
-- [ ] （建議）已建立 git worktree / 新分支
+**Checklist (Gate)**:
+- [ ] Design approved
+- [ ] Spec nodes created/bound
+- [ ] Plan approved
+- [ ] Every task has `spec_ids`
+- [ ] (recommended) git worktree / new branch created
 
-全部通過後才允許進入 IMPLEMENTING。
+Only after all pass is entering IMPLEMENTING allowed.
 
 ---
 
 ### Stage 6: IMPLEMENTING
 
-**必須遵守**：
-- 使用 test-driven-development skill（RED → GREEN → REFACTOR）。
-- 優先使用 subagent-driven-development 或 executing-plans。
-- 實作時應參考對應 spec 的內容與 citation。
+**Must follow**:
+- Use the test-driven-development skill (RED → GREEN → REFACTOR).
+- Prefer subagent-driven-development or executing-plans.
+- During implementation, refer to the content and citations of the corresponding specs.
 
-**允許使用的 wagui 能力**：
-- `swg_spec_get` / `swg_spec_query` 查規格
-- `wg-implement` 相關 skill（若已整合）
-- 必要時 reverse 能力來對齊既有行為
+**Allowed wagui capabilities**:
+- `swg_spec_get` / `swg_spec_query` to query specs
+- `wg-implement` related skills (if integrated)
+- reverse capabilities when necessary to align with existing behavior
 
-**過程中建議的檢查**：
-- 寫完一個 task 後，可選擇性跑相關 citation 驗證。
-- 重大變更後可提前跑 drift check。
+**Recommended checks during the process**:
+- After finishing a task, optionally run related citation verification.
+- After major changes, a drift check may be run early.
 
-**完成條件**：
-- Plan 中所有 task 完成。
-- 測試通過。
-- 進入 VERIFYING。
+**Completion criteria**:
+- All tasks in the Plan completed.
+- Tests pass.
+- Enter VERIFYING.
 
 ---
 
-### Stage 7: VERIFYING（強制）
+### Stage 7: VERIFYING (Mandatory)
 
-**必須執行**：
-1. 跑完整測試套件（或本變更相關的測試）。
-2. 對相關 specs 執行 citation verification。
-3. 執行 drift detection。
-4. （建議）執行 coverage 檢查，確認重要 facts 都有被 spec 覆蓋。
+**Must execute**:
+1. Run the full test suite (or the tests relevant to this change).
+2. Perform citation verification on the relevant specs.
+3. Perform drift detection.
+4. (recommended) Run coverage checks, confirming that important facts are all covered by specs.
 
-**失敗處理**：
-- 若 citation 失效或 drift 存在 → 不得進入 FINISHING。
-- 必須先修復 code 或更新 spec（並留下審計記錄），或由人類明確 override。
+**Failure handling**:
+- If citations are invalid or drift exists → must not enter FINISHING.
+- Must first fix the code or update the spec (and leave an audit record), or have a human explicitly override.
 
-**完成條件**：
-- 測試通過。
-- citation 與 drift 檢查通過（或已記錄的合法 override）。
-- 進入 REVIEWING。
+**Completion criteria**:
+- Tests pass.
+- citation and drift checks pass (or a recorded legitimate override).
+- Enter REVIEWING.
 
 ---
 
 ### Stage 8: REVIEWING
 
-**必須執行**：
-- requesting-code-review skill（對照 plan 與 specs）。
+**Must execute**:
+- requesting-code-review skill (against the plan and specs).
 
-**完成條件**：
-- Critical 問題已解決或被明確接受。
-- 進入 FINISHING。
+**Completion criteria**:
+- Critical issues resolved or explicitly accepted.
+- Enter FINISHING.
 
 ---
 
 ### Stage 9: FINISHING
 
-**必須執行**：
-- finishing-a-development-branch skill。
-- **再次**執行 drift detection（與必要的 citation 檢查）。
-- 確認測試仍然通過。
+**Must execute**:
+- finishing-a-development-branch skill.
+- Run drift detection **again** (and necessary citation checks).
+- Confirm tests still pass.
 
-**Gate**：
-- 若最終 drift check 失敗 → 阻擋完成，回到 VERIFYING 或 IMPLEMENTING。
+**Gate**:
+- If the final drift check fails → block completion, return to VERIFYING or IMPLEMENTING.
 
-**完成條件**：
-- 選擇 merge / 開 PR / 保留分支等動作完成。
-- 狀態進入 DONE。
+**Completion criteria**:
+- The chosen merge / open PR / keep branch etc. action completed.
+- State enters DONE.
 
 ---
 
 ### Stage 10: DONE
 
-- 記錄本次變更的 spec_ids、plan、最終 drift 結果。
-- Session 可回到 IDLE，等待下一個請求。
+- Record the spec_ids, plan, and final drift result of this change.
+- The session may return to IDLE, waiting for the next request.
 
-## 3.3 小變更快速通道（Fast Path）
+## 3.3 Small-Change Fast Path
 
-對於「非常小、行為影響極低」的變更（例如錯字、註解、明顯的單點 bugfix），允許縮短流程：
+For changes that are "very small with extremely low behavioral impact" (e.g., typos, comments, obvious single-point bugfixes), the process may be shortened:
 
-1. 簡短確認意圖（可合併在 CLARIFYING）
-2. 快速綁定或引用既有 spec（若完全無行為變更，可標記為 `no-spec-needed` 並說明理由）
-3. 直接 TDD 實作
-4. 仍必須跑最終測試與（若有相關 spec）drift/citation 檢查
+1. Briefly confirm intent (may be merged into CLARIFYING)
+2. Quickly bind or reference existing specs (if there is no behavioral change at all, may mark as `no-spec-needed` and explain the reason)
+3. Direct TDD implementation
+4. Still must run the final tests and (if there are related specs) drift/citation checks
 
-**判斷標準必須嚴格**，避免被濫用成跳過流程的藉口。Orchestration 應記錄使用了 fast path 的理由。
+**Judgment criteria must be strict**, to avoid being abused as an excuse to skip the process. Orchestration should record the reason for using the fast path.
 
-## 3.4 錯誤與回退規則
+## 3.4 Error and Rollback Rules
 
-- 任何階段失敗，應回到最近的合理前一狀態，而不是直接跳到 DONE。
-- 人類可以強制 override 某些 gate，但必須寫入審計記錄（誰、何時、為什麼）。
-- Agent 不得自行宣布「這次可以不用跑 drift」。
+- Any stage failure should return to the nearest reasonable previous state, rather than jumping directly to DONE.
+- Humans may forcibly override certain gates, but must write an audit record (who, when, why).
+- The agent must not declare on its own that "this time we don't need to run drift".
 
-## 3.5 給 coding agent 的硬性約束
+## 3.5 Hard Constraints for the Coding Agent
 
-1. 看到使用者新請求時，先判斷目前 pipeline 狀態，再決定下一步。
-2. 沒有通過 SPEC_BINDING 與 PLANNING 的 gate，禁止大規模寫 production code。
-3. 實作時必須能指出「我現在做的這個 task 對應哪些 spec_ids」。
-4. 結束前必須主動執行 VERIFYING 與 FINISHING 的強制檢查。
+1. When seeing a new user request, first determine the current pipeline state, then decide the next step.
+2. Without passing the SPEC_BINDING and PLANNING gates, writing large amounts of production code is prohibited.
+3. During implementation, must be able to point out "which spec_ids the task I am currently doing corresponds to".
+4. Before finishing, must proactively perform the mandatory checks of VERIFYING and FINISHING.

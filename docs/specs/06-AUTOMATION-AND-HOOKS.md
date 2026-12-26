@@ -1,112 +1,112 @@
 # 06. Automation and Hooks
 
-## 6.1 目標
+## 6.1 Goal
 
-把「需要人工提醒 agent 才會用 skill」的比例降到最低。  
-關鍵手段是：**SessionStart 注入 + 狀態機 gate + 強制 skill 包裝器**。
+Minimize the proportion of cases where "a human has to remind the agent to use a skill."
+The key means are: **SessionStart injection + state machine gates + mandatory skill wrappers**.
 
-## 6.2 自動化層級
+## 6.2 Automation Levels
 
-| 層級 | 說明 | 目標 |
+| Level | Description | Goal |
 |------|------|------|
-| L0 手動 | 使用者明確叫 agent 去跑某個 skill | 現狀（要減少） |
-| L1 提示 | Bootstrap 告訴 agent「你應該檢查 skill」 | superpowers 已有的程度 |
-| L2 強制觸發 | Orchestration 在特定狀態轉換時直接要求執行特定 skill/tool | superwagui 核心目標 |
-| L3 背景檢查 | 在結束前自動跑 verify/drift，失敗就阻擋 | 必須達成 |
+| L0 Manual | The user explicitly tells the agent to run a specific skill | Current state (to be reduced) |
+| L1 Hint | Bootstrap tells the agent "you should check skills" | What superpowers already achieves |
+| L2 Forced trigger | Orchestration directly requires running a specific skill/tool at specific state transitions | Core goal of superwagui |
+| L3 Background check | Automatically run verify/drift before finishing; block on failure | Must be achieved |
 
-superwagui 的最低成功線是穩定達到 **L2 + L3**。
+The minimum success line for superwagui is stably reaching **L2 + L3**.
 
-## 6.3 SessionStart / Bootstrap 行為
+## 6.3 SessionStart / Bootstrap Behavior
 
-每次新 session（或 compaction 後，若 harness 支援）應執行：
+Every new session (or after compaction, if the harness supports it) should:
 
-1. 載入 `sw-using-superwagui`。
-2. 宣告：
-   - 本 session 使用 superwagui 強制流程。
-   - 關鍵節點會檢查 pipeline 狀態。
-   - 沒有 spec 關聯的實作任務不被允許進入正式實作。
-3. 嘗試偵測專案中是否已有 Spec Store；若有則準備開啟。
-4. 若有未完成的 pipeline 狀態（例如上次停在 PLANNING），應恢復並提示。
+1. Load `sw-using-superwagui`.
+2. Announce:
+   - This session uses the superwagui mandatory process.
+   - Key checkpoints check the pipeline state.
+   - Implementation tasks without spec association are not allowed to enter formal implementation.
+3. Try to detect whether a Spec Store already exists in the project; if so, prepare to open it.
+4. If there is an unfinished pipeline state (for example, the last stop was PLANNING), restore it and give a prompt.
 
-Bootstrap 文字應簡短、可執行，避免過長導致模型忽略。
+The Bootstrap text should be short and actionable; avoid it being too long and getting ignored by the model.
 
-## 6.4 強制 Gate 清單
+## 6.4 Mandatory Gate List
 
-Orchestration 必須實作以下 gate（未通過則阻擋）：
+Orchestration must implement the following gates (block if not passed):
 
-| Gate 名稱 | 檢查內容 | 失敗時行為 |
+| Gate name | Check content | Behavior on failure |
 |-----------|----------|------------|
-| `has_approved_design` | 存在已核准 Design | 回到 CLARIFYING |
-| `specs_bound` | 已產出有效 `spec_ids[]` | 停留在 SPEC_BINDING |
-| `plan_has_spec_ids` | 每個 task 都有非空 spec_ids | 要求修正 plan |
-| `tests_pass` | 測試通過 | 停留在 VERIFYING |
-| `citations_ok` | 相關 citation 驗證通過（或合法 override） | 停留在 VERIFYING |
-| `no_blocking_drift` | drift 檢查無阻擋項目（或合法 override） | 停留在 VERIFYING / FINISHING |
-| `review_done` | code review 已處理 critical 問題 | 停留在 REVIEWING |
+| `has_approved_design` | An approved Design exists | Go back to CLARIFYING |
+| `specs_bound` | Valid `spec_ids[]` has been produced | Stay in SPEC_BINDING |
+| `plan_has_spec_ids` | Every task has a non-empty spec_ids | Require the plan to be fixed |
+| `tests_pass` | Tests pass | Stay in VERIFYING |
+| `citations_ok` | Relevant citations pass verification (or a legitimate override) | Stay in VERIFYING |
+| `no_blocking_drift` | No blocking items in the drift check (or a legitimate override) | Stay in VERIFYING / FINISHING |
+| `review_done` | Critical issues from code review have been handled | Stay in REVIEWING |
 
-## 6.5 建議的 Hook 點（依 harness 能力實作）
+## 6.5 Recommended Hook Points (implement according to harness capabilities)
 
-### 通用概念 Hook
+### General concept hooks
 
 - `on_session_start`
-- `on_user_message`（判斷是否為新開發請求）
-- `before_write_production_code`（若可攔截）
+- `on_user_message` (determine whether it is a new development request)
+- `before_write_production_code` (if interception is possible)
 - `before_claim_completion`
 - `before_finish_branch`
 
-### 在支援的 harness 上的對應
+### Mapping on supported harnesses
 
-- **Claude Code 等有 SessionStart hook 的**：用 hook 注入 bootstrap 與強制規則。
-- **pi**：使用 extension + skills 註冊 + MCP server 註冊。
-- 若某 harness 無法做強 hook，則用 skill 描述 + Orchestration 狀態機盡可能模擬強制行為，並在文件中標明限制。
+- **For those with SessionStart hooks, such as Claude Code**: use the hook to inject the bootstrap and mandatory rules.
+- **pi**: use extension + skills registration + MCP server registration.
+- If a harness cannot do strong hooks, use skill descriptions + the Orchestration state machine to simulate mandatory behavior as much as possible, and note the limitation in the documentation.
 
-## 6.6 自動化觸發場景
+## 6.6 Automation Trigger Scenarios
 
-### 場景 A：使用者說「幫我做登入功能」
+### Scenario A: The user says "help me build the login feature"
 
-1. `on_user_message` → 判斷為新開發請求
-2. 強制進入 CLARIFYING（brainstorming）
-3. Design 核准後自動進入 SPEC_BINDING
-4. 自動要求 writing-plans（帶 spec_ids）
-5. 進入實作後，結束前自動跑 `sw-verify-before-finish`
+1. `on_user_message` → judged as a new development request
+2. Enter CLARIFYING (brainstorming) mandatorily
+3. After Design approval, automatically enter SPEC_BINDING
+4. Automatically require writing-plans (with spec_ids)
+5. After entering implementation, automatically run `sw-verify-before-finish` before finishing
 
-### 場景 B：使用者說「修這個 bug」
+### Scenario B: The user says "fix this bug"
 
-1. 判斷影響範圍
-2. 若為小變更 → 可走 fast path，但仍記錄理由，並在結束前跑必要驗證
-3. 若有行為變更 → 走完整或簡化後的正式流程
+1. Determine the impact scope
+2. If it is a small change → may take the fast path, but still record the reason and run the necessary verification before finishing
+3. If there is a behavior change → follow the full or simplified formal process
 
-### 場景 C：使用者說「把這個模組的規格抽取出來」
+### Scenario C: The user says "extract the specs of this module"
 
-1. 進入 Reverse 路徑
-2. 強制使用 scan / reverse 相關能力
-3. 進入 review queue
-4. 確認後的 specs 成為後續開發基礎
+1. Enter the Reverse path
+2. Mandatorily use the scan / reverse related capabilities
+3. Enter the review queue
+4. After confirmation, the specs become the basis for subsequent development
 
-## 6.7 失敗時的自動化行為
+## 6.7 Automation Behavior on Failure
 
-當 gate 失敗時，系統應：
+When a gate fails, the system should:
 
-1. 清楚說明「目前卡在哪個 gate、為什麼」。
-2. 給出 1–3 個可執行的下一步（例如「請更新 spec X」或「請補測試」）。
-3. 不允許 agent 用含糊的「大概沒問題」來宣稱完成。
+1. Clearly explain "which gate is currently blocking and why".
+2. Give 1–3 actionable next steps (for example, "please update spec X" or "please add tests").
+3. Not allow the agent to claim completion with a vague "probably fine".
 
-## 6.8 可觀測性
+## 6.8 Observability
 
-為了讓小模型 agent 與人類都能理解現況，必須提供：
+To let small-model agents and humans both understand the current state, the following must be provided:
 
-- `sw-pipeline-status`：目前狀態、已通過 gate、未通過原因、關聯 spec_ids
-- 簡單的 session 日誌或狀態檔（可選，但強烈建議）
+- `sw-pipeline-status`: current state, gates passed, reasons for not passing, associated spec_ids
+- A simple session log or state file (optional, but strongly recommended)
 
-## 6.9 實作優先順序
+## 6.9 Implementation Priority
 
-1. 先做出可運作的狀態機 + 主要 gate（即使觸發還偏提示性）。
-2. 再加強 SessionStart bootstrap。
-3. 再實作 `sw-verify-before-finish` 並接到 FINISHING 前面。
-4. 最後依各 harness 能力補上更強的 hook。
+1. First build a working state machine + main gates (even if triggering is still mostly hint-based).
+2. Then strengthen the SessionStart bootstrap.
+3. Then implement `sw-verify-before-finish` and wire it in front of FINISHING.
+4. Finally, add stronger hooks according to each harness's capabilities.
 
-## 6.10 成功指標（自動化相關）
+## 6.10 Success Metrics (automation-related)
 
-- 在標準新功能請求下，agent **不需要**被人工提醒就會先做 brainstorming。
-- 在準備完成時，agent **不需要**被人工提醒就會跑 drift / citation 檢查。
-- 當 drift 存在時，agent 無法成功宣稱「已完成並可 merge」。
+- For standard new feature requests, the agent does brainstorming first **without** needing a human reminder.
+- When ready to finish, the agent runs drift / citation checks **without** needing a human reminder.
+- When drift exists, the agent cannot successfully claim "done and ready to merge".
