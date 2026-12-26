@@ -53,16 +53,16 @@ describe('sw-using-superwagui bootstrap skill', () => {
 
   it('declares the forced pipeline flow and override policy', () => {
     const content = readFileSync(DEFAULT_SKILL_PATH, 'utf8');
-    // 強制流程宣告：新開發請求先走 CLARIFYING。
+    // Forced process declaration: a new development request starts at CLARIFYING.
     expect(content).toMatch(/CLARIFYING/);
     expect(content).toMatch(/brainstorming/i);
-    // 人工覆蓋政策：唯一 escape 是 recorded override。
+    // Human-override policy: the only escape is a recorded override.
     expect(content).toMatch(/override/i);
     expect(content).toMatch(/--by/);
     expect(content).toMatch(/--reason/);
-    // 指向管線語義與 gates 文件。
+    // Points at pipeline semantics and the gates document.
     expect(content).toMatch(/03-CORE-WORKFLOW/);
-    expect(content).toMatch(/06-GATES-AND-ENFORCEMENT/);
+    expect(content).toMatch(/06-AUTOMATION-AND-HOOKS/);
   });
 });
 

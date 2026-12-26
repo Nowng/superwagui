@@ -87,7 +87,7 @@ try {
   const skill = readFileSync(skillPath, 'utf8');
   const excerpt = skill
     .split('\n')
-    .filter((l) => /EXTREMELY|sw advance CLARIFYING|do NOT write code|第一步/.test(l))
+    .filter((l) => /EXTREMELY|sw advance CLARIFYING|do NOT write code/.test(l))
     .slice(0, 6)
     .join('\n');
   console.log(excerpt ? excerpt : '(skill body has no marker lines — showing first lines)');

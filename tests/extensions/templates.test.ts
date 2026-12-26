@@ -65,6 +65,6 @@ describe('multi-harness spec doc', () => {
     expect(doc).toContain('pi');
     expect(doc).toContain('Claude Code');
     expect(doc).toContain('Cursor');
-    expect(doc).toContain('模板');
+    expect(doc).toContain('template');
   });
 });

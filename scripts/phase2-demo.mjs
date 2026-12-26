@@ -125,8 +125,8 @@ async function main() {
 
   // Round 2: upsert two specs
   for (const [id, title] of [
-    ['demo.auth.login', '登入成功建立 session'],
-    ['demo.auth.lockout', '連續失敗後帳號鎖定'],
+    ['demo.auth.login', 'successful login creates a session'],
+    ['demo.auth.lockout', 'account lockout after consecutive failures'],
   ]) {
     const up = toolPayload(
       await callTool('swg_spec_upsert', {
@@ -146,16 +146,16 @@ async function main() {
 
   // Round 4 (negative): store must reject illegal nodes — hard-track enforcement.
   const badId = await callTool('swg_spec_upsert', {
-    node: specNode('Auth.Login', '壞 id 必須被拒', 'generated'),
+    node: specNode('Auth.Login', 'bad id must be rejected', 'generated'),
   });
-  assert(badId.isError === true, `硬軌確認：store 拒绝了非法 id（isError:true, ${badId.content?.[0]?.text?.slice(0, 80) ?? ''}）`);
+  assert(badId.isError === true, `hard-track check: store rejected the illegal id (isError:true, ${badId.content?.[0]?.text?.slice(0, 80) ?? ''})`);
 
   const confirmedNoSource = await callTool('swg_spec_upsert', {
-    node: specNode('demo.auth.confirmed-no-source', '無 citation 不得 confirmed', 'confirmed'),
+    node: specNode('demo.auth.confirmed-no-source', 'cannot be confirmed without citations', 'confirmed'),
   });
   assert(
     confirmedNoSource.isError === true,
-    `硬軌確認：status:confirmed 無 sources 被拒（isError:true）`,
+    `hard-track check: status:confirmed without sources rejected (isError:true)`,
   );
 
   // Re-query to confirm the negative cases left no residue.

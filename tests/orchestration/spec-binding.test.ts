@@ -20,12 +20,12 @@ function task(over: Partial<TaskBinding> = {}): TaskBinding {
 
 describe('normalizeSpecDraft', () => {
   it('accepts a minimal draft and fills defaults', () => {
-    const r = normalizeSpecDraft({ id: 'auth.login', title: '登入成功建立 session' });
+    const r = normalizeSpecDraft({ id: 'auth.login', title: 'successful login creates a session' });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.node).toMatchObject({
       id: 'auth.login',
-      title: '登入成功建立 session',
+      title: 'successful login creates a session',
       type: 'requirement',
       nature: 'technical',
       origin: 'explicit',

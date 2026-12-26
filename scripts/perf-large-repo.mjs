@@ -6,7 +6,7 @@
 // Generates a synthetic repo (N files × M functions each), then measures:
 //   scan → seed (candidates mined from the facts) → verify → coverage → drift
 // Times are machine-dependent; the JSON baseline records the environment so
-// future runs can be compared. This is NOT a gate (docs/specs/09: 非強制 gate).
+// future runs can be compared. This is NOT a gate (docs/specs/09: non-enforced gate).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
