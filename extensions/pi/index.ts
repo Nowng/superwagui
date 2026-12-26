@@ -21,6 +21,9 @@ export const DEFAULT_SKILL_PATH = resolve(
   packageRoot,
   'packages/skills/sw-using-superwagui/SKILL.md',
 );
+// The bundled CLI (bin/sw.mjs, committed) runs with zero npm dependencies,
+// so it works in a bare `pi install` clone where node_modules does not exist.
+export const DEFAULT_CLI_PATH = resolve(packageRoot, 'bin/sw.mjs');
 
 export interface ContextMessage {
   role?: string;
@@ -89,7 +92,10 @@ export default function superwaguiPiExtension(pi: PiExtensionAPI): void {
   });
 }
 
-export function getBootstrapContent(skillPath: string = DEFAULT_SKILL_PATH): string | null {
+export function getBootstrapContent(
+  skillPath: string = DEFAULT_SKILL_PATH,
+  cliPath: string = DEFAULT_CLI_PATH,
+): string | null {
   if (cachedBootstrap !== undefined) return cachedBootstrap;
 
   try {
@@ -110,14 +116,20 @@ sw-using-superwagui again.
 
 ${body}
 
-## superwagui CLI (run from the project root)
+## superwagui CLI
+
+Run the bundled pipeline CLI (zero npm dependencies) from the project root
+that owns the pipeline session:
 
 \`\`\`bash
-npx tsx packages/orchestration/src/cli.ts status            # state + blockers
-npx tsx packages/orchestration/src/cli.ts advance <STATE>   # gated transition
-npx tsx packages/orchestration/src/cli.ts verify            # tests+citations+drift
-npx tsx packages/orchestration/src/cli.ts override <gate> --by <who> --reason <text>
+node ${cliPath} status            # state + blockers
+node ${cliPath} advance <STATE>   # gated transition
+node ${cliPath} verify            # tests + citations + drift
+node ${cliPath} override <gate> --by <who> --reason <text>
 \`\`\`
+
+If that path does not exist (source checkout), run the same subcommands via
+\`npx tsx packages/orchestration/src/cli.ts\` from the superwagui repo root.
 
 Skills live in \`packages/skills/\`; read the relevant SKILL.md with your
 read tool when a stage applies. Pipeline semantics: \`docs/specs/03-CORE-WORKFLOW.md\`;

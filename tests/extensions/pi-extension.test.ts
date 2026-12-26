@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import superwaguiPiExtension, {
   BOOTSTRAP_MARKER,
+  DEFAULT_CLI_PATH,
   DEFAULT_SKILL_PATH,
   firstNonCompactionSummaryIndex,
   getBootstrapContent,
@@ -49,6 +50,9 @@ describe('sw-using-superwagui bootstrap skill', () => {
     expect(DEFAULT_SKILL_PATH).toBe(
       resolve(repoRoot, 'packages/skills/sw-using-superwagui/SKILL.md'),
     );
+    // The committed bundle must ship with the package (pi install = bare clone).
+    expect(existsSync(DEFAULT_CLI_PATH)).toBe(true);
+    expect(DEFAULT_CLI_PATH).toBe(resolve(repoRoot, 'bin/sw.mjs'));
   });
 
   it('declares the forced pipeline flow and override policy', () => {
@@ -88,10 +92,10 @@ describe('getBootstrapContent', () => {
 
   it('includes CLI usage for status/advance/verify/override', () => {
     const bootstrap = getBootstrapContent() as string;
-    expect(bootstrap).toContain('cli.ts status');
-    expect(bootstrap).toContain('cli.ts advance');
-    expect(bootstrap).toContain('cli.ts verify');
-    expect(bootstrap).toContain('cli.ts override');
+    expect(bootstrap).toContain(`node ${DEFAULT_CLI_PATH} status`);
+    expect(bootstrap).toContain(`node ${DEFAULT_CLI_PATH} advance`);
+    expect(bootstrap).toContain(`node ${DEFAULT_CLI_PATH} verify`);
+    expect(bootstrap).toContain(`node ${DEFAULT_CLI_PATH} override`);
   });
 
   it('caches and resets', () => {

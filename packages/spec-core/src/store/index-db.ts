@@ -1,6 +1,7 @@
-import Database from "better-sqlite3";
+import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import type Database from "better-sqlite3";
 import type { Nature, Origin, SpecNode, SpecType, Status } from "../models/index.js";
 import type { SpecFile } from "./markdown.js";
 
@@ -13,6 +14,27 @@ export type SpecFilter = {
 };
 
 type RebuildEntry = { path: string; file: SpecFile };
+
+const require_ = createRequire(import.meta.url);
+
+/**
+ * Lazy-load better-sqlite3 so this module (and every importer, up to the CLI)
+ * stays loadable when the native dependency is absent — e.g. a bare `pi install`
+ * clone without node_modules. The index is derived and optional; the store
+ * falls back to in-memory scans. Fail-fast with a descriptive error on use,
+ * consistent with the codebase philosophy.
+ */
+function loadDatabase(): typeof Database {
+  try {
+    return require_("better-sqlite3") as typeof Database;
+  } catch (err) {
+    throw new Error(
+      "superwagui: better-sqlite3 is not installed, so the SQLite spec index is unavailable. " +
+        "Run `pnpm install` in the superwagui package root to enable it. " +
+        `(${err instanceof Error ? err.message : String(err)})`,
+    );
+  }
+}
 
 /**
  * Derived SQLite index (spec §6.4). Rebuildable: files are the truth,
@@ -46,7 +68,7 @@ export class SpecIndex {
 
   static open(dbPath: string): SpecIndex {
     mkdirSync(dirname(dbPath), { recursive: true });
-    return new SpecIndex(new Database(dbPath));
+    return new SpecIndex(loadDatabase()(dbPath));
   }
 
   /** Replace all rows from the given files inside one transaction. */

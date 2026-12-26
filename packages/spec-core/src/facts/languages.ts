@@ -1,13 +1,62 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import { resolve, relative, extname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, resolve, relative, extname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import { computeDigest } from "../verify/digest.js";
 import { FactNodeSchema } from "../models/facts.js";
 import type { FactNode } from "../models/facts.js";
 
 const require_ = createRequire(import.meta.url);
+// The bundled CLI (bin/sw.mjs) lives outside packages/spec-core, so a plain
+// createRequire(import.meta.url) cannot see the grammar packages in a source
+// checkout. Probe that location too; the first base that resolves wins.
+const nativeRequireBases: NodeRequire[] = [require_];
+try {
+  nativeRequireBases.push(
+    createRequire(resolve(dirname(fileURLToPath(import.meta.url)), "../packages/spec-core")),
+  );
+} catch {
+  // Exotic module URL: keep the primary base only.
+}
+
+/** require() a native package (tree-sitter, a grammar) across candidate bases. */
+function nativeRequire(pkg: string): unknown {
+  let lastError: unknown;
+  for (const req of nativeRequireBases) {
+    try {
+      return req(pkg);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
+/** Resolve a module path across candidate bases; null when no base can see it. */
+function resolveModulePath(pkg: string): string | null {
+  for (const req of nativeRequireBases) {
+    try {
+      return req.resolve(pkg);
+    } catch {
+      // Try the next base.
+    }
+  }
+  return null;
+}
+
+/** tree-sitter with a descriptive failure (bare clones must not crash at import). */
+function loadTreeSitter(): TSModule {
+  try {
+    return nativeRequire("tree-sitter") as TSModule;
+  } catch (error) {
+    throw new Error(
+      "tree-sitter is not installed — run `pnpm install` in the superwagui package root to enable fact extraction.",
+      { cause: error },
+    );
+  }
+}
+
 const queriesDir = fileURLToPath(new URL("./queries/", import.meta.url));
 
 export type LanguageId =
@@ -178,22 +227,29 @@ export const ESM_GRAMMAR_IDS: LanguageId[] = ["perl"];
 /**
  * Fill `grammarCache` for ESM-only grammars via dynamic import, so the sync
  * extraction path (`loadGrammar`/`extractFacts`) keeps working unchanged.
- * Fail-fast: a descriptive Error beats silently skipping files (Phase 5.5 lesson).
+ *
+ * Failures here are NON-fatal: a bare clone (no node_modules) must still be
+ * able to import this module and run every non-extraction command. The
+ * descriptive failure surfaces at the point of use in `loadGrammar`
+ * (Phase 5.5 lesson: a descriptive Error beats silently skipping files).
  */
 export async function preloadGrammars(ids: LanguageId[] = ESM_GRAMMAR_IDS): Promise<void> {
-  const ts = require_("tree-sitter") as TSModule;
+  let ts: TSModule;
+  try {
+    ts = loadTreeSitter();
+  } catch {
+    return; // loadGrammar reports the failure descriptively when used.
+  }
   for (const id of ids) {
     if (grammarCache.has(id)) continue;
     const spec = LANGUAGE_REGISTRY[id];
+    const resolved = resolveModulePath(spec.grammarPackage);
+    if (!resolved) continue; // Same policy: fail descriptively at point of use.
     let mod: Record<string, unknown>;
     try {
-      mod = (await import(spec.grammarPackage)) as Record<string, unknown>;
-    } catch (err) {
-      throw new Error(
-        `wagui: failed to preload ESM grammar "${spec.grammarPackage}": ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      );
+      mod = (await import(pathToFileURL(resolved).href)) as Record<string, unknown>;
+    } catch {
+      continue;
     }
     const language = spec.grammarExport ? mod[spec.grammarExport] : (mod.default ?? mod);
     grammarCache.set(id, { language, query: new ts.Query(language, spec.query) });
@@ -208,17 +264,17 @@ function loadGrammar(spec: LanguageSpec): LoadedGrammar {
   
   let mod: Record<string, unknown>;
   try {
-    mod = require_(spec.grammarPackage) as Record<string, unknown>;
+    mod = nativeRequire(spec.grammarPackage) as Record<string, unknown>;
   } catch (error) {
     throw new Error(
-      `grammar ${spec.id} not installed — npm i ${spec.grammarPackage} in the wagui repo, or use an extractor manifest`,
+      `grammar ${spec.id} not installed — run \`pnpm install\` in the superwagui package root, or use an extractor manifest`,
       { cause: error },
     );
   }
   // tree-sitter-typescript exports { typescript, tsx }; other packages export
   // the language directly (module itself works with setLanguage).
   const language = spec.grammarExport ? mod[spec.grammarExport] : mod;
-  const ts = require_("tree-sitter") as TSModule;
+  const ts = loadTreeSitter();
   const query = new ts.Query(language, spec.query);
   const loaded = { language, query };
   grammarCache.set(spec.id, loaded);
@@ -305,7 +361,7 @@ export function extractFacts(
   repoRoot: string,
   spec: LanguageSpec
 ): FactNode[] {
-  const ts = require_("tree-sitter") as TSModule;
+  const ts = loadTreeSitter();
   const { language, query } = loadGrammar(spec);
   const parser = new ts();
   parser.setLanguage(language);
