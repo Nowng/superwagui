@@ -28,16 +28,16 @@ Coding agent 在宣稱「Phase X 完成」之前，必須逐項對照並滿足�
 
 ## Phase 2 驗收
 
-- [ ] 能開啟 / 使用 Spec Store（整合 wagui 能力）
-- [ ] `sw-bind-design-to-specs`：
+- [x] 能開啟 / 使用 Spec Store（整合 wagui 能力）
+- [x] `sw-bind-design-to-specs`：
   - 輸入一份簡單 Design 後，能產出非空的 `spec_ids[]`
   - 失敗時有明確錯誤訊息
-- [ ] `sw-plan-with-specs`：
+- [x] `sw-plan-with-specs`：
   - 產出的每個 task 都包含 `spec_ids`
   - 若有 task 缺少 `spec_ids`，驗證會失敗
-- [ ] 狀態機在 SPEC_BINDING / PLANNING 階段會使用上述能力
-- [ ] 至少有一個自動化測試或可重複腳本示範「design → specs → plan」
-- [ ] 測試通過
+- [x] 狀態機在 SPEC_BINDING / PLANNING 階段會使用上述能力
+- [x] 至少有一個自動化測試或可重複腳本示範「design → specs → plan」
+- [x] 測試通過
 
 ## Phase 3 驗收
 
