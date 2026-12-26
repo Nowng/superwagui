@@ -70,6 +70,19 @@ Coding agent 必須**按階段順序**進行，完成並通過當前階段驗收
 
 ---
 
+## Phase 2.5：Vendor + 內建 swg_* MCP server + skills 收編（方向修正）
+
+**目標**：使用者只安裝一套 superwagui（不再安裝 superpowers / wagui）。
+
+**工作項目**：
+1. wagui core vendor 為 `packages/spec-core`；wagui mcp vendor 為 `packages/spec-mcp`，工具 `wg_*` → `swg_*`（core 狀態機與 confirmed gate 零修改）。
+2. superpowers 15 個 skills 收編進 `packages/skills/`，清除 `superpowers:` 殘留引用。
+3. demo 與 skill 契約改走內建 server；`NOTICE.md` 雙上游 MIT 聲明。
+
+**驗收**：見 `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md` 與根 README「Phase 2.5」區塊。
+
+---
+
 ## Phase 3：驗證 Gate（Citation + Drift + Tests）
 
 **目標**：在完成前強制跑驗證，失敗能阻擋。

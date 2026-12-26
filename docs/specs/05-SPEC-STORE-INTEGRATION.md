@@ -159,3 +159,18 @@ Design 中的每個主要行為或元件，應對應至少一個 Spec Node。
 2. Orchestration 應把 `spec_ids[]` 當成一等公民資料，在 plan、task、驗證報告中傳遞。
 3. 提供 `sw-pipeline-status` 時，應能回報目前關聯的 spec 狀態摘要。
 4. 對於「完全無行為變更」的變更，允許標記 `no-spec-needed`，但必須寫明理由，且不得濫用。
+
+## 5.9 Phase 2.5 修正註記（2026-12-26）
+
+策略由「依賴外部 wagui MCP（Approach C 原案）」修正為 **vendor + 內建 MCP server**：
+
+1. **動機**：wagui 未發布 npm（`@wagui/core`、`@wagui/mcp` 皆 `private: true`），
+   依賴式不可行；且產品定位是「使用者只安裝一套 superwagui，不再安裝
+   superpowers 與 wagui」。
+2. **做法**：wagui core → `packages/spec-core/`；wagui mcp → `packages/spec-mcp/`，
+   16 個工具改名 `wg_*` → `swg_*`（避免命名衝突），handler 邏輯、狀態機與
+   `confirmed` citation-verified gate **零修改**（本文件 5.8 的 iron rules 全部保留，
+   上文提到的 `wg_verify_citations` / `wg_check_drift` 等在 superwagui 中的等價工具
+   為 `swg_verify_citations` / `swg_check_drift`）。
+3. **授權**：MIT vendor 合法；聲明見根 `NOTICE.md`。
+4. 執行計畫：`docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`。

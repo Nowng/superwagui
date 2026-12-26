@@ -64,7 +64,7 @@ superwagui/
 
 ## 7.2 整合策略選項（實作時需選定一種並寫進文件）
 
-### 選項 A：依賴式（建議初期）
+### 選項 A：依賴式（初期建議）
 - `superpowers` 與 `wagui` 以 git submodule 或 npm/pnpm 依賴引入。
 - superwagui 只實作 orchestration 與包裝 skills。
 - 優點：升級上游較容易。
@@ -75,7 +75,17 @@ superwagui/
 - 優點：完全可控。
 - 缺點：後續同步成本高。
 
-**建議**：MVP 用選項 A；若發現上游變更過於頻繁再評估部分 vendoring。
+**決策（Phase 2.5 修正，2026-12-26）：採用選項 B（Vendoring）**。
+理由：wagui 未發布 npm（`@wagui/core`、`@wagui/mcp` 皆 `private: true`），依賴式
+不可行；且產品定位是「使用者只安裝一套 superwagui，不再安裝 superpowers 與
+wagui」。執行方式：
+- wagui core → `packages/spec-core/`（@superwagui/spec-core）
+- wagui mcp → `packages/spec-mcp/`（@superwagui/spec-mcp），16 個工具改名
+  `wg_*` → `swg_*`，handler 邏輯與 core 狀態機/confirmed gate 零修改
+- superpowers 15 個 skills → `packages/skills/`（原名保留）
+- 授權聲明見根 `NOTICE.md`；細節見 `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`
+
+（原文建議「MVP 用選項 A」已被上述決策取代。）
 
 ## 7.3 關鍵檔案職責
 

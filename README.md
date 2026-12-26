@@ -11,11 +11,18 @@ gate fails — e.g. tasks without `spec_ids`, broken citations, or blocking drif
 
 ## Relationship to the upstream tools
 
-- **Approach C (mixed)** is the recorded integration strategy: superwagui
-  *depends on* wagui as a library/MCP capability for spec-store operations and
-  *wraps* (does not rewrite) superpowers' process skills. wagui core's state
-  machine and `confirmed` citation-verified gate are never modified; superwagui
-  keeps its own orchestration-level pipeline state and spec maturity view.
+- **Vendor strategy (Phase 2.5 revision)**: users install superwagui only —
+  they never install superpowers or wagui separately. wagui's spec-store
+  engine is vendored into `packages/spec-core/` and its MCP server into
+  `packages/spec-mcp/`, where all 16 tools are renamed **`wg_*` → `swg_*`**
+  (e.g. `swg_store_open`, `swg_spec_upsert`, `swg_verify_citations`) to avoid
+  namespace collisions. superpowers' 15 process skills are vendored into
+  `packages/skills/` under their original names. See `NOTICE.md` for
+  attributions and `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`.
+- The vendored wagui core's state machine and `confirmed` citation-verified
+  gate are **never modified** (the iron rule from the original Approach C
+  decision is preserved); superwagui keeps its own orchestration-level
+  pipeline state and spec maturity view.
   See `docs/superpowers/specs/2026-12-26-superwagui-design.md`.
 - Upstream reference trees live under `repo/` (superpowers, wagui) and are
   **not** committed; they exist only as reading material during development.
@@ -24,7 +31,7 @@ gate fails — e.g. tasks without `spec_ids`, broken citations, or blocking drif
 
 - Idea specs: `docs/specs/00-README.md` … `docs/specs/10-CODING-AGENT-INSTRUCTIONS.md`
 - Approved design: `docs/superpowers/specs/2026-12-26-superwagui-design.md`
-- Implementation plans: `docs/superpowers/plans/`
+- Implementation plans: `docs/superpowers/plans/`, `docs/plans/`
 
 ## Progress
 
@@ -60,6 +67,15 @@ Phase 2 deliverables:
 - `packages/skills/sw-bind-design-to-specs/`、`packages/skills/sw-plan-with-specs/` — 兩個 skill 契約
 - `scripts/phase2-demo.mjs` — 對 wagui MCP server 的可重複 demo（open store → upsert → query → 負例拒絕）
 - 策略註記：wagui core state machine 與 `confirmed` citation-verified gate 未修改（Approach C）；demo 負例證實 store 會拒絕非法 id 與無 citation 的 `confirmed`（硬軌）。
+
+### Phase 2.5 — vendor + built-in swg_* MCP server
+- [ ] wagui core vendored 為 `packages/spec-core`（@superwagui/spec-core），vendored 測試全過
+- [ ] MCP server vendored 為 `packages/spec-mcp`，16 個工具 `wg_*` → `swg_*`，handlers 邏輯不改
+- [ ] `node packages/spec-mcp/dist/index.js` 可啟動 stdio server
+- [ ] demo 腳本改走內建 server，全流程不依賴 `repo/wagui` 或外部安裝
+- [ ] superpowers 15 個 skills 收編進 `packages/skills/`，無 `superpowers:` 殘留引用
+- [ ] `NOTICE.md` 齊備雙上游 MIT 聲明
+- [ ] `pnpm test` / `pnpm typecheck` / demo 全過
 
 ### Phase 3–7
 Not started. See `docs/specs/08-IMPLEMENTATION-PHASES.md`.

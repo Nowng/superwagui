@@ -26,7 +26,12 @@
 | diagnosing-superpowers | superpowers | 診斷流程問題 | 按需 |
 | using-superpowers | superpowers | 啟動時載入 | 強制（SessionStart） |
 
-### B. 規格技能 / 工具（主要來自 wagui）
+### B. 規格技能 / 工具（主要來自 wagui；Phase 2.5 起由 superwagui 內建，工具名 `wg_*` → `swg_*`）
+
+> Phase 2.5 修正：wagui 未發布 npm 且使用者只安裝一套 superwagui，故 wagui core/mcp
+> 已 vendor 進 `packages/spec-core`、`packages/spec-mcp`；下表 `wg_*` MCP 工具在
+> superwagui 中的等價名稱為 `swg_*`（如 `swg_store_open`、`swg_spec_upsert`、
+> `swg_verify_citations`），語意與 gate 行為完全相同。
 
 | 能力 | 類型 | 在 superwagui 中的角色 | 強制程度 |
 |------|------|------------------------|----------|
