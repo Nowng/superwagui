@@ -136,7 +136,24 @@ export function validatePlanBinding(
   if (tasks.length === 0) {
     return { ok: false, errors: ['plan has no tasks'] };
   }
-  for (const task of tasks) {
+  for (const [i, task] of tasks.entries()) {
+    // M3 fix: malformed entries (null, non-object, missing spec_ids) are
+    // reported as validation errors — docs/specs/03 requires rejection,
+    // not a TypeError crash.
+    const label =
+      task !== null && typeof task === 'object' && typeof task.task_id === 'string'
+        ? task.task_id
+        : `#${i}`;
+    if (
+      task === null ||
+      typeof task !== 'object' ||
+      !Array.isArray((task as TaskBinding).spec_ids)
+    ) {
+      errors.push(
+        `task ${label} is malformed — expected an object with a string task_id, title, files[], spec_ids[], verification[]`,
+      );
+      continue;
+    }
     if (task.spec_ids.length === 0) {
       errors.push(`task ${task.task_id} has no spec ids`);
       continue;

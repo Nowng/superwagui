@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Pipeline } from '@superwagui/orchestration';
@@ -142,6 +142,19 @@ describe('Pipeline', () => {
 
   it('load throws on missing file', () => {
     expect(() => Pipeline.load(join(tmpdir(), 'definitely-missing-sw.json'))).toThrow();
+  });
+
+  it('load rejects a session file whose state is not a pipeline state (M4)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-session-'));
+    try {
+      const path = join(dir, 'session.json');
+      writeFileSync(path, JSON.stringify({ state: 'FOO', ctx: {} }), 'utf8');
+      // Must throw a clean error (covered by loadSession's corrupt-file path)
+      // instead of crashing legalNext/canAdvance with a raw TypeError later.
+      expect(() => Pipeline.load(path)).toThrow(/not a pipeline state/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

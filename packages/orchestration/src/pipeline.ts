@@ -10,7 +10,7 @@ import type {
   TaskBinding,
   TransitionResult,
 } from '@superwagui/core';
-import { canAdvance, legalNext } from './state-machine.js';
+import { PIPELINE_STATES, canAdvance, legalNext } from './state-machine.js';
 import { GATE_BY_TARGET, evaluateGates } from './gates.js';
 import { applyVerification, type VerificationReport } from './verification.js';
 
@@ -193,6 +193,14 @@ export class Pipeline {
     const data = JSON.parse(raw) as { state?: PipelineState; ctx?: Partial<PipelineContext> };
     if (!data || typeof data !== 'object' || !data.state) {
       throw new Error(`invalid session file: ${path}`);
+    }
+    // M4 fix: a structurally valid file with an unknown state (e.g. after a
+    // version downgrade) must be rejected here — not crash legalNext with a
+    // raw TypeError later. loadSession's corrupt-file path then covers it.
+    if (!PIPELINE_STATES.includes(data.state)) {
+      throw new Error(
+        `invalid session file: ${path} — state "${data.state}" is not a pipeline state (expected one of ${PIPELINE_STATES.join(', ')})`,
+      );
     }
     // state last: a legacy session file may carry a stale ctx.state; the
     // top-level state is authoritative.

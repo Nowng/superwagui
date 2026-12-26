@@ -124,6 +124,18 @@ describe('validatePlanBinding', () => {
   it('passes when every task binds known specs', () => {
     expect(validatePlanBinding([task(), task({ task_id: 't2', spec_ids: ['s2'] })], ['s1', 's2']).ok).toBe(true);
   });
+
+  it('rejects malformed task entries instead of crashing (M3)', () => {
+    const malformed = [null, 'nope', { task_id: 't1' }, { spec_ids: 's1' }] as unknown as TaskBinding[];
+    const r = validatePlanBinding(malformed);
+    expect(r.ok).toBe(false);
+    expect(r.errors).toHaveLength(4);
+    expect(r.errors.every((e) => e.includes('malformed'))).toBe(true);
+    // Entries without a usable task_id fall back to a positional label.
+    expect(r.errors[0]).toContain('#0');
+    expect(r.errors[2]).toContain('t1');
+    expect(r.errors[3]).toContain('#3');
+  });
 });
 
 describe('plan_has_spec_ids gate wiring', () => {

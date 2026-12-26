@@ -231,6 +231,23 @@ describe('validate-plan CLI', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('exits 1 with a validation error for a malformed task (M3), not a crash', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      // docs/specs/03 lists "task without spec_ids" as a case the validator
+      // must reject with an error — not a TypeError stack trace.
+      const file = writeJson(dir, 'plan.json', [
+        { task_id: 't1', title: 'x', files: [], verification: [] },
+      ]);
+      const { stdout, status } = runCli(['validate-plan', file], dir);
+      expect(status).toBe(1);
+      expect(stdout).toContain('malformed');
+      expect(stdout).not.toContain('TypeError');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('verify CLI', () => {

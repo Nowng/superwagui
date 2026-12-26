@@ -31,9 +31,11 @@ export const LEGAL_TRANSITIONS: Record<PipelineState, readonly PipelineState[]> 
 };
 
 export function canAdvance(from: PipelineState, to: PipelineState): boolean {
-  return LEGAL_TRANSITIONS[from].includes(to);
+  // ?? [] : defense in depth — an unknown `from` (corrupt session file) yields
+  // no legal transitions instead of a TypeError (M4).
+  return (LEGAL_TRANSITIONS[from] ?? []).includes(to);
 }
 
 export function legalNext(from: PipelineState): PipelineState[] {
-  return [...LEGAL_TRANSITIONS[from]];
+  return [...(LEGAL_TRANSITIONS[from] ?? [])];
 }
