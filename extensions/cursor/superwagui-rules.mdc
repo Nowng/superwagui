@@ -1,0 +1,40 @@
+---
+description: superwagui workflow — spec-driven development with enforced orchestration gates
+globs:
+alwaysApply: true
+---
+
+# superwagui rules (Cursor template)
+
+> 狀態：**模板**——未在本環境 e2e 實測（見 `docs/specs/12-MULTI-HARNESS.md` §12.3）。
+> 安裝：放進目標專案 `.cursor/rules/`。
+
+You are working in a repository that uses **superwagui**: a spec-driven
+orchestration pipeline (`sw` CLI) with a spec store and hard gates.
+
+## Mandatory workflow
+
+1. **Specs before code.** New development requests go through the pipeline:
+   clarify → design → spec binding → plan → implement → verify → review → finish.
+   Run `sw status` to see the current state and legal next steps.
+2. **Plans bind specs.** Every task in a plan must reference `spec_ids`;
+   validate with `sw validate-plan <plan.json>` before implementing.
+3. **Verify before finishing.** Never claim work is done without running
+   `sw verify` (tests + citations + drift gates) and seeing it pass.
+4. **Fast path is recorded, not silent.** Very small changes with minimal
+   behavioural impact may skip the full flow, but record the decision:
+   `sw fastpath --by <who> --reason "<durable text>" [--store <r> --scope <files>]`.
+   The reason must be durable; a scope that intersects cited spec sources is refused.
+5. **Spec store is the source of truth.** Requirements live in the store, not in
+   chat. Cited sources must exist and match digests (`sw review`, `sw coverage`).
+
+## Tools
+
+- MCP server `superwagui` (see `mcp.template.json`) exposes the spec store tools.
+- The `sw` CLI (packages/orchestration) drives the state machine and gates.
+- Bootstrap skill: `packages/skills/sw-using-superwagui/SKILL.md`.
+
+## When in doubt
+
+Run `sw status` and follow the printed legal-next states. If a gate blocks you,
+read the reason — do not bypass it.

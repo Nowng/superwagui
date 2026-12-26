@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "superwagui": {
+      "command": "node",
+      "args": ["${workspaceFolder}/packages/spec-mcp/dist/index.js"]
+    }
+  }
+}
