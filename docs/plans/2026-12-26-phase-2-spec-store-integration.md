@@ -52,7 +52,7 @@
   - `validateSpecDrafts(drafts: unknown): { ok: true; specs: NormalizedSpec[] } | { ok: false; errors: string[] }`（含跨 draft 重複 id 偵測）
   - `validatePlanBinding(tasks: TaskBinding[], knownSpecIds?: string[]): { ok: boolean; errors: string[] }`
 
-- [ ] **Step 1: 寫失敗測試** `packages/orchestration/test/spec-binding.test.ts`
+- [x] **Step 1: 寫失敗測試** `packages/orchestration/test/spec-binding.test.ts`
 
 Test cases（每個一個 `it`）：
 1. 合法最小 draft（只有 id + title）→ ok；`value.node` 含預設：`type:'requirement'`、`nature:'technical'`、`origin:'explicit'`、`confidence:0.5`、`status:'generated'`、`sources:[]`、`edges:[]`、`review:[]`；`value.note` 含 `bound from design`。
@@ -65,17 +65,17 @@ Test cases（每個一個 `it`）：
 8. `validatePlanBinding`：空 tasks → `['plan has no tasks']`；task `spec_ids: []` → 含 `has no spec ids`；knownSpecIds 不含某 id → 含 `references unknown spec`；全部合法 → ok:true。
 9. 既有 gate 測試訊息格式保持：`plan_has_spec_ids` gate 對空 plan 回 `passed:false, reason 含 'plan has no tasks'`（跑既有 gates.test.ts 確認）。
 
-- [ ] **Step 2: 跑測試確認失敗** — Run: `pnpm vitest run packages/orchestration/test/spec-binding.test.ts` — Expected: FAIL（module 不存在）。
+- [x] **Step 2: 跑測試確認失敗** — Run: `pnpm vitest run packages/orchestration/test/spec-binding.test.ts` — Expected: FAIL（module 不存在）。
 
-- [ ] **Step 3: 實作 `spec-binding.ts`**
+- [x] **Step 3: 實作 `spec-binding.ts`**
   - 枚舉值常量：types `['requirement','design-decision','impl-note','test-case','constraint']`、natures `['business','presentation','technical']`、origins `['explicit','inferred']`（與 repo/wagui/packages/core/src/models/spec.ts 一致）。
   - `normalizeSpecDraft`：先做 shape check（object、id/title 為非空字串），再逐欄位驗證；錯誤訊息格式 `` `spec draft <id>: <問題>` ``（id 無法讀時用 index/`<unknown>`）。回傳的 `node` 補齊預設欄位（見 test case 1）；`body` 僅在有值時帶入；`note` 固定字串含 `bound from design`。
   - `validateSpecDrafts`：array check → 逐個 normalize → 重複 id 檢查（用 Set，錯誤 `` `duplicate spec id: <id>` ``）。
   - `validatePlanBinding(tasks, knownSpecIds?)`：空 array → `['plan has no tasks']`；每 task `spec_ids.length===0` → `` `task <task_id> has no spec ids` ``；有 knownSpecIds 時未知 id → `` `task <task_id> references unknown spec <specId>` ``。**字串必須與 gates.ts 現有訊息完全一致**（gates.test.ts 可能断言）。
-- [ ] **Step 4: 重構 `gates.ts` 的 `plan_has_spec_ids`** 改為呼叫 `validatePlanBinding(ctx.tasks, ctx.specIds.length ? ctx.specIds : undefined)`——注意：現有 gate 用 `ctx.specExists` 回呼；保留 `specExists` 優先、無 then 用 `ctx.specIds` 作為 knownSpecIds 的語意若與現有測試衝突，以**不破壞現有 gates.test.ts** 為準（先讀該測試再決定接線方式）。失敗時 `reason` 用第一條 error。
-- [ ] **Step 5: `index.ts` 加 `export * from './spec-binding.js';`**，跑 `pnpm typecheck`。
-- [ ] **Step 6: 全部測試通過** — Run: `pnpm test && pnpm typecheck` — Expected: 全 PASS。
-- [ ] **Step 7: Commit** — `git add packages/orchestration && git commit -m "add spec-binding validation layer and wire plan gate"`
+- [x] **Step 4: 重構 `gates.ts` 的 `plan_has_spec_ids`** 改為呼叫 `validatePlanBinding(ctx.tasks, ctx.specIds.length ? ctx.specIds : undefined)`——注意：現有 gate 用 `ctx.specExists` 回呼；保留 `specExists` 優先、無 then 用 `ctx.specIds` 作為 knownSpecIds 的語意若與現有測試衝突，以**不破壞現有 gates.test.ts** 為準（先讀該測試再決定接線方式）。失敗時 `reason` 用第一條 error。
+- [x] **Step 5: `index.ts` 加 `export * from './spec-binding.js';`**，跑 `pnpm typecheck`。
+- [x] **Step 6: 全部測試通過** — Run: `pnpm test && pnpm typecheck` — Expected: 全 PASS。
+- [x] **Step 7: Commit** — `git add packages/orchestration && git commit -m "add spec-binding validation layer and wire plan gate"`
 
 ---
 
@@ -89,11 +89,11 @@ Test cases（每個一個 `it`）：
 - Consumes: Task 1 的 `validateSpecDrafts`、`validatePlanBinding`。
 - Produces: CLI 子命令 `validate-specs <file.json>` 與 `validate-plan <file.json>`；exit code 0=ok、1=驗證失敗（errors 逐行印到 stdout）、2=usage/檔案錯誤。
 
-- [ ] **Step 1: 寫失敗測試**：`validate-specs` 對合法 fixture（含一個合法 draft 的 JSON array）exit 0；對含坏 id 的 fixture exit 1 且 stdout 含 `invalid spec id`；檔案不存在 exit 2。`validate-plan` 對合法 plan（tasks 都有 spec_ids）exit 0；對空 spec_ids 的 task exit 1 且含 `has no spec ids`。
-- [ ] **Step 2: 跑測試確認失敗**。
-- [ ] **Step 3: 實作**：在 cli.ts 的 subcommand dispatch 加兩個分支；JSON 讀取用 `node:fs`，parse 失敗 → exit 2 並印 `invalid JSON: <file>`。錯誤列表逐行印出。
-- [ ] **Step 4: 測試通過** — Run: `pnpm test` — Expected: PASS。
-- [ ] **Step 5: Commit** — `git commit -am "add validate-specs and validate-plan CLI subcommands"`
+- [x] **Step 1: 寫失敗測試**：`validate-specs` 對合法 fixture（含一個合法 draft 的 JSON array）exit 0；對含坏 id 的 fixture exit 1 且 stdout 含 `invalid spec id`；檔案不存在 exit 2。`validate-plan` 對合法 plan（tasks 都有 spec_ids）exit 0；對空 spec_ids 的 task exit 1 且含 `has no spec ids`。
+- [x] **Step 2: 跑測試確認失敗**。
+- [x] **Step 3: 實作**：在 cli.ts 的 subcommand dispatch 加兩個分支；JSON 讀取用 `node:fs`，parse 失敗 → exit 2 並印 `invalid JSON: <file>`。錯誤列表逐行印出。
+- [x] **Step 4: 測試通過** — Run: `pnpm test` — Expected: PASS。
+- [x] **Step 5: Commit** — `git commit -am "add validate-specs and validate-plan CLI subcommands"`
 
 ---
 
@@ -110,7 +110,7 @@ Test cases（每個一個 `it`）：
 
 **SKILL.md 格式**：沿用 `packages/skills/sw-pipeline-status/SKILL.md` 的 frontmatter（name、description）＋段落結構（When to trigger / Inputs / How to run / Outputs / Failure behavior）。內容要點如下（實作者按此寫出完整中文內容）：
 
-- [ ] **Step 1: 寫 `sw-bind-design-to-specs/SKILL.md`**
+- [x] **Step 1: 寫 `sw-bind-design-to-specs/SKILL.md`**
   - frontmatter description：從已核准的 Design 文件建立 spec 節點並產出 spec_ids[]。
   - When to trigger：pipeline 進入 SPEC_BINDING；或用戶要求把 design 綁進 spec store。
   - Inputs：已核准 Design（內容或路徑）；Spec Store root（可選，預設 `<project>/.superwagui/specs`）。
@@ -121,16 +121,16 @@ Test cases（每個一個 `it`）：
     4. `wg_spec_query` 確認所有 id 存在。
   - Outputs：`spec_ids: string[]` ＋每個 spec 的一行摘要（id、title、status）＋store root 路徑。
   - Failure behavior：驗證失敗→列出錯誤與修復建議；MCP 失敗（store 未開、upsert 被拒）→原樣回報錯誤訊息，不得静默跳過。
-- [ ] **Step 2: 寫 `sw-plan-with-specs/SKILL.md`**
+- [x] **Step 2: 寫 `sw-plan-with-specs/SKILL.md`**
   - frontmatter description：以 writing-plans 為底、強制每個 task 綁定 spec_ids 的 planning skill。
   - When to trigger：pipeline 進入 PLANNING；SPEC_BINDING 产出 spec_ids[] 之後。
   - Inputs：Design ＋ `spec_ids[]`（来自 sw-bind-design-to-specs）。
   - How to run：使用 superpowers:writing-plans 產出 plan；每個 task 必須含 `task_id/title/files/spec_ids/verification`（TaskBinding 形状，05 §5.2）；spec_ids 只能引用 bind 階段产出的 ids（可引用尚未 confirmed 的 spec，5.8.0.3）；產出後跑 `npx tsx packages/orchestration/src/cli.ts validate-plan <plan.json>`，失敗必须修復後重跑。
   - Outputs：plan（tasks 陣列，每 task 含 spec_ids）＋ validate-plan 驗證報告（pass/fail ＋訊息）。
   - Failure behavior：缺 spec_ids 或引用未知 id → validate-plan exit 1，逐條修正；不得产生無 spec_ids 的 task。
-- [ ] **Step 3: 更新 `packages/skills/README.md`** 列表。
-- [ ] **Step 4: 驗證** — 兩個 SKILL.md frontmatter 可被 yaml parse（`node -e` 简单檢查或肉眼比對现有格式）；`pnpm test` 仍全過。
-- [ ] **Step 5: Commit** — `git add packages/skills && git commit -m "add sw-bind-design-to-specs and sw-plan-with-specs skills"`
+- [x] **Step 3: 更新 `packages/skills/README.md`** 列表。
+- [x] **Step 4: 驗證** — 兩個 SKILL.md frontmatter 可被 yaml parse（`node -e` 简单檢查或肉眼比對现有格式）；`pnpm test` 仍全過。
+- [x] **Step 5: Commit** — `git add packages/skills && git commit -m "add sw-bind-design-to-specs and sw-plan-with-specs skills"`
 
 ---
 
@@ -144,7 +144,7 @@ Test cases（每個一個 `it`）：
 - Consumes: wagui MCP server（stdio JSON-RPC；路徑先读 env `SUPERWAGUI_WAGUI_MCP`，預設 `/mnt/md0/raid0_home/sensei/works/wagui/packages/mcp/dist/index.js`）；Task 1 的合法 draft 形状。
 - Produces: `node scripts/phase2-demo.mjs [store-root]`（預設 mkdtemp）；exit 0=demo 全過、1=任一回合失敗。
 
-- [ ] **Step 1: 寫腳本**（Node ESM，無依賴）：
+- [x] **Step 1: 寫腳本**（Node ESM，無依賴）：
   - `spawn('node', [serverPath])`，stdio pipe；用 readline 逐行 parse JSON-RPC response，以 `id` 配對 request。
   - 交握：送 `initialize`（protocolVersion `'2024-11-05'`、capabilities `{}`、clientInfo `{name:'superwagui-demo',version:'0.1.0'}`）→ 等 response → 送 `notifications/initialized`。
   - 回合（每回合 assert，失敗印訊息並 exit 1）：
@@ -153,10 +153,10 @@ Test cases（每個一個 `it`）：
     3. `tools/call wg_spec_query {status:['generated']}` → 陣列長度 ≥2 且含兩個 id。
     4. （负例）`wg_spec_upsert` 一個 `status:'confirmed'` 的 node 或坏 id → 必須回 error（MCP isError 或 throw），印出「硬軌確認：store 拒绝了非法節點」。若 server 端接受坏 id（不报错），改為断言 `wg_spec_get` 後 query 不到，并在 script 註解記下差異——**以原始碼實際行為為準**。
   - 結束印 `PHASE2 DEMO PASS`。server 檔不存在 → exit 1 印明确訊息（含 env 變名提示）。
-- [ ] **Step 2: 手動跑一次** — Run: `node scripts/phase2-demo.mjs` — Expected: `PHASE2 DEMO PASS`，exit 0。（負例回合的斷言依實際 server 行為調整，见 Step 1.4。）
-- [ ] **Step 3: 更新根 `README.md`**：「目前進度」列出 Phase 0–2 完成狀態與本 phase 交付物（spec-binding 驗證層、CLI 子命令、兩個 skill、demo 腳本）。
-- [ ] **Step 4: 最終驗證** — Run: `pnpm test && pnpm typecheck && node scripts/phase2-demo.mjs` — Expected: 全 PASS。
-- [ ] **Step 5: Commit** — `git add scripts README.md && git commit -m "add phase2 MCP demo script and update progress in README"`
+- [x] **Step 2: 手動跑一次** — Run: `node scripts/phase2-demo.mjs` — Expected: `PHASE2 DEMO PASS`，exit 0。（負例回合的斷言依實際 server 行為調整，见 Step 1.4。）
+- [x] **Step 3: 更新根 `README.md`**：「目前進度」列出 Phase 0–2 完成狀態與本 phase 交付物（spec-binding 驗證層、CLI 子命令、兩個 skill、demo 腳本）。
+- [x] **Step 4: 最終驗證** — Run: `pnpm test && pnpm typecheck && node scripts/phase2-demo.mjs` — Expected: 全 PASS。
+- [x] **Step 5: Commit** — `git add scripts README.md && git commit -m "add phase2 MCP demo script and update progress in README"`
 
 ---
 
