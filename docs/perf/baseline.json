@@ -1,0 +1,50 @@
+{
+  "generatedAt": "2026-12-26T10:19:38.218Z",
+  "note": "machine-dependent baseline; not a gate. Compare like-for-like (same --files/--fns).",
+  "workload": {
+    "files": 200,
+    "fnsPerFile": 10,
+    "functions": 2000,
+    "candidates": 2000
+  },
+  "environment": {
+    "node": "v22.22.1",
+    "platform": "linux",
+    "arch": "x64",
+    "cpus": 16,
+    "cpuModel": "AMD Ryzen AI 7 350 w/ Radeon 860M",
+    "hostname": "x16-1vh"
+  },
+  "results": {
+    "scan": {
+      "ms": 72.4,
+      "fileCount": 200,
+      "factCount": 2000
+    },
+    "seed": {
+      "ms": 15,
+      "seeded": 2000,
+      "passed": 2000,
+      "total": 2000
+    },
+    "verify": {
+      "ms": 12,
+      "passRate": {
+        "passed": 2000,
+        "total": 2000,
+        "rate": 1
+      }
+    },
+    "coverage": {
+      "ms": 2,
+      "denominator": 2000,
+      "covered": 2000
+    },
+    "drift": {
+      "ms": 2.7,
+      "clean": 2000,
+      "drift": 0,
+      "unverifiable": 0
+    }
+  }
+}
