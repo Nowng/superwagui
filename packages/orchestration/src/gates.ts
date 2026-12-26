@@ -1,6 +1,7 @@
 // Phase 1 mapping is simplified. Phase 3 will re-home tests/citations/drift
 // checks closer to VERIFYING when real backends exist.
 import type { GateId, GateOutcome, PipelineContext, PipelineState } from '@superwagui/core';
+import { validatePlanBinding } from './spec-binding.js';
 
 function overridden(ctx: PipelineContext, gate: GateId): boolean {
   return ctx.overrides.some((o) => o.gate === gate && o.reason.includes('override'));
@@ -29,15 +30,15 @@ export const GATES: Record<GateId, Gate> = {
   plan_has_spec_ids: {
     id: 'plan_has_spec_ids',
     evaluate: (ctx) => {
+      // Shared with the `validate-plan` CLI (Task 2) via validatePlanBinding.
       // An empty plan is a vacuous truth for `every` — it must FAIL (Review Focus #2).
-      if (ctx.tasks.length === 0) {
-        return { passed: false, reason: 'plan has no tasks' };
+      const result = validatePlanBinding(ctx.tasks);
+      if (!result.ok) {
+        return { passed: false, reason: result.errors[0] };
       }
-      for (const task of ctx.tasks) {
-        if (task.spec_ids.length === 0) {
-          return { passed: false, reason: `task ${task.task_id} has no spec ids` };
-        }
-        if (ctx.specExists) {
+      // specExists callback (when provided) checks ids against the live store.
+      if (ctx.specExists) {
+        for (const task of ctx.tasks) {
           for (const specId of task.spec_ids) {
             if (!ctx.specExists(specId)) {
               return { passed: false, reason: `task ${task.task_id} references unknown spec ${specId}` };
