@@ -124,7 +124,7 @@ extras (tree-sitter grammars for `sw scan`, better-sqlite3 for the index) are
 optional: without them the affected subcommands fail with a descriptive hint
 instead of crashing.
 
-Verify: at the start of a new session you should see the `superwagui:sw-using-superwagui bootstrap` marker injected; or run `node scripts/phase4-demo.mjs` to confirm the full flow; use `pi sw status` to observe state.
+Verify: at the start of a new session you should see the `superwagui:using-superwagui bootstrap` marker injected; or run `node scripts/phase4-demo.mjs` to confirm the full flow; use `pi sw status` to observe state.
 
 ### Phase 5 — end-to-end example & decision recording ✅
 
