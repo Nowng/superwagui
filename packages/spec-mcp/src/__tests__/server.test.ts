@@ -643,3 +643,41 @@ describe("swg_review_queue and swg_review_submit", () => {
     expect(res.content[0].text).toMatch(/not found/);
   });
 });
+
+describe("swg_spec_link validates edge type (C1 regression)", () => {
+  const linkRoot = mkdtempSync(join(tmpdir(), "wagui-mcp-link-"));
+
+  it("rejects an edge type outside the enum without persisting it", async () => {
+    await call("swg_store_open", { root: linkRoot, create: true });
+    await call("swg_spec_upsert", {
+      node: { ...NODE, id: "req.link-a", sources: [] },
+      by: "test-agent",
+    });
+    await call("swg_spec_upsert", {
+      node: { ...NODE, id: "req.link-b", sources: [] },
+      by: "test-agent",
+    });
+
+    const bad = await call("swg_spec_link", {
+      id: "req.link-a",
+      edge: { type: "implements", to: "req.link-b" },
+    });
+    expect(bad.isError).toBe(true);
+    // The SDK rejects the enum violation before the handler runs; the
+    // handler's own guard is defense in depth for bypassed calls.
+    expect(bad.content[0].text).toMatch(/enum|invalid edge type/);
+
+    // The invalid edge must not have been persisted.
+    const a = await callJson("swg_spec_get", { id: "req.link-a" });
+    expect(a.edges).toHaveLength(0);
+
+    // A valid edge type still works, and the store stays readable.
+    const ok = await callJson("swg_spec_link", {
+      id: "req.link-a",
+      edge: { type: "satisfies", to: "req.link-b" },
+    });
+    expect(ok.ok).toBe(true);
+    const a2 = await callJson("swg_spec_get", { id: "req.link-a" });
+    expect(a2.edges).toEqual([{ type: "satisfies", to: "req.link-b" }]);
+  });
+});

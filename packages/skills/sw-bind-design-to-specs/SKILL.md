@@ -42,7 +42,7 @@ enforcement 採雙軌（docs/specs/05 §5.8.0.4）：**硬軌**是 CLI 驗證與
    - 對每個 draft `swg_spec_upsert`：`node` 用 CLI 輸出對應的 NormalizedSpec 形狀
      （`id`/`title`/`type`/`nature`/`origin`/`confidence`/`status`/`sources: []`/
      `edges: []`/`review: []`），`body` 放 EARS 敘述，`note` 標記來源 design。
-   - 相關 spec 之間用 `swg_spec_link` 建立 typed edges（例如 `implements`）。
+   - 相關 spec 之間用 `swg_spec_link` 建立 typed edges（type 必须是 `satisfies`、`tested_by`、`supersedes`、`derives_from`、`related_to` 之一；spec 之间常用 `satisfies`）。
 4. **回讀確認**：`swg_spec_query` 確認所有 ids 都存在於 store。
 
 ## Outputs

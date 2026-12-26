@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
+  EdgeTypeSchema,
   SpecStore,
   SpecStoreError,
   checkDrift,
@@ -204,14 +205,24 @@ export function createWaguiServer(): McpServer {
       description: "Add (or remove) a typed edge from a spec node to another existing node.",
       inputSchema: {
         id: z.string().min(1),
-        edge: z.object({ type: z.string().min(1), to: z.string().min(1) }),
+        edge: z.object({ type: EdgeTypeSchema, to: z.string().min(1) }),
         remove: z.boolean().optional(),
       },
     },
     (args) => {
       try {
         const store = resolveStore();
-        const edge = { type: args.edge.type as never, to: args.edge.to };
+        // Defense in depth: the schema rejects unknown edge types, and the
+        // handler guard keeps a bypassed call from persisting an edge that
+        // would make the store unreadable on the next load (C1 fix).
+        const edgeType = EdgeTypeSchema.safeParse(args.edge.type);
+        if (!edgeType.success) {
+          throw new SpecStoreError(
+            `invalid edge type: ${args.edge.type} (expected one of ${EdgeTypeSchema.options.join(", ")})`,
+            "invalid",
+          );
+        }
+        const edge = { type: edgeType.data, to: args.edge.to };
         if (args.remove) store.unlink(args.id, edge);
         else store.link(args.id, edge);
         return text({ ok: true });
