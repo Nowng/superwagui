@@ -464,7 +464,9 @@ export function createWaguiServer(): McpServer {
         "Render a spec store into a portable dossier: markdown modules (dossier/) and a self-contained HTML report (index.html). Requires specs/ under storeRoot and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
       inputSchema: {
         storeRoot: z.string().min(1),
-        outDir: z.string().min(1).optional(),
+        // N4: outDir is required at the schema level (exportDossier already
+        // rejects a missing outDir at runtime — enforce it in the schema too).
+        outDir: z.string().min(1),
         format: z.enum(["md", "html", "both"]).optional(),
         generatedAt: z.string().optional(),
       },

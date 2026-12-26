@@ -3,3 +3,4 @@ dist/
 /repo/
 /.superwagui/
 /.superpowers/
+docs/perf/baseline.local.json

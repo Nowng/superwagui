@@ -24,6 +24,7 @@
     "docs/"
   ],
   "scripts": {
+    "build": "pnpm -r --if-present build",
     "test": "vitest run",
     "typecheck": "tsc -b packages/core packages/orchestration && tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/spec-core/tsconfig.json && tsc --noEmit -p packages/spec-mcp/tsconfig.json"
   },

@@ -1,5 +1,7 @@
 // Phase 7 T5: large-repo performance benchmark for the reverse pipeline.
 // Usage: npx tsx scripts/perf-large-repo.mjs [--files N] [--fns M] [--out <json>]
+// Default --out is docs/perf/baseline.local.json (untracked) — the committed
+// docs/perf/baseline.json is only refreshed deliberately, never by a run.
 //
 // Generates a synthetic repo (N files × M functions each), then measures:
 //   scan → seed (candidates mined from the facts) → verify → coverage → drift
@@ -29,7 +31,7 @@ function arg(name, fallback) {
 
 const files = Number(arg('files', 200));
 const fnsPerFile = Number(arg('fns', 10));
-const outPath = resolve(arg('out', join(repoRoot, 'docs/perf/baseline.json')));
+const outPath = resolve(arg('out', join(repoRoot, 'docs/perf/baseline.local.json')));
 
 // 1. Generate the synthetic repo.
 const workDir = mkdtempSync(join(tmpdir(), 'sw-perf-'));
@@ -79,7 +81,9 @@ const candidates = facts
   }));
 
 let seededNodes = [];
-time('seed', () => {
+// N3: the seed step verifies citations as part of seeding — label it so the
+// timing is not mistaken for pure store writes.
+time('seed (incl. citation verification)', () => {
   const r = seedCandidatesOrch(candidates, targetDir);
   seededNodes = r.seeded.map((s) => s.node);
   return { seeded: r.seeded.length, passed: r.passed, total: r.total };

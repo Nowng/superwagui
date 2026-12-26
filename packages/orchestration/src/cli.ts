@@ -147,8 +147,9 @@ function main(argv: string[]): void {
     const parsed = readJsonFile(file);
     if (!parsed.ok) process.exit(2);
     if (subcommand === 'validate-plan' && !Array.isArray(parsed.value)) {
+      // N1: content-validation failure — same exit code as `record plan`.
       process.stdout.write(`plan file must contain a JSON array of tasks: ${file}\n`);
-      process.exit(2);
+      process.exit(1);
     }
     const result =
       subcommand === 'validate-specs'

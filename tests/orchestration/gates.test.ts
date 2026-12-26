@@ -59,6 +59,18 @@ describe('plan_has_spec_ids', () => {
     expect(evaluateGate('plan_has_spec_ids', baseCtx({ tasks: [bad] })).passed).toBe(false);
   });
 
+  it('fails when a task references a spec id not bound in the session (m7)', () => {
+    const ctx = baseCtx({ tasks: [{ ...baseCtx().tasks[0], spec_ids: ['sX'] }] });
+    expect(evaluateGate('plan_has_spec_ids', ctx).passed).toBe(false);
+  });
+
+  it('stays structural when no spec ids are bound (specs_bound fails instead)', () => {
+    const task: TaskBinding = {
+      task_id: 't1', title: 'x', files: ['a.ts'], spec_ids: ['s1'], verification: 'pnpm test',
+    };
+    expect(evaluateGate('plan_has_spec_ids', baseCtx({ specIds: [], tasks: [task] })).passed).toBe(true);
+  });
+
   it('checks specExists when provided', () => {
     const ctx = baseCtx();
     const strict = baseCtx({ specExists: (id) => id === 's1' });

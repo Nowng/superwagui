@@ -245,6 +245,18 @@ describe('validate-plan CLI', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('exits 1 when the plan file is not a JSON array (N1, matches record plan)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const file = writeJson(dir, 'plan.json', { tasks: [] });
+      const { stdout, status } = runCli(['validate-plan', file], dir);
+      expect(status).toBe(1);
+      expect(stdout).toContain('JSON array');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('verify CLI', () => {

@@ -44,7 +44,12 @@ export const GATES: Record<GateId, Gate> = {
     evaluate: (ctx) => {
       // Shared with the `validate-plan` CLI (Task 2) via validatePlanBinding.
       // An empty plan is a vacuous truth for `every` — it must FAIL (Review Focus #2).
-      const result = validatePlanBinding(ctx.tasks);
+      // m7: cross-check task spec_ids against the session's bound ids when
+      // any are bound (structural-only when none — specs_bound fails then).
+      const result = validatePlanBinding(
+        ctx.tasks,
+        ctx.specIds.length > 0 ? ctx.specIds : undefined,
+      );
       if (!result.ok) {
         return { passed: false, reason: result.errors[0] };
       }
