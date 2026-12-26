@@ -116,5 +116,15 @@ cd /path/to/superwagui && pi
 
 驗證：新 session 開始時应看到 `superwagui:sw-using-superwagui bootstrap` marker 注入；或跑 `node scripts/phase4-demo.mjs` 確認全流程；`sw status` 觀察狀態。
 
-### Phase 5–7
+### Phase 5 — end-to-end example & decision recording ✅
+
+- `examples/counter-service/` — 最小可重現示範專案（in-memory counter）：requirements（4 種 EARS 型）→ design → bind specs（4 條 spec id）→ plan（含 spec_ids）→ TDD 實作 → verify → DONE。含 `README.md`（手動 walkthrough）、`RUNLOG.md`（實跑輸出錄）、`build-store.ts`（手動路徑用的 store -builder）
+- `sw record design|specs|plan|review` — 把上游決策記成 auditable decision events；gates（has_approved_design、specs_bound、plan_has_spec_ids、review_done）由此消費。`--store` 可選：用真 store 驗證 spec ids / plan bindings
+- `node scripts/phase5-demo.mjs` — 自動化 end-to-end demo：gate breakpoint、TDD red/green、store build、verify（tests + citations + drift）、狀態機走到 DONE；輸出 `PHASE5 DEMO PASS`
+
+已知限制：
+- skills 的 MCP 寫入路徑與 `sw record` 的 CLI 決策記錄是並行兩軌——走 MCP 路徑時需自行補跑 `sw record` 才能滿足 gates
+- reverse（code → specs）路徑屬 Phase 6，尚未開始
+
+### Phase 6–7
 Not started. See `docs/specs/08-IMPLEMENTATION-PHASES.md`.

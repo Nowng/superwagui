@@ -95,11 +95,16 @@ Phase 3 deliverables:
 
 ## Phase 5 驗收
 
-- [ ] `examples/` 中有一個完整可重現的小專案示範
-- [ ] 示範涵蓋：需求 → design → bind specs → plan（含 spec_ids）→ 實作 → verify → finish
-- [ ] 依文件操作可以走完快樂路徑
-- [ ] 根 README 更新了使用方式與目前進度
-- [ ] 已知限制有寫清楚
+- [x] `examples/` 中有一個完整可重現的小專案示範
+  - `examples/counter-service/`：requirements.md（4 種 EARS 型）、design.md、specs-drafts.json（4 條）、plan.json（spec_ids）、src/counter.js、test/counter.test.js（node:test 4 cases）、build-store.ts、README.md（手動 walkthrough）、RUNLOG.md（實跑錄）
+- [x] 示範涵蓋：需求 → design → bind specs → plan（含 spec_ids）→ 實作 → verify → finish
+  - `scripts/phase5-demo.mjs` steps 1–8 全链：gate breakpoint 拒未記錄的 advance、TDD red/green、store build（4 specs citing src/counter.js:4-29）、verify 三 checks 全過、最終 DONE（RUNLOG.md 有錄）
+- [x] 依文件操作可以走完快樂路徑
+  - 2026-12-26 依 `examples/counter-service/README.md` Manual walkthrough 逐條實跑：red → record design/specs/plan → green 4/4 → build-store → verify → VERIFYING → REVIEWING → FINISHING → DONE，`sw status` 印 DONE
+- [x] 根 README 更新了使用方式與目前進度
+  - README.md Phase 5 段：example 內容、`sw record` 語意、demo 指令、已知限制（MCP 與 CLI 兩軌並行；reverse 屬 Phase 6）
+- [x] 已知限制有寫清楚
+  - README Phase 5 已知限制＋RUNLOG 環境備註；Phase 6 reverse 路徑明示未開始
 
 ## Phase 6 驗收（若執行）
 
