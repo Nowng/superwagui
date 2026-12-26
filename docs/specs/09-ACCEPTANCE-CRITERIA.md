@@ -79,11 +79,19 @@ Phase 3 deliverables:
 
 ## Phase 4 驗收
 
-- [ ] 存在 `sw-using-superwagui` bootstrap，內容包含強制流程宣告
-- [ ] 至少在一個目標 harness（建議 pi）上可以安裝並在新 session 生效
-- [ ] 新開發請求會被引導進入 CLARIFYING（而不是直接寫 code）——至少在文件與示範中可重現
-- [ ] 安裝步驟有文件
-- [ ] 能用 `sw-pipeline-status` 觀察狀態
+- [x] 存在 `sw-using-superwagui` bootstrap，內容包含強制流程宣告
+  - `packages/skills/sw-using-superwagui/SKILL.md`：`<EXTREMELY_IMPORTANT>` 包圍的強制流程宣告（新開發請求第一步看狀態、IDLE 先 `sw advance CLARIFYING` 而非直接寫 code）＋state machine 摘要＋gate/override 規則＋狀態→skill 路由表＋red flags
+- [x] 至少在一個目標 harness（pi）上可以安裝並在新 session 生效
+  - 實測 `HOME=$(mktemp -d) pi install <repo>` exit 0；`pi list` 列出 package；`pi extensions list` 顯示 `extensions/pi/index.ts` 已啟用（[x]）；注入邏輯由 `tests/extensions/pi.test.ts`（fake pi harness）覆蓋：session_start/compact 後注入 marker、不重複注入
+- [x] 新開發請求會被引導進入 CLARIFYING（而不是直接寫 code）——至少在文件與示範中可重現
+  - `node scripts/phase4-demo.mjs` 全綠（PHASE4 DEMO PASS）：IDLE → `sw advance CLARIFYING` → 狀態變 CLARIFYING；非法跳轉 CLARIFYING→REVIEWING exit 1＋legalNext；並印出 bootstrap 強制流程宣告片段
+  - `sw advance` 子命令（`packages/orchestration/src/cli.ts`）：ILLEGAL_TRANSITION exit 1、GATE_BLOCKED exit 1＋列 blocking gates、unknown state exit 2
+- [x] 安裝步驟有文件
+  - `README.md` Phase 4 段：`pi install <repo>` 與 repo-local 兩種方式＋驗證步驟；`packages/skills/README.md` 補齊全部 sw-* skills
+- [x] 能用 `sw-pipeline-status` 觀察狀態
+  - `sw-pipeline-status` skill（Phase 1）＋`sw status` CLI：印 state/legalNext/blocked；demo step 1/3 實測 IDLE→CLARIFYING 狀態可觀察
+
+已知限制：pi session 層級的实际注入驗證需真實 provider session（fake-pi 測試固定了依賴的最小表面：`on` 註冊、handler 回傳 `{messages}`）；`pi.skills` glob 展開以 `pi extensions list`＋package 註冊為間接證據。
 
 ## Phase 5 驗收
 
