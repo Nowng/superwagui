@@ -116,6 +116,18 @@ Phase 3 deliverables:
 - [x] 與 forward 流程的銜接點有說明
   - `11-REVERSE-PATH.md` §11.5（record specs/record plan/validate-plan 三步）＋`examples/reverse-demo/README.md`「The junction point」節＋根 README Phase 6 段
 
+## Phase 7 驗收（Phase 7 plan 提案，2026-12-26）
+
+> 規格缺口記錄：Phase 7 在 08 只有條列、無專屬 spec 文件，以下標準由
+> `docs/plans/2026-12-26-phase-7-multi-harness-polish.md` 提案，依執行規則 4 記錄。
+
+- [ ] `sw help` 列出所有 subcommand；unknown subcommand 給近似建議；session 檔損壞時給可操作的錯誤訊息
+- [ ] `sw doctor` 能診斷常見問題（session 缺漏/損壞、store 無法開啟、facts 缺少或過期、gate 阻擋原因、unknown pool）並輸出可操作提示
+- [ ] Fast path 有嚴格判斷標準與記錄機制（`sw fastpath`），`sw-fast-path` skill 存在且寫清觸發條件/輸入/輸出/失敗行為
+- [ ] Claude Code 與 Cursor 整合模板存在、JSON 配置有效、限制有標明（06 §6.5）
+- [ ] 大 repo 效能測試腳本存在且結果有記錄（非強制 gate）
+- [ ] CONTRIBUTING.md 存在；根 README「目前進度」更新；00 索引更新
+
 ## 通用驗收規則（所有 Phase）
 
 1. 不得刪除或繞過本規格中定義的強制 gate（除非規格本身被更新）。
