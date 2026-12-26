@@ -470,3 +470,180 @@ describe('advance CLI', () => {
     }
   });
 });
+
+describe('record CLI', () => {
+  function seedSession(dir: string, ctx: Record<string, unknown>): void {
+    const p = new Pipeline(ctx as never);
+    p.save(join(dir, '.superwagui', 'session.json'));
+  }
+
+  it('records design approval, persists it, and unblocks the SPEC_BINDING gate', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stdout, status } = runCli(['record', 'design', '--by', 'alice'], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('design recorded: approved by=alice');
+      const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
+      expect(session.ctx.designApproved).toBe(true);
+      expect(runCli(['advance', 'CLARIFYING'], dir).status).toBe(0);
+      expect(runCli(['advance', 'DESIGN_REVIEW'], dir).status).toBe(0);
+      const adv = runCli(['advance', 'SPEC_BINDING'], dir);
+      expect(adv.status).toBe(0);
+      expect(adv.stdout).toContain('advanced: DESIGN_REVIEW → SPEC_BINDING');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 when record design is missing --by', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stderr, status } = runCliFull(['record', 'design'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('--by');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('binds specs, persists them, and unblocks the PLANNING gate', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      seedSession(dir, { state: 'SPEC_BINDING', designApproved: true });
+      const { stdout, status } = runCli(['record', 'specs', '--ids', 'req.a,req.b'], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('specs recorded: 2 bound');
+      const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
+      expect(session.ctx.specIds).toEqual(['req.a', 'req.b']);
+      const adv = runCli(['advance', 'PLANNING'], dir);
+      expect(adv.status).toBe(0);
+      expect(adv.stdout).toContain('advanced: SPEC_BINDING → PLANNING');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('validates spec ids against the store when --store is given', () => {
+    const { dir, storeRoot, cleanup } = makeWorkspace();
+    try {
+      const store = SpecStore.open(storeRoot, { create: true });
+      store.upsert(demoNode('add.c', 1, 3, 'digest'));
+      store.close();
+      seedSession(dir, { state: 'SPEC_BINDING', designApproved: true });
+      const ok = runCli(['record', 'specs', '--ids', 'req.demo', '--store', storeRoot], dir);
+      expect(ok.status).toBe(0);
+      const bad = runCli(['record', 'specs', '--ids', 'req.demo,req.ghost', '--store', storeRoot], dir);
+      expect(bad.status).toBe(1);
+      expect(bad.stdout).toContain('req.ghost');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 2 when record specs is missing --ids', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stderr, status } = runCliFull(['record', 'specs'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('--ids');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('records a valid plan and unblocks the READY_TO_IMPLEMENT gate', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      seedSession(dir, { state: 'PLANNING', designApproved: true, specIds: ['req.demo'] });
+      const file = writeJson(dir, 'plan.json', [
+        { task_id: 't1', title: 'Implement add', files: ['src/add.c'], spec_ids: ['req.demo'], verification: 'pnpm test' },
+      ]);
+      const { stdout, status } = runCli(['record', 'plan', '--file', file], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('plan recorded: 1 task');
+      const adv = runCli(['advance', 'READY_TO_IMPLEMENT'], dir);
+      expect(adv.status).toBe(0);
+      expect(adv.stdout).toContain('advanced: PLANNING → READY_TO_IMPLEMENT');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 1 when the plan references an unknown spec id', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      seedSession(dir, { state: 'PLANNING', specIds: ['req.demo'] });
+      const file = writeJson(dir, 'plan.json', [
+        { task_id: 't1', title: 'x', files: ['a.c'], spec_ids: ['req.ghost'], verification: 'pnpm test' },
+      ]);
+      const { stdout, status } = runCli(['record', 'plan', '--file', file], dir);
+      expect(status).toBe(1);
+      expect(stdout).toContain('references unknown spec req.ghost');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 1 when the plan file is not a JSON array', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const file = writeJson(dir, 'plan.json', { tasks: [] });
+      const { stdout, status } = runCli(['record', 'plan', '--file', file], dir);
+      expect(status).toBe(1);
+      expect(stdout).toContain('JSON array');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 when record plan is missing --file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stderr, status } = runCliFull(['record', 'plan'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('--file');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('records review done and unblocks the FINISHING gate', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      seedSession(dir, { state: 'REVIEWING', testsPassed: true });
+      const { stdout, status } = runCli(['record', 'review', '--by', 'alice'], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('review recorded: done by=alice');
+      const adv = runCli(['advance', 'FINISHING'], dir);
+      expect(adv.status).toBe(0);
+      expect(adv.stdout).toContain('advanced: REVIEWING → FINISHING');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 when record review is missing --by', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stderr, status } = runCliFull(['record', 'review'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('--by');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 on unknown target or extra positional arguments', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const unknown = runCliFull(['record', 'bogus'], dir);
+      expect(unknown.status).toBe(2);
+      expect(unknown.stderr).toContain('unknown or missing record target');
+      const extra = runCliFull(['record', 'design', 'extra', '--by', 'alice'], dir);
+      expect(extra.status).toBe(2);
+      expect(extra.stderr).toContain('exactly one <what>');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -1,10 +1,14 @@
-// Phase 1 status CLI + Phase 2 validation subcommands + Phase 3 verify/override + Phase 4 advance.
+// Phase 1 status CLI + Phase 2 validation subcommands + Phase 3 verify/override + Phase 4 advance + Phase 5 record.
 // Usage: npx tsx packages/orchestration/src/cli.ts status
 //        npx tsx packages/orchestration/src/cli.ts validate-specs <drafts.json>
 //        npx tsx packages/orchestration/src/cli.ts validate-plan <plan.json>
 //        npx tsx packages/orchestration/src/cli.ts verify [--store <root>] [--test-cmd <cmd>]
 //        npx tsx packages/orchestration/src/cli.ts override <gate> --by <who> --reason <text>
 //        npx tsx packages/orchestration/src/cli.ts advance <STATE>
+//        npx tsx packages/orchestration/src/cli.ts record design --by <who>
+//        npx tsx packages/orchestration/src/cli.ts record specs --ids a,b,c [--store <root>]
+//        npx tsx packages/orchestration/src/cli.ts record plan --file <plan.json> [--store <root>]
+//        npx tsx packages/orchestration/src/cli.ts record review --by <who>
 // Loads .superwagui/session.json from the current working directory; with no
 // session file, reports a fresh IDLE pipeline.
 import { execFileSync } from 'node:child_process';
@@ -23,7 +27,7 @@ import { Pipeline } from './pipeline.js';
 import { PIPELINE_STATES, legalNext } from './state-machine.js';
 import { validatePlanBinding, validateSpecDrafts } from './spec-binding.js';
 import { runVerification } from './verification.js';
-import type { PipelineState } from '@superwagui/core';
+import type { PipelineState, TaskBinding } from '@superwagui/core';
 
 const SESSION_RELATIVE = join('.superwagui', 'session.json');
 
@@ -87,8 +91,12 @@ function main(argv: string[]): void {
     runAdvance(argv.slice(1));
     return;
   }
+  if (subcommand === 'record') {
+    runRecord(argv.slice(1));
+    return;
+  }
   process.stderr.write(
-    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", or "advance"\n`,
+    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", "advance", or "record"\n`,
   );
   process.exit(2);
 }
@@ -270,6 +278,104 @@ function runAdvance(args: string[]): void {
     `gate blocked: ${result.message}\ncurrent state: ${result.current}\nblocking gate(s):\n${lines.join('\n')}\n`,
   );
   process.exit(1);
+}
+
+// Phase 5: record upstream decisions into the session so the gates that
+// consume them (has_approved_design, specs_bound, plan_has_spec_ids,
+// review_done) can observe real decisions instead of direct ctx mutation.
+// Each target saves the session and prints a one-line summary.
+function runRecord(args: string[]): void {
+  const { positionals, flags } = parseFlags(args);
+  const [what, ...rest] = positionals;
+  if (rest.length > 0) {
+    process.stderr.write(`record takes exactly one <what> argument (got extra: ${rest.join(', ')})\n`);
+    process.exit(2);
+  }
+  if (!what || !['design', 'specs', 'plan', 'review'].includes(what)) {
+    process.stderr.write(
+      `unknown or missing record target: ${what ?? '(none)'} — expected "design", "specs", "plan", or "review"\n`,
+    );
+    process.exit(2);
+  }
+  const by = (flags['by'] ?? '').trim();
+  const { pipeline, sessionPath } = loadSession();
+
+  if (what === 'design') {
+    if (!by) {
+      process.stderr.write('record design requires --by <who> (non-empty)\n');
+      process.exit(2);
+    }
+    pipeline.recordDesignApproval(by);
+    pipeline.save(sessionPath);
+    process.stdout.write(`design recorded: approved by=${by}\n`);
+    return;
+  }
+
+  if (what === 'specs') {
+    const ids = (flags['ids'] ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (ids.length === 0) {
+      process.stderr.write('record specs requires --ids a,b,c (non-empty)\n');
+      process.exit(2);
+    }
+    const storeRoot = flags['store'];
+    if (storeRoot) {
+      // Verify every id actually exists in the store before binding.
+      const known = new Set(SpecStore.open(storeRoot).list().map((f) => f.node.id));
+      const missing = ids.filter((id) => !known.has(id));
+      if (missing.length > 0) {
+        process.stdout.write(`unknown spec id(s) in store ${storeRoot}: ${missing.join(', ')}\n`);
+        process.exit(1);
+      }
+    }
+    pipeline.bindSpecs(ids, by || undefined);
+    pipeline.save(sessionPath);
+    process.stdout.write(`specs recorded: ${ids.length} bound${by ? ` by=${by}` : ''}\n`);
+    return;
+  }
+
+  if (what === 'plan') {
+    const file = flags['file'];
+    if (!file) {
+      process.stderr.write('record plan requires --file <plan.json>\n');
+      process.exit(2);
+    }
+    const parsed = readJsonFile(file);
+    if (!parsed.ok) process.exit(2);
+    if (!Array.isArray(parsed.value)) {
+      process.stdout.write(`plan file must contain a JSON array of tasks: ${file}\n`);
+      process.exit(1);
+    }
+    // knownSpecIds: prefer the store's ids when --store is given, otherwise
+    // fall back to the ids already bound in the session (empty = bind first).
+    const storeRoot = flags['store'];
+    const knownSpecIds = storeRoot
+      ? SpecStore.open(storeRoot).list().map((f) => f.node.id)
+      : pipeline.context.specIds;
+    const tasks = parsed.value as TaskBinding[];
+    const result = validatePlanBinding(tasks, knownSpecIds);
+    if (!result.ok) {
+      for (const error of result.errors) {
+        process.stdout.write(`${error}\n`);
+      }
+      process.exit(1);
+    }
+    pipeline.setPlan(tasks, by || undefined);
+    pipeline.save(sessionPath);
+    process.stdout.write(`plan recorded: ${tasks.length} task(s)${by ? ` by=${by}` : ''}\n`);
+    return;
+  }
+
+  // review
+  if (!by) {
+    process.stderr.write('record review requires --by <who> (non-empty)\n');
+    process.exit(2);
+  }
+  pipeline.recordReviewDone(by);
+  pipeline.save(sessionPath);
+  process.stdout.write(`review recorded: done by=${by}\n`);
 }
 
 main(process.argv.slice(2));
