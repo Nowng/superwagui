@@ -16,8 +16,10 @@ you may NOT start writing code, planning, or "quick fixing" in response to a
 new feature/behavior request without going through the pipeline.
 
 IF A GATE BLOCKS A TRANSITION, YOU DO NOT HAVE A CHOICE. THE STATE STAYS.
-You cannot rationalize your way past a gate; the only legitimate escape is a
-recorded human override (`sw override <gate> --by <who> --reason <text>`).
+You cannot rationalize your way past a gate. Only the evidence gates
+(citations_ok, no_blocking_drift) accept a recorded human override
+(`sw override <gate> --by <who> --reason <text>`); every other blocked gate
+must be fixed.
 
 This is not negotiable.
 </EXTREMELY_IMPORTANT>
@@ -94,7 +96,7 @@ These thoughts mean STOP — you're rationalizing:
 | "The user said 'just do it'" | User instructions take precedence — but say so explicitly and record it; defaults are gates. |
 | "Tests probably pass" | Run `sw verify`. Evidence before assertions. |
 | "I already know this skill" | Skills evolve. Read the current version. |
-| "The gate is wrong" | File the complaint, use `sw override` with a reason — don't bypass. |
+| "The gate is wrong" | File the complaint; evidence gates (citations_ok, no_blocking_drift) accept a recorded override with a reason — don't bypass. |
 | "I'll check state later" | `sw status` is cheap; check BEFORE acting. |
 | "Code written = done" | DONE is gated by citations + drift. Code without specs is drift waiting to happen. |
 

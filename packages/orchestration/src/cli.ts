@@ -36,7 +36,7 @@ import {
   scanRepo,
   verifyStoreSpecs,
 } from '@superwagui/spec-core';
-import { GATES, GATE_BY_TARGET, evaluateGates } from './gates.js';
+import { GATES, GATE_BY_TARGET, OVERRIDABLE_GATES, evaluateGates } from './gates.js';
 import { Pipeline } from './pipeline.js';
 import { seedCandidates } from './reverse-seed.js';
 import { PIPELINE_STATES, legalNext } from './state-machine.js';
@@ -448,9 +448,15 @@ function runOverride(args: string[]): void {
     process.stderr.write(`override takes exactly one <gate> argument (got extra: ${rest.join(', ')})\n`);
     process.exit(2);
   }
-  if (!gate || !(gate in GATES)) {
+  if (!gate || !Object.hasOwn(GATES, gate)) {
     process.stderr.write(
       `unknown or missing gate: ${gate ?? '(none)'} — expected one of ${Object.keys(GATES).join(', ')}\n`,
+    );
+    process.exit(2);
+  }
+  if (!(OVERRIDABLE_GATES as readonly string[]).includes(gate)) {
+    process.stderr.write(
+      `gate "${gate}" is not overridable — only ${(OVERRIDABLE_GATES as readonly string[]).join(', ')} accept human overrides (docs/specs/06 §6.4); fix the failing check instead\n`,
     );
     process.exit(2);
   }

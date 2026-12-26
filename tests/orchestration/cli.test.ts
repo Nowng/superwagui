@@ -260,7 +260,7 @@ describe('verify CLI', () => {
     }
   });
 
-  it('reports a failing test command and suggests the tests_pass override', () => {
+  it('reports a failing test command and says tests_pass is not overridable', () => {
     const { dir, cleanup } = makeWorkspace();
     try {
       const { stdout, status } = runCli(['verify', '--test-cmd', 'exit 1'], dir);
@@ -268,7 +268,10 @@ describe('verify CLI', () => {
       const byId = checksById(JSON.parse(stdout));
       expect(byId.tests.passed).toBe(false);
       expect(byId.tests.detail).toContain('exit 1');
-      expect(byId.tests.suggestions.join(' ')).toContain('sw override tests_pass');
+      // M1 fix: tests_pass is not overridable — the suggestion must not
+      // point at `sw override tests_pass` (a silent no-op).
+      expect(byId.tests.suggestions.join(' ')).toContain('not overridable');
+      expect(byId.tests.suggestions.join(' ')).not.toContain('sw override tests_pass');
     } finally {
       cleanup();
     }
@@ -339,7 +342,7 @@ describe('override CLI', () => {
     const { dir, cleanup } = makeWorkspace();
     try {
       const { stdout, status } = runCliFull(
-        ['override', 'tests_pass', '--by', 'alice', '--reason', 'known flake, re-run pending'],
+        ['override', 'citations_ok', '--by', 'alice', '--reason', 'accepted risk, legacy citation'],
         dir,
       );
       expect(status).toBe(0);
@@ -347,25 +350,31 @@ describe('override CLI', () => {
       const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
       expect(session.ctx.overrides).toHaveLength(1);
       const rec = session.ctx.overrides[0];
-      expect(rec.gate).toBe('tests_pass');
+      expect(rec.gate).toBe('citations_ok');
       expect(rec.by).toBe('alice');
-      expect(rec.reason).toContain('known flake');
+      expect(rec.reason).toContain('accepted risk');
       expect(Number.isNaN(Date.parse(rec.at))).toBe(false);
     } finally {
       cleanup();
     }
   });
 
-  it('rejects unknown gates, missing by/reason, and extra positionals with exit 2', () => {
+  it('rejects unknown gates, non-overridable gates, missing by/reason, and extra positionals with exit 2', () => {
     const { dir, cleanup } = makeWorkspace();
     try {
       const bad: [string[], string][] = [
         [['override', 'bogus_gate', '--by', 'a', '--reason', 'b'], 'unknown or missing gate'],
         [['override', '--by', 'a', '--reason', 'b'], 'unknown or missing gate'],
-        [['override', 'tests_pass', '--by', 'alice'], 'requires --by'],
-        [['override', 'tests_pass', '--reason', 'why'], 'requires --by'],
-        [['override', 'tests_pass', '--by', '  ', '--reason', 'why'], 'requires --by'],
-        [['override', 'tests_pass', 'extra', '--by', 'a', '--reason', 'b'], 'exactly one'],
+        // m5 regression: prototype-chain names must not pass the gate check.
+        [['override', 'constructor', '--by', 'a', '--reason', 'b'], 'unknown or missing gate'],
+        [['override', 'toString', '--by', 'a', '--reason', 'b'], 'unknown or missing gate'],
+        // M1 fix: tests_pass records an override nowhere — reject it.
+        [['override', 'tests_pass', '--by', 'a', '--reason', 'b'], 'not overridable'],
+        [['override', 'has_approved_design', '--by', 'a', '--reason', 'b'], 'not overridable'],
+        [['override', 'citations_ok', '--by', 'alice'], 'requires --by'],
+        [['override', 'citations_ok', '--reason', 'why'], 'requires --by'],
+        [['override', 'citations_ok', '--by', '  ', '--reason', 'why'], 'requires --by'],
+        [['override', 'citations_ok', 'extra', '--by', 'a', '--reason', 'b'], 'exactly one'],
       ];
       for (const [args, msg] of bad) {
         const { stderr, status } = runCliFull(args, dir);

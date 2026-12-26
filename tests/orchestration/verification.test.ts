@@ -35,7 +35,9 @@ describe('runVerification', () => {
     expect(tests.detail).toBe('2 of 10 tests failed');
     expect(tests.suggestions.length).toBeGreaterThan(0);
     expect(tests.suggestions.join(' ')).toContain('pnpm test');
-    expect(tests.suggestions.join(' ')).toContain('sw override tests_pass');
+    // M1 fix: tests_pass is not overridable — no override suggestion here.
+    expect(tests.suggestions.join(' ')).toContain('not overridable');
+    expect(tests.suggestions.join(' ')).not.toContain('sw override');
     // Passing checks stay suggestion-free.
     expect(report.checks.find((c) => c.id === 'citations')!.suggestions).toEqual([]);
   });

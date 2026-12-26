@@ -46,7 +46,7 @@ export function runVerification(deps: VerificationDeps): VerificationReport {
       ? []
       : [
           'Fix the failing tests, then re-run `pnpm test` (or the configured test command).',
-          `If the failure is a known-accepted risk, a human must record an override: sw override ${CHECK_GATE.tests} --by <who> --reason "<why>" — the reason is mandatory and lands in the audit log.`,
+          `The ${CHECK_GATE.tests} gate is not overridable by design (only citations_ok and no_blocking_drift accept human overrides) — fix the failing tests before advancing.`,
         ],
   });
 

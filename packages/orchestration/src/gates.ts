@@ -91,6 +91,12 @@ export const GATES: Record<GateId, Gate> = {
   },
 };
 
+// Only evidence-based gates accept human overrides (docs/specs/06 §6.4):
+// citations_ok and no_blocking_drift. tests_pass and the decision gates
+// (has_approved_design, specs_bound, plan_has_spec_ids, review_done) must be
+// fixed, not overridden — an override there would be a silent no-op.
+export const OVERRIDABLE_GATES = ['citations_ok', 'no_blocking_drift'] as const satisfies readonly GateId[];
+
 export function evaluateGate(id: GateId, ctx: PipelineContext): GateOutcome {
   return GATES[id].evaluate(ctx);
 }

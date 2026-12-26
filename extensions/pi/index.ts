@@ -100,8 +100,9 @@ ${BOOTSTRAP_MARKER}
 
 You have superwagui. The pipeline is mandatory: new development requests
 enter CLARIFYING (brainstorming) first; gates block transitions until their
-checks pass; the only escape from a blocked gate is a recorded human
-override.
+checks pass. Only the evidence gates (citations_ok, no_blocking_drift)
+accept a recorded human override (audit-logged); every other blocked gate
+must be fixed.
 
 The sw-using-superwagui skill content is included below and is already
 loaded for this session. Follow it now. Do not try to load

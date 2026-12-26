@@ -67,14 +67,16 @@ the **human** records an override — the agent must not self-serve one:
 npx tsx packages/orchestration/src/cli.ts override <gate> --by <who> --reason "<why>"
 ```
 
-- `<gate>` is one of `tests_pass`, `citations_ok`, `no_blocking_drift`.
+- `<gate>` must be an evidence gate — `citations_ok` or `no_blocking_drift`.
+  `tests_pass` and the decision gates are **not** overridable; fix them.
 - `--by` and `--reason` are mandatory and non-empty; the record lands in the
   session audit log with a timestamp.
 - An override unblocks the corresponding gate; it does **not** make the
   failing report pass. The report stays red and on record.
 
 If asked to "just mark it done", the correct response is: run verify, show
-the report, and ask the human whether to override — never silently override.
+the report, and ask the human how to proceed — for evidence gates they may
+record an override; never silently override.
 
 ## Red flags — stop and follow the procedure
 
