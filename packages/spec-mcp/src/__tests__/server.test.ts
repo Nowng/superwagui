@@ -189,7 +189,7 @@ describe("wagui MCP server", () => {
   it("surfaces SpecStoreError code as JSON alongside the message", async () => {
     const res = await call("swg_spec_get", { id: "req.ghost" });
     expect(res.isError).toBe(true);
-    const parsed = JSON.parse(res.content[0].text) as { message: string; code: string };
+    const parsed = JSON.parse(res.content[0].text as string) as { message: string; code: string };
     expect(parsed.code).toBe("not_found");
     expect(parsed.message).toContain("spec not found");
   });
