@@ -29,13 +29,16 @@ export class Pipeline {
   // initial state is allowed (tests and Pipeline.load rely on this). Only
   // advance() performs the legality check and gate evaluation.
   constructor(ctx: Partial<PipelineContext> & { state?: PipelineState } = {}) {
-    this._state = ctx.state ?? 'IDLE';
+    // Destructure `state` out so it never leaks into _ctx: save() persists
+    // ctx, and a stale ctx.state would clobber the top-level state on load.
+    const { state, ...rest } = ctx;
+    this._state = state ?? 'IDLE';
     this._ctx = {
       designApproved: false,
       specIds: [],
       tasks: [],
       overrides: [],
-      ...ctx,
+      ...rest,
     };
   }
 
@@ -172,7 +175,9 @@ export class Pipeline {
     if (!data || typeof data !== 'object' || !data.state) {
       throw new Error(`invalid session file: ${path}`);
     }
-    return new Pipeline({ state: data.state, ...(data.ctx ?? {}) });
+    // state last: a legacy session file may carry a stale ctx.state; the
+    // top-level state is authoritative.
+    return new Pipeline({ ...(data.ctx ?? {}), state: data.state });
   }
 
   // Answers "which next states are reachable and what blocks the rest"
