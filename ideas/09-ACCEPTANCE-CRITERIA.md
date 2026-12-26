@@ -1,0 +1,81 @@
+# 09. Acceptance Criteria
+
+本文件定義每個 Phase 的通過條件。  
+Coding agent 在宣稱「Phase X 完成」之前，必須逐項對照並滿足。
+
+## Phase 0 驗收
+
+- [ ] Repo 可以成功 `pnpm install`
+- [ ] 存在 `packages/orchestration`、`packages/skills`、`packages/core`（可為空殼）
+- [ ] 存在 MIT LICENSE
+- [ ] 根 README 說明專案目標、與 superpowers/wagui 的關係、目前階段
+- [ ] 本規格文件集被納入專案（例如 `docs/specs/`）
+- [ ] 已書面記錄採用的整合策略（依賴或 vendor）
+
+## Phase 1 驗收
+
+- [ ] 狀態機實作了 `03-CORE-WORKFLOW.md` 中定義的主要狀態
+- [ ] 非法狀態轉換會被拒絕，並回傳清楚錯誤
+- [ ] 至少實作以下 gate 的邏輯介面與基本行為：
+  - `has_approved_design`
+  - `specs_bound`
+  - `plan_has_spec_ids`
+  - `tests_pass`（可先 mock）
+  - `no_blocking_drift`（可先 mock）
+- [ ] `sw-pipeline-status` 能回報目前狀態與未通過的 gate
+- [ ] 有單元測試覆蓋狀態轉換與 gate
+- [ ] 測試全部通過
+
+## Phase 2 驗收
+
+- [ ] 能開啟 / 使用 Spec Store（整合 wagui 能力）
+- [ ] `sw-bind-design-to-specs`：
+  - 輸入一份簡單 Design 後，能產出非空的 `spec_ids[]`
+  - 失敗時有明確錯誤訊息
+- [ ] `sw-plan-with-specs`：
+  - 產出的每個 task 都包含 `spec_ids`
+  - 若有 task 缺少 `spec_ids`，驗證會失敗
+- [ ] 狀態機在 SPEC_BINDING / PLANNING 階段會使用上述能力
+- [ ] 至少有一個自動化測試或可重複腳本示範「design → specs → plan」
+- [ ] 測試通過
+
+## Phase 3 驗收
+
+- [ ] `sw-verify-before-finish` 會執行（或呼叫）：
+  - 測試
+  - citation verification
+  - drift check
+- [ ] 當 drift 或 citation 失敗時，pipeline **不能**進入 DONE
+- [ ] 支援人類 override，且 override 必須寫入可查的記錄（理由、時間、操作者）
+- [ ] 失敗時回傳可行動的修復建議
+- [ ] 有測試覆蓋「失敗阻擋」與「成功放行」兩種路徑
+- [ ] 測試通過
+
+## Phase 4 驗收
+
+- [ ] 存在 `sw-using-superwagui` bootstrap，內容包含強制流程宣告
+- [ ] 至少在一個目標 harness（建議 pi）上可以安裝並在新 session 生效
+- [ ] 新開發請求會被引導進入 CLARIFYING（而不是直接寫 code）——至少在文件與示範中可重現
+- [ ] 安裝步驟有文件
+- [ ] 能用 `sw-pipeline-status` 觀察狀態
+
+## Phase 5 驗收
+
+- [ ] `examples/` 中有一個完整可重現的小專案示範
+- [ ] 示範涵蓋：需求 → design → bind specs → plan（含 spec_ids）→ 實作 → verify → finish
+- [ ] 依文件操作可以走完快樂路徑
+- [ ] 根 README 更新了使用方式與目前進度
+- [ ] 已知限制有寫清楚
+
+## Phase 6 驗收（若執行）
+
+- [ ] Reverse 路徑有文件與至少一個示範
+- [ ] 從 code 抽取出的 specs 能進入 review，並在確認後被後續 plan/task 使用
+- [ ] 與 forward 流程的銜接點有說明
+
+## 通用驗收規則（所有 Phase）
+
+1. 不得刪除或繞過本規格中定義的強制 gate（除非規格本身被更新）。
+2. 所有公開 skill 的 SKILL.md 必須寫清觸發條件、輸入、輸出、失敗行為。
+3. 宣稱完成某 Phase 時，必須在 PR / commit message 或進度文件中列出對應的驗收勾選結果。
+4. 若某項暫時無法完成，必須標記為已知限制，而不是默默省略。
