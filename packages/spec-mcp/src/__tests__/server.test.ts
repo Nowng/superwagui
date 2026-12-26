@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -461,7 +462,10 @@ describe("swg_verify_citations sampling", () => {
 });
 
 describe("swg_scan with external extractor", () => {
-  const EXTRACT_PY = join(process.cwd(), "..", "..", "extractors", "python", "extract.py");
+  // Resolve from this file's location (not cwd) so the test passes under both
+  // `pnpm --filter @superwagui/spec-mcp test` and the root vitest run.
+  const here = dirname(fileURLToPath(import.meta.url));
+  const EXTRACT_PY = join(here, "..", "..", "..", "..", "extractors", "python", "extract.py");
   const pyRepo = mkdtempSync(join(tmpdir(), "wagui-mcp-py-"));
   writeFileSync(
     join(pyRepo, "sample.py"),
