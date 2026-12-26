@@ -17,6 +17,7 @@ describe('core types', () => {
       specIds: ['s1'],
       tasks: [],
       overrides: [],
+      fastPaths: [],
     };
     expect(ctx.designApproved).toBe(true);
     expect(ctx.specIds).toEqual(['s1']);

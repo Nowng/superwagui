@@ -1236,3 +1236,96 @@ describe('sw doctor CLI', () => {
     }
   });
 });
+
+describe('fastpath CLI (Phase 7)', () => {
+  it('records a fastpath decision with by and reason', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const res = runCliFull(['fastpath', '--by', 'alice', '--reason', 'one-line comment typo fix'], dir);
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain('fastpath recorded: by=alice');
+      const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
+      expect(session.ctx.fastPaths).toHaveLength(1);
+      expect(session.ctx.fastPaths[0].reason).toBe('one-line comment typo fix');
+      expect(session.ctx.fastPaths[0].scope).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a missing --by', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const res = runCliFull(['fastpath', '--reason', 'some durable reason here'], dir);
+      expect(res.status).toBe(2);
+      expect(res.stderr).toContain('requires --by');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a reason shorter than 10 characters', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const res = runCliFull(['fastpath', '--by', 'alice', '--reason', 'tiny'], dir);
+      expect(res.status).toBe(2);
+      expect(res.stderr).toContain('at least 10 characters');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects --store without --scope', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const res = runCliFull(
+        ['fastpath', '--by', 'alice', '--reason', 'docs-only wording tweak', '--store', dir],
+        dir,
+      );
+      expect(res.status).toBe(2);
+      expect(res.stderr).toContain('requires --scope');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses when the scope intersects a cited spec source', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      const res = runCliFull(
+        ['fastpath', '--by', 'alice', '--reason', 'tiny tweak near calc', '--store', storeRoot, '--scope', 'calc.js'],
+        repo,
+      );
+      expect(res.status).toBe(1);
+      expect(res.stdout).toContain('fastpath refused');
+      expect(res.stdout).toContain('calc.js');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('accepts a scope that does not intersect cited sources', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      const res = runCliFull(
+        ['fastpath', '--by', 'alice', '--reason', 'unrelated file tweak', '--store', storeRoot, '--scope', 'docs/notes.md'],
+        repo,
+      );
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain('fastpath recorded: by=alice scope=1 file(s)');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('rejects positional arguments', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const res = runCliFull(['fastpath', 'extra', '--by', 'alice', '--reason', 'some reason text'], dir);
+      expect(res.status).toBe(2);
+      expect(res.stderr).toContain('no positional arguments');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

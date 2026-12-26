@@ -49,7 +49,7 @@ const SESSION_RELATIVE = join('.superwagui', 'session.json');
 /** Subcommand names, in help order. */
 const SUBCOMMANDS = [
   'status', 'validate-specs', 'validate-plan', 'verify', 'override', 'advance',
-  'record', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'help',
+  'record', 'scan', 'seed', 'review', 'coverage', 'dossier', 'fastpath', 'doctor', 'help',
 ] as const;
 
 const USAGE = `sw — superwagui orchestration CLI
@@ -69,6 +69,8 @@ usage: sw <subcommand> [args]
   seed <candidates.json> --store <r> [--repo <r>] [--by <who>]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
+  fastpath --by <who> --reason <text> [--store <r>] [--scope <f,f>]
+                                     record a fast-path decision (strict criteria, audit)
   coverage --store <r> --facts <f>   spec coverage report
   dossier --store <r> --out <dir>    export the spec store as a dossier
   doctor [--store <r>] [--repo <r>]  diagnose session/store/facts health
@@ -195,6 +197,10 @@ function main(argv: string[]): void {
   }
   if (subcommand === 'dossier') {
     runDossier(argv.slice(1));
+    return;
+  }
+  if (subcommand === 'fastpath') {
+    runFastpath(argv.slice(1));
     return;
   }
   if (subcommand === 'doctor') {
@@ -844,6 +850,66 @@ function runDossier(args: string[]): void {
   for (const file of result.outputs) {
     process.stdout.write(`output: ${file}\n`);
   }
+}
+
+// Phase 7: fast-path decision recording (docs/specs/03 §3.3).
+// Strict criteria: a durable reason (>= 10 chars) is always required; when a
+// store is given, --scope must name the touched files and none of them may
+// intersect cited spec sources — otherwise the change is not "very small
+// with minimal behavioural impact" and the normal flow applies.
+const FASTPATH_MIN_REASON = 10;
+
+function runFastpath(args: string[]): void {
+  const { positionals, flags } = parseFlags(args);
+  if (positionals.length > 0) {
+    process.stderr.write(`fastpath takes no positional arguments, got: ${positionals.join(', ')}\n`);
+    process.exit(2);
+  }
+  const by = (flags['by'] ?? '').trim();
+  const reason = (flags['reason'] ?? '').trim();
+  const storeRoot = flags['store'];
+  const scopeRaw = (flags['scope'] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!by) {
+    process.stderr.write('fastpath requires --by <who> (non-empty)\n');
+    process.exit(2);
+  }
+  if (reason.length < FASTPATH_MIN_REASON) {
+    process.stderr.write(
+      `fastpath requires --reason "<text>" of at least ${FASTPATH_MIN_REASON} characters (got ${reason.length}) — fast path is for very small, minimal-behaviour changes only\n`,
+    );
+    process.exit(2);
+  }
+  if (storeRoot && scopeRaw.length === 0) {
+    process.stderr.write(
+      'fastpath with --store requires --scope <file,file> — the touched files must not intersect cited spec sources\n',
+    );
+    process.exit(2);
+  }
+  if (storeRoot && scopeRaw.length > 0) {
+    const normalize = (p: string): string => p.replace(/^\.\//, '').replace(/^\//, '');
+    const store = SpecStore.open(storeRoot);
+    const cited = new Set<string>();
+    for (const f of store.list()) {
+      for (const s of f.node.sources) cited.add(normalize(s.path));
+    }
+    store.close();
+    const hits = scopeRaw.map(normalize).filter((p) => cited.has(p));
+    if (hits.length > 0) {
+      process.stdout.write(
+        `fastpath refused: scope intersects cited spec source(s): ${hits.join(', ')} — use the normal flow (docs/specs/03 §3.3)\n`,
+      );
+      process.exit(1);
+    }
+  }
+  const { pipeline, sessionPath } = loadSession();
+  pipeline.recordFastpath(by, reason, scopeRaw.length > 0 ? scopeRaw : null);
+  pipeline.save(sessionPath);
+  process.stdout.write(
+    `fastpath recorded: by=${by} scope=${scopeRaw.length > 0 ? scopeRaw.length + ' file(s)' : '(none)'} — remember: tests + drift/citation checks still run before finishing (sw verify)\n`,
+  );
 }
 
 main(process.argv.slice(2));

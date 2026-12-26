@@ -133,6 +133,7 @@ describe('plan_has_spec_ids gate wiring', () => {
       specIds: [],
       tasks: [],
       overrides: [],
+      fastPaths: [],
     };
     const r = evaluateGate('plan_has_spec_ids', ctx);
     expect(r.passed).toBe(false);

@@ -230,3 +230,44 @@ describe('Pipeline decision recording (Phase 5)', () => {
     }
   });
 });
+describe('Pipeline fastpath recording (Phase 7)', () => {
+  it('recordFastpath stores the record and audits the decision', () => {
+    const p = new Pipeline();
+    p.recordFastpath('alice', 'one-line comment typo fix', ['src/a.ts']);
+    expect(p.context.fastPaths).toHaveLength(1);
+    const rec = p.context.fastPaths[0]!;
+    expect(rec.by).toBe('alice');
+    expect(rec.reason).toBe('one-line comment typo fix');
+    expect(rec.scope).toEqual(['src/a.ts']);
+    expect(typeof rec.at).toBe('string');
+    const ev = p.auditLog().find((e) => e.type === 'decision');
+    expect(ev?.detail).toMatchObject({ decision: 'fastpath', by: 'alice', scope: ['src/a.ts'] });
+  });
+
+  it('recordFastpath with null scope round-trips through save/load', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-session-'));
+    try {
+      const path = join(dir, 'session.json');
+      const p = new Pipeline();
+      p.recordFastpath('bob', 'docs-only wording tweak', null);
+      p.save(path);
+      const loaded = Pipeline.load(path);
+      expect(loaded.context.fastPaths).toHaveLength(1);
+      expect(loaded.context.fastPaths[0]!.scope).toBeNull();
+      // Audit events are in-memory only (save() persists state + ctx), so the
+      // decision event is asserted pre-save in the first test above.
+      expect(p.auditLog().find((e) => e.type === 'decision')?.detail).toMatchObject({
+        decision: 'fastpath',
+        by: 'bob',
+        scope: null,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fastPaths defaults to an empty array for legacy sessions', () => {
+    const p = new Pipeline();
+    expect(p.context.fastPaths).toEqual([]);
+  });
+});

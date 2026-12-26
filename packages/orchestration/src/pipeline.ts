@@ -38,6 +38,7 @@ export class Pipeline {
       specIds: [],
       tasks: [],
       overrides: [],
+      fastPaths: [],
       ...rest,
     };
   }
@@ -140,6 +141,24 @@ export class Pipeline {
       type: 'decision',
       at: new Date().toISOString(),
       detail: { decision: 'review-done', by },
+    });
+  }
+
+  // Phase 7: fast-path decision recording (docs/specs/03 §3.3). The record
+  // lives on the context (durable across save/load, like overrides) AND
+  // writes a `decision` audit event. Scope is null when not supplied.
+  recordFastpath(by: string, reason: string, scope: string[] | null): void {
+    const record = {
+      at: new Date().toISOString(),
+      by,
+      reason,
+      scope: scope ? [...scope] : null,
+    };
+    this._ctx.fastPaths.push(record);
+    this.recordAudit({
+      type: 'decision',
+      at: record.at,
+      detail: { decision: 'fastpath', by, reason, scope: record.scope },
     });
   }
 

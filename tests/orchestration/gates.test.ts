@@ -20,6 +20,7 @@ function baseCtx(overrides: Partial<PipelineContext> = {}): PipelineContext {
     specIds: ['s1'],
     tasks: [task],
     overrides: [],
+    fastPaths: [],
     ...overrides,
   };
 }
