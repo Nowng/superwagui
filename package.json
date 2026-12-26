@@ -1,7 +1,28 @@
 {
   "name": "superwagui",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
+  "keywords": [
+    "pi-package",
+    "superwagui",
+    "spec",
+    "workflow"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/pi/index.ts"
+    ],
+    "skills": [
+      "./packages/skills/*/SKILL.md"
+    ]
+  },
+  "files": [
+    "extensions/",
+    "packages/skills/",
+    "README.md",
+    "docs/"
+  ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -b packages/core packages/orchestration && tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/spec-core/tsconfig.json && tsc --noEmit -p packages/spec-mcp/tsconfig.json"

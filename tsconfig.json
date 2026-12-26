@@ -5,7 +5,8 @@
     "paths": {
       "@superwagui/core": ["packages/core/src/index.ts"],
       "@superwagui/orchestration": ["packages/orchestration/src/index.ts"],
-      "@superwagui/spec-core": ["packages/spec-core/src/index.ts"]
+      "@superwagui/spec-core": ["packages/spec-core/src/index.ts"],
+      "@superwagui/pi-extension": ["extensions/pi/index.ts"]
     }
   },
   "include": ["tests"]
