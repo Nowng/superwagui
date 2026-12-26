@@ -6,7 +6,7 @@ Vendoring decision: Phase 2.5 (see `docs/plans/2026-12-26-phase-2.5-vendor-swg-m
 
 ## wagui
 
-- Source: https://github.com/nowng/wagui (reference tree: `repo/wagui`)
+- Source: https://github.com/Nowng/wagui (reference tree: `repo/wagui`)
 - License: MIT — Copyright (c) 2026 Nowng
 - Vendored as:
   - `packages/spec-core/` ← `repo/wagui/packages/core` (spec store, state machine,
@@ -25,10 +25,12 @@ Vendoring decision: Phase 2.5 (see `docs/plans/2026-12-26-phase-2.5-vendor-swg-m
 
 ## Upstream licenses
 
-Both upstream projects are MIT licensed; their full license texts are retained
-in the reference trees under `repo/` (not committed) and upstream:
+Both upstream projects are MIT licensed; their full license texts are vendored
+under `licenses/` (committed with the repo):
 
-- wagui: `repo/wagui/LICENSE`
-- superpowers: `repo/superpowers/LICENSE`
+- wagui: `licenses/wagui-LICENSE`
+- superpowers: `licenses/superpowers-LICENSE`
+
+The reference trees under `repo/` (not committed) also retain the originals.
 
 superwagui itself is MIT licensed (see `LICENSE`).

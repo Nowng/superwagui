@@ -90,8 +90,8 @@ Coding agent 必須**按階段順序**進行，完成並通過當前階段驗收
 **工作項目**：
 1. 實作 `sw-verify-before-finish`：
    - 呼叫測試
-   - 呼叫 `wg_verify_citations`
-   - 呼叫 `wg_check_drift`
+   - 呼叫 `swg_verify_citations`
+   - 呼叫 `swg_check_drift`
    - 彙總 pass/fail 與修復建議
 2. 將此 skill 接到 VERIFYING 與 FINISHING 前的 gate。
 3. 實作簡單的 override 記錄機制（人類可強制通過，但必須留理由）。
@@ -143,7 +143,7 @@ Coding agent 必須**按階段順序**進行，完成並通過當前階段驗收
 
 ---
 
-## Phase 6：Reverse 路徑與強化（可選但建議）
+## Phase 6：Reverse 路徑與強化（已完成 2026-12-26）
 
 **目標**：支援從既有 code 抽取 specs，並納入同一套 pipeline。
 
@@ -159,7 +159,7 @@ Coding agent 必須**按階段順序**進行，完成並通過當前階段驗收
 
 ---
 
-## Phase 7：多 Harness 與打磨（長期）
+## Phase 7：多 Harness 與打磨（已完成 2026-12-26）
 
 - 支援更多 coding agent（Claude Code、Cursor 等）
 - 改進 fast path 判斷

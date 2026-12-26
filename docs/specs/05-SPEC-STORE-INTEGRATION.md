@@ -59,6 +59,9 @@ rejected       → 審查未通過
 
 ## 5.4 必要 MCP / 能力使用時機
 
+> 工具名以 wagui 原名 `wg_*` 書寫；superwagui 中的等價工具為 `swg_*`
+> （改名註記見 §5.9）。
+
 - **SPEC_BINDING**：
   - `wg_store_open`
   - `wg_spec_upsert`
@@ -121,8 +124,6 @@ Design 中的每個主要行為或元件，應對應至少一個 Spec Node。
 - Drift 被修復或被 override
 - Task 與 spec_ids 的綁定
 - 最終 VERIFYING / FINISHING 的檢查結果
-
-## 5.8 實作注意事項
 
 ## 5.8 實作注意事項
 

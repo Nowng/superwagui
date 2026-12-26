@@ -21,7 +21,7 @@ User Request
 │ - TDD                  │       │ - citation verification    │
 │ - subagent-driven-dev  │       │ - drift detection          │
 │ - code-review          │       │ - coverage                 │
-│ - git-worktrees        │       │ - MCP tools (wg_*)         │
+│ - git-worktrees        │       │ - MCP tools (swg_*)         │
 │ - finishing-branch     │       │ - review queue             │
 └────────────────────────┘       └────────────────────────────┘
              │                               │
@@ -115,8 +115,8 @@ IDLE
 
 ## 2.5 與現有專案的關係
 
-- **superpowers**：作為 Process Skills 的主要來源。初期以依賴或 submodule / 複製 skills 的方式引入，再加上整合層的觸發與 gate。
-- **wagui**：作為 Spec Store、MCP tools、extraction、drift 的主要來源。初期同樣以依賴或緊密整合的方式引入。
+- **superpowers**：作為 Process Skills 的主要來源。以 vendoring 方式引入（Phase 2.5 決策，見 07 §7.2）：15 個 skills 複製進 `packages/skills/`，再由整合層加觸發與 gate。
+- **wagui**：作為 Spec Store、MCP tools、extraction、drift 的主要來源。同樣 vendoring：core → `packages/spec-core/`、mcp → `packages/spec-mcp/`（工具改名 `wg_*` → `swg_*`）。
 - **superwagui**：是新的 orchestration + 整合 + 強化自動化的專案，不是單純的 fork。
 
 ## 2.6 技術選型建議（初期）

@@ -89,10 +89,10 @@ User Request
 4. 記錄 design → spec 的連結關係。
 
 **建議呼叫的能力**：
-- `wg_store_open`
-- `wg_spec_upsert`
-- `wg_spec_link`
-- 必要時 `wg_scan`（若有既有 code 可參考）
+- `swg_store_open`
+- `swg_spec_upsert`
+- `swg_spec_link`
+- 必要時 `swg_scan`（若有既有 code 可參考）
 
 **完成條件**：
 - Spec Store 中存在與本次 Design 對應的 spec 節點，且有穩定的 `spec_id` 列表可供後續 task 引用。
@@ -156,7 +156,7 @@ verification:
 - 實作時應參考對應 spec 的內容與 citation。
 
 **允許使用的 wagui 能力**：
-- `wg_spec_get` / `wg_spec_query` 查規格
+- `swg_spec_get` / `swg_spec_query` 查規格
 - `wg-implement` 相關 skill（若已整合）
 - 必要時 reverse 能力來對齊既有行為
 

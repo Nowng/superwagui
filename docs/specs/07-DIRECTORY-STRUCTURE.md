@@ -1,66 +1,48 @@
 # 07. Directory Structure
 
-## 7.1 建議的 Repository 結構
+## 7.1 Repository 結構（實際佈局，2026-12-26 review N2 更新）
 
 ```
 superwagui/
 ├── README.md
 ├── LICENSE                          # MIT
+├── NOTICE.md                        # 上游授權聲明（superpowers / wagui）
 ├── package.json
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
+├── vitest.config.ts
 │
-├── docs/                            # 人類可讀文件
-│   ├── architecture.md
-│   ├── workflow.md
-│   └── ...
+├── docs/
+│   ├── plans/                       # 各 phase 實作計畫（歷史記錄）
+│   └── specs/                       # 00-12 編號規格文件
 │
 ├── packages/
-│   ├── orchestration/               # 核心：狀態機、gate、pipeline 邏輯
-│   │   ├── src/
-│   │   │   ├── state-machine.ts
-│   │   │   ├── gates.ts
-│   │   │   ├── pipeline.ts
-│   │   │   └── index.ts
-│   │   └── package.json
-│   │
-│   ├── skills/                      # superwagui 自有 / 包裝 skills
-│   │   ├── sw-using-superwagui/
-│   │   ├── sw-bind-design-to-specs/
-│   │   ├── sw-plan-with-specs/
-│   │   ├── sw-verify-before-finish/
-│   │   ├── sw-pipeline-status/
-│   │   └── sw-fast-path/
-│   │
-│   ├── mcp/                         # 若需要統一 MCP 入口（可包裝 wagui）
-│   │   └── ...
-│   │
-│   └── core/                        # 共用型別、設定、工具函式
-│       └── ...
-│
-├── vendor/                          # 或使用 git submodule / npm 依賴
-│   ├── superpowers/                 # 參考或嵌入的 skills（依整合策略）
-│   └── wagui/                       # 參考或嵌入的 store / mcp / skills
+│   ├── core/                        # 共用型別（TaskBinding 等）
+│   ├── spec-core/                   # wagui core vendored：spec store、EARS、citations
+│   ├── orchestration/               # 狀態機、gate、pipeline、sw CLI
+│   ├── spec-mcp/                    # wagui mcp vendored：swg_* 工具
+│   └── skills/                      # sw-* 包裝 skills＋vendored superpowers skills
 │
 ├── extensions/                      # 各 harness 的擴充
-│   ├── pi/
-│   ├── claude-code/
-│   └── ...
+│   ├── pi/                          # index.ts（session_start 注入）
+│   ├── claude-code/                 # session-start.mjs＋settings 模板
+│   └── cursor/                      # rules.mdc＋mcp 模板
 │
-├── hooks/                           # SessionStart 等 hook 腳本
+├── extractors/                      # 非 tree-sitter 語言的 extractor manifest
 │
-├── examples/                        # 範例專案與示範流程
-│   └── mini-auth/
+├── examples/
+│   ├── counter-service/             # forward lifecycle demo fixture
+│   └── reverse-demo/                # reverse path demo fixture
 │
-├── tests/
-│   ├── orchestration/
-│   ├── gates/
-│   └── integration/
+├── scripts/                         # phase demos＋perf 腳本
 │
-└── scripts/
-    ├── bootstrap.md                 # 給 agent 的啟動說明
-    └── dev-setup.sh
+└── tests/
+    ├── orchestration/               # 狀態機、gate、pipeline、CLI
+    └── extensions/                  # harness 模板測試
 ```
+
+> `repo/`（上游 superpowers/wagui 參考 tree）不進 git；早期提案中的
+> `vendor/`、`hooks/`、`packages/mcp/` 未採用（見 7.2 決策與實際佈局）。
 
 ## 7.2 整合策略選項（實作時需選定一種並寫進文件）
 
@@ -95,7 +77,7 @@ wagui」。執行方式：
 | `packages/orchestration/src/gates.ts` | 實作所有強制 gate |
 | `packages/skills/sw-*/SKILL.md` | 各包裝 skill 的完整指令 |
 | `extensions/pi/` | pi 的註冊與 MCP 掛載 |
-| `hooks/` | 各 harness 的 SessionStart 注入內容 |
+| `extensions/pi/index.ts` | pi 的 SessionStart 注入（session_start hook） |
 | `tests/orchestration/` | 狀態機與 gate 的單元測試 |
 
 ## 7.4 Skill 檔案格式
@@ -131,6 +113,10 @@ sw-bind-design-to-specs/
 ```
 
 `strictMode: true` 時，所有強制 gate 都生效。
+
+> 決策（review N2）：實際執行期設定是 `.superwagui/session.json`（PipelineSnapshot，
+> 由 `sw record` / `sw advance` / `sw verify` 維護）；`superwagui.config.json` 未採用，
+> 上列 JSON 僅為初始提案。
 
 ## 7.6 給 coding agent 的結構約束
 

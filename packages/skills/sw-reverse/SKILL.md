@@ -8,14 +8,14 @@ description: Use when the user has an existing codebase and wants to reverse-eng
 把既有 code 逆向萃取成 spec：scan → mine → seed → review → confirm，然后
 銜接回正常 forward lifecycle。完整文件見 `docs/specs/11-REVERSE-PATH.md`。
 
-## 觸發條件
+## When to trigger
 
 - 使用者說「reverse 這個 repo / 把現有 code 變成 specs / 逆向我這份程式碼的需求」
 - pipeline 尚未開始（IDLE）且工作目錄已有可掃描的 code（`sw scan` 的
   `looksLikeCodeRoot` 檢查會通過）
 - 不適用：全新專案應走 forward 路徑（`sw-using-superwagui`）
 
-## 輸入
+## Inputs
 
 | 輸入 | 必要 | 說明 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ description: Use when the user has an existing codebase and wants to reverse-eng
 | `--repo <repoRoot>` | 建議 | citation 路徑的解析基準；與 store 分離時必帶 |
 | candidates.json | mining 產物 | `SpecCandidateSchema` 陣列；mining 是 host model 的工作（從 facts 寫 EARS＋citation＋digest） |
 
-## 程序
+## The procedure
 
 ```bash
 # 1. 萃取 facts
@@ -48,14 +48,14 @@ sw validate-plan plan.json
 # → 之後 advance/verify 與 forward 專案完全相同
 ```
 
-## 輸出
+## Outputs
 
 - `<repo>/facts/facts.json`（scan 產物）
 - Store 內的 spec nodes：verified → `under_review`、unverified → `unknown`
 - `sw seed` 的 `seed: P/T citation-verified; U under_review, K unknown` 摘要
 - 銜接後：pipeline session 的 specIds/tasks 綁定＋auditable decision events
 
-## 失敗行為
+## Failure behavior
 
 | 情況 | 行為 |
 | --- | --- |
@@ -66,7 +66,7 @@ sw validate-plan plan.json
 | `record specs --ids` 帶 store 沒有的 id | exit 1，列 unknown ids |
 | repo 不像 code root | `sw scan` 警告但不中斷 |
 
-## 核心紀律
+## Core discipline
 
 1. **unknown discipline**：破 citation 的 candidate 落 rework pool，唯一出路
    是 rework（修正後重新 seed → `unknown → under_review` → 人工 confirm）。
