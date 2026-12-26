@@ -1,10 +1,22 @@
-// Phase 1 mapping is simplified. Phase 3 will re-home tests/citations/drift
-// checks closer to VERIFYING when real backends exist.
+// Phase 3: gates consume real verification results (see verification.ts and
+// the `sw verify` CLI). GATE_BY_TARGET below is unchanged from Phase 1 —
+// what changed is that the flags are now produced by real backends instead
+// of hand-set placeholders.
 import type { GateId, GateOutcome, PipelineContext, PipelineState } from '@superwagui/core';
 import { validatePlanBinding } from './spec-binding.js';
 
-function overridden(ctx: PipelineContext, gate: GateId): boolean {
-  return ctx.overrides.some((o) => o.gate === gate && o.reason.includes('override'));
+// An override only counts when it is a complete, attributable record: the
+// gate must match and by/reason/at must all be non-empty. (Phase 1's
+// `reason.includes('override')` hack is gone — any substantive reason text
+// is fine as long as a human owns it.)
+function hasValidOverride(ctx: PipelineContext, gate: GateId): boolean {
+  return ctx.overrides.some(
+    (o) =>
+      o.gate === gate &&
+      o.by.trim().length > 0 &&
+      o.reason.trim().length > 0 &&
+      o.at.trim().length > 0,
+  );
 }
 
 export interface Gate {
@@ -59,14 +71,14 @@ export const GATES: Record<GateId, Gate> = {
   citations_ok: {
     id: 'citations_ok',
     evaluate: (ctx) =>
-      ctx.citationsPassed === true || overridden(ctx, 'citations_ok')
+      ctx.citationsPassed === true || hasValidOverride(ctx, 'citations_ok')
         ? { passed: true }
         : { passed: false, reason: 'citations are not verified (add an override to proceed)' },
   },
   no_blocking_drift: {
     id: 'no_blocking_drift',
     evaluate: (ctx) =>
-      ctx.driftPassed === true || overridden(ctx, 'no_blocking_drift')
+      ctx.driftPassed === true || hasValidOverride(ctx, 'no_blocking_drift')
         ? { passed: true }
         : { passed: false, reason: 'blocking drift present (add an override to proceed)' },
   },

@@ -99,6 +99,35 @@ describe('override-supported gates', () => {
     const driftOv = { ...ov, gate: 'no_blocking_drift' as const };
     expect(evaluateGate('no_blocking_drift', baseCtx({ overrides: [driftOv] })).passed).toBe(true);
   });
+
+  // Phase 3 hardening: any substantive reason counts as long as the record
+  // is complete and attributable — no 'override:' keyword requirement.
+  it('citations_ok passes with any substantive reason (no keyword hack)', () => {
+    const r = evaluateGate(
+      'citations_ok',
+      baseCtx({ overrides: [{ ...ov, reason: 'digest lag accepted by tech lead' }] }),
+    );
+    expect(r.passed).toBe(true);
+  });
+
+  it('incomplete override records do NOT count', () => {
+    const incomplete = [
+      { ...ov, reason: '   ' }, // blank reason
+      { ...ov, by: '' }, // no operator
+      { ...ov, at: '' }, // no timestamp
+    ];
+    for (const bad of incomplete) {
+      expect(evaluateGate('citations_ok', baseCtx({ overrides: [bad] })).passed).toBe(false);
+    }
+  });
+
+  it('override for a different gate does not leak across gates', () => {
+    const r = evaluateGate(
+      'citations_ok',
+      baseCtx({ overrides: [{ ...ov, gate: 'no_blocking_drift' }] }),
+    );
+    expect(r.passed).toBe(false);
+  });
 });
 
 describe('review_done', () => {
