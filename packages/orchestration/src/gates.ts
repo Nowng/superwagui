@@ -1,0 +1,98 @@
+// Phase 1 mapping is simplified. Phase 3 will re-home tests/citations/drift
+// checks closer to VERIFYING when real backends exist.
+import type { GateId, GateOutcome, PipelineContext, PipelineState } from '@superwagui/core';
+
+function overridden(ctx: PipelineContext, gate: GateId): boolean {
+  return ctx.overrides.some((o) => o.gate === gate && o.reason.includes('override'));
+}
+
+export interface Gate {
+  id: GateId;
+  evaluate: (ctx: PipelineContext) => GateOutcome;
+}
+
+export const GATES: Record<GateId, Gate> = {
+  has_approved_design: {
+    id: 'has_approved_design',
+    evaluate: (ctx) =>
+      ctx.designApproved
+        ? { passed: true }
+        : { passed: false, reason: 'design has not been approved' },
+  },
+  specs_bound: {
+    id: 'specs_bound',
+    evaluate: (ctx) =>
+      ctx.specIds.length > 0
+        ? { passed: true }
+        : { passed: false, reason: 'no specs bound yet' },
+  },
+  plan_has_spec_ids: {
+    id: 'plan_has_spec_ids',
+    evaluate: (ctx) => {
+      // An empty plan is a vacuous truth for `every` — it must FAIL (Review Focus #2).
+      if (ctx.tasks.length === 0) {
+        return { passed: false, reason: 'plan has no tasks' };
+      }
+      for (const task of ctx.tasks) {
+        if (task.spec_ids.length === 0) {
+          return { passed: false, reason: `task ${task.task_id} has no spec ids` };
+        }
+        if (ctx.specExists) {
+          for (const specId of task.spec_ids) {
+            if (!ctx.specExists(specId)) {
+              return { passed: false, reason: `task ${task.task_id} references unknown spec ${specId}` };
+            }
+          }
+        }
+      }
+      return { passed: true };
+    },
+  },
+  tests_pass: {
+    id: 'tests_pass',
+    evaluate: (ctx) =>
+      ctx.testsPassed === true
+        ? { passed: true }
+        : { passed: false, reason: 'tests have not passed' },
+  },
+  citations_ok: {
+    id: 'citations_ok',
+    evaluate: (ctx) =>
+      ctx.citationsPassed === true || overridden(ctx, 'citations_ok')
+        ? { passed: true }
+        : { passed: false, reason: 'citations are not verified (add an override to proceed)' },
+  },
+  no_blocking_drift: {
+    id: 'no_blocking_drift',
+    evaluate: (ctx) =>
+      ctx.driftPassed === true || overridden(ctx, 'no_blocking_drift')
+        ? { passed: true }
+        : { passed: false, reason: 'blocking drift present (add an override to proceed)' },
+  },
+  review_done: {
+    id: 'review_done',
+    evaluate: (ctx) =>
+      ctx.reviewDone === true
+        ? { passed: true }
+        : { passed: false, reason: 'review has not been completed' },
+  },
+};
+
+export function evaluateGate(id: GateId, ctx: PipelineContext): GateOutcome {
+  return GATES[id].evaluate(ctx);
+}
+
+export function evaluateGates(ids: GateId[], ctx: PipelineContext): GateOutcome[] {
+  return ids.map((id) => evaluateGate(id, ctx));
+}
+
+// Which gates must pass to enter each pipeline state (Phase 1 simplification —
+// see note at top of file).
+export const GATE_BY_TARGET: Partial<Record<PipelineState, GateId[]>> = {
+  SPEC_BINDING: ['has_approved_design'],
+  PLANNING: ['specs_bound'],
+  READY_TO_IMPLEMENT: ['plan_has_spec_ids'],
+  REVIEWING: ['tests_pass'],
+  FINISHING: ['review_done'],
+  DONE: ['citations_ok', 'no_blocking_drift'],
+};
