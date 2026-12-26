@@ -361,6 +361,31 @@ describe('verify CLI', () => {
       cleanup();
     }
   });
+
+  it('resolves citations and drift against --repo when store and code are separated (F4)', () => {
+    const { dir, storeRoot, cleanup } = makeWorkspace();
+    try {
+      const repoRoot = join(dir, 'code-repo');
+      mkdirSync(repoRoot, { recursive: true });
+      writeFileSync(join(repoRoot, 'add.c'), 'int add(int a, int b) {\n  return a + b;\n}\n');
+      const fact = probeAddFact(repoRoot, join(dir, 'probe-facts.json'));
+      const store = SpecStore.open(storeRoot, { create: true, sourceRoot: repoRoot });
+      store.upsert(demoNode('add.c', fact.startLine, fact.endLine, fact.digest));
+      store.close();
+      const { stdout, status } = runCli(
+        ['verify', '--store', storeRoot, '--repo', repoRoot, '--test-cmd', 'true'],
+        dir,
+      );
+      expect(status).toBe(0);
+      const report = JSON.parse(stdout);
+      expect(report.ok).toBe(true);
+      const byId = checksById(report);
+      expect(byId.citations.passed).toBe(true);
+      expect(byId.drift.passed).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
 });
 
 describe('override CLI', () => {

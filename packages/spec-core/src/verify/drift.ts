@@ -52,7 +52,11 @@ export function checkDrift(
       // it moved (or is unchanged); only fall back to range matching when the
       // digest is gone. (Ruling: plan step order exact-range-first contradicted
       // the moved test, which carries an exact-range fact with a different digest.)
-      const digestMatch = fileFacts.find((f) => f.digest === s.digest);
+      // F6: when the same digest occurs multiple times in one file, prefer the
+      // fact whose range matches the citation exactly; otherwise the first hit.
+      const sameDigest = fileFacts.filter((f) => f.digest === s.digest);
+      const digestMatch =
+        sameDigest.find((f) => f.startLine === s.startLine && f.endLine === s.endLine) ?? sameDigest[0];
       if (digestMatch) {
         if (digestMatch.startLine === s.startLine && digestMatch.endLine === s.endLine) {
           clean++;

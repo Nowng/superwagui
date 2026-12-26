@@ -11681,7 +11681,8 @@ function checkDrift(nodes, facts, repoRoot) {
         continue;
       }
       const fileFacts = factsByFile.get(s.path) ?? [];
-      const digestMatch = fileFacts.find((f) => f.digest === s.digest);
+      const sameDigest = fileFacts.filter((f) => f.digest === s.digest);
+      const digestMatch = sameDigest.find((f) => f.startLine === s.startLine && f.endLine === s.endLine) ?? sameDigest[0];
       if (digestMatch) {
         if (digestMatch.startLine === s.startLine && digestMatch.endLine === s.endLine) {
           clean++;
@@ -13506,7 +13507,7 @@ usage: sw <subcommand> [args]
   status                             report pipeline state, legal next, blocked gates
   validate-specs <drafts.json>       validate spec drafts JSON
   validate-plan <plan.json>          validate plan task bindings
-  verify [--store <r>] [--test-cmd <cmd>]
+  verify [--store <r>] [--repo <r>] [--test-cmd <cmd>]
                                      run tests + citations + drift gates
   override <gate> --by <who> --reason <text>
                                      record a gate override (audit)
@@ -13813,6 +13814,7 @@ function runVerify(args) {
     process.exit(2);
   }
   const storeRoot = flags["store"];
+  const repoRoot = flags["repo"];
   const testCmd = flags["test-cmd"] ?? "pnpm test";
   const { pipeline, sessionPath } = loadSession();
   const report = runVerification({
@@ -13834,7 +13836,7 @@ function runVerify(args) {
       }
       let store;
       try {
-        store = SpecStore.open(storeRoot);
+        store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
       } catch (error) {
         return { passed: false, detail: `store open failed: ${error.message}` };
       }
@@ -13860,7 +13862,7 @@ function runVerify(args) {
       }
       let store;
       try {
-        store = SpecStore.open(storeRoot);
+        store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
       } catch (error) {
         return { passed: false, detail: `store open failed: ${error.message}` };
       }

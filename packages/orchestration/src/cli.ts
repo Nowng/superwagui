@@ -2,7 +2,7 @@
 // Usage: npx tsx packages/orchestration/src/cli.ts status
 //        npx tsx packages/orchestration/src/cli.ts validate-specs <drafts.json>
 //        npx tsx packages/orchestration/src/cli.ts validate-plan <plan.json>
-//        npx tsx packages/orchestration/src/cli.ts verify [--store <root>] [--test-cmd <cmd>]
+//        npx tsx packages/orchestration/src/cli.ts verify [--store <root>] [--repo <root>] [--test-cmd <cmd>]
 //        npx tsx packages/orchestration/src/cli.ts override <gate> --by <who> --reason <text>
 //        npx tsx packages/orchestration/src/cli.ts advance <STATE>
 //        npx tsx packages/orchestration/src/cli.ts record design --by <who>
@@ -59,7 +59,7 @@ usage: sw <subcommand> [args]
   status                             report pipeline state, legal next, blocked gates
   validate-specs <drafts.json>       validate spec drafts JSON
   validate-plan <plan.json>          validate plan task bindings
-  verify [--store <r>] [--test-cmd <cmd>]
+  verify [--store <r>] [--repo <r>] [--test-cmd <cmd>]
                                      run tests + citations + drift gates
   override <gate> --by <who> --reason <text>
                                      record a gate override (audit)
@@ -386,6 +386,7 @@ function runVerify(args: string[]): void {
     process.exit(2);
   }
   const storeRoot = flags['store'];
+  const repoRoot = flags['repo'];
   const testCmd = flags['test-cmd'] ?? 'pnpm test';
   const { pipeline, sessionPath } = loadSession();
 
@@ -408,7 +409,7 @@ function runVerify(args: string[]): void {
       }
       let store: SpecStore;
       try {
-        store = SpecStore.open(storeRoot);
+        store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
       } catch (error) {
         // m6: a bad --store value fails this gate cleanly instead of
         // crashing the whole verify run with a stack trace.
@@ -438,7 +439,7 @@ function runVerify(args: string[]): void {
       }
       let store: SpecStore;
       try {
-        store = SpecStore.open(storeRoot);
+        store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
       } catch (error) {
         return { passed: false, detail: `store open failed: ${(error as Error).message}` };
       }

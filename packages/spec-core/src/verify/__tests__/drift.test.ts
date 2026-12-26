@@ -37,6 +37,15 @@ describe("checkDrift", () => {
       expect.objectContaining({ specId: "n1", kind: "moved", oldRange: [1, 3], newRange: [6, 8] }),
     ]);
   });
+  it("clean when the same digest appears twice and the citation matches the later occurrence (F6)", () => {
+    const d = computeDigest(fileAbs, 1, 3);
+    const r = checkDrift(
+      [{ id: "n1", sources: [src(6, 8, d)] }],
+      [fact("f", 1, 3, d), fact("g", 6, 8, d)],
+      FIX,
+    );
+    expect(r).toEqual({ clean: 1, unverifiableIds: [], drift: [] });
+  });
   it("missing when the file has no fact matching by range, digest, or overlap", () => {
     const r = checkDrift(
       [{ id: "n1", sources: [src(100, 110, "sha256:gone")] }],
