@@ -40,7 +40,7 @@ phase's output.
 4. **Hard-track validation (do not skip)**: save the tasks array as JSON (e.g.
    `/tmp/sw-plan.json`), run:
    ```bash
-   npx tsx packages/orchestration/src/cli.ts validate-plan /tmp/sw-plan.json
+   pi sw validate-plan /tmp/sw-plan.json
    ```
    Only complete on exit 0; on exit 1 fix every finding (missing spec_ids,
    unknown id references, empty plan) and re-run.

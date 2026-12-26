@@ -35,7 +35,7 @@ check that can reject.
    array file (e.g. `/tmp/sw-drafts.json`), each element carrying `id`, `title`,
    and optionally `type`/`nature`/`origin`/`confidence`/`ears`/`body`, then run:
    ```bash
-   npx tsx packages/orchestration/src/cli.ts validate-specs /tmp/sw-drafts.json
+   pi sw validate-specs /tmp/sw-drafts.json
    ```
    Only continue on exit 0; on exit 1 you must fix the errors first (printed one
    per line) — **do not continue**.

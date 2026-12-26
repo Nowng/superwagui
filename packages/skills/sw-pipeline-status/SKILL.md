@@ -15,9 +15,10 @@ description: Report the superwagui pipeline state, legal next states, and why tr
 
 ## How to run
 ```bash
-npx tsx packages/orchestration/src/cli.ts status
+pi sw status
 ```
-(or `sw-status` once the package is linked: `"bin": { "sw-status": "./src/cli.ts" }`)
+(In a source checkout without `pi install`, run the same command via
+`npx tsx packages/orchestration/src/cli.ts status` instead.)
 
 ## Outputs
 JSON with three fields:

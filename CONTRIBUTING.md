@@ -47,8 +47,16 @@ pnpm test                          # full vitest suite
 npx vitest run tests/orchestration # one suite
 npx vitest run tests/orchestration/cli.test.ts -t 'fastpath'   # one test
 pnpm typecheck                     # all projects, strict
+pnpm build:bundle                  # rebuild bin/sw.mjs + bin/queries (see note below)
 npx tsx packages/orchestration/src/cli.ts <args>               # run the sw CLI from source
 ```
+
+Note: the bundled CLI (`bin/sw.mjs`, built by `scripts/build-bundle.mjs`) is
+**committed on purpose** — `pi install git:...` clones the repo and runs it
+without `npm install`. After any change to the CLI or `packages/spec-core`
+source, run `pnpm build:bundle` and commit the regenerated `bin/`. Native
+dependencies (tree-sitter grammars, better-sqlite3) are optional at runtime:
+`sw scan` and the SQLite index degrade with descriptive errors when absent.
 
 Note: tests import `@superwagui/spec-core` through the workspace symlink,
 which resolves to its **built `dist/`** — after changing `packages/spec-core`

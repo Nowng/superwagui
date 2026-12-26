@@ -107,14 +107,24 @@ Phase 4 deliverables:
 #### Installation (pi)
 
 ```sh
-# Option 1: pi package install (the repo-root package.json already carries the pi-package manifest)
+# Option 1: install from GitHub (the supported way — clones the repo and registers
+# the pi-package manifest: extension + sw-* skills + the `pi sw` CLI entry)
+pi install git:github.com/Nowng/superwagui
+
+# Option 2: install from a local checkout (same manifest, referenced in place)
 pi install /path/to/superwagui
 
-# Option 2: repo-local (run pi directly inside the superwagui repo; the extension is auto-discovered via pi.extensions)
+# Option 3: repo-local (run pi directly inside the superwagui repo; the extension is auto-discovered via pi.extensions)
 cd /path/to/superwagui && pi
 ```
 
-Verify: at the start of a new session you should see the `superwagui:sw-using-superwagui bootstrap` marker injected; or run `node scripts/phase4-demo.mjs` to confirm the full flow; use `sw status` to observe state.
+The CLI shipped with the package is the committed bundle `bin/sw.mjs` (zero npm
+dependencies; rebuild with `pnpm build:bundle` — see `CONTRIBUTING.md`). Native
+extras (tree-sitter grammars for `sw scan`, better-sqlite3 for the index) are
+optional: without them the affected subcommands fail with a descriptive hint
+instead of crashing.
+
+Verify: at the start of a new session you should see the `superwagui:sw-using-superwagui bootstrap` marker injected; or run `node scripts/phase4-demo.mjs` to confirm the full flow; use `pi sw status` to observe state.
 
 ### Phase 5 — end-to-end example & decision recording ✅
 

@@ -70,20 +70,20 @@ to skip a stage.
 
 ```bash
 # state, legal next states, blocked reasons
-npx tsx packages/orchestration/src/cli.ts status
+pi sw status
 
 # advance the pipeline (refuses illegal transitions / unmet gates)
-npx tsx packages/orchestration/src/cli.ts advance <STATE>
+pi sw advance <STATE>
 
 # validation helpers
-npx tsx packages/orchestration/src/cli.ts validate-specs <drafts.json>
-npx tsx packages/orchestration/src/cli.ts validate-plan <plan.json>
+pi sw validate-specs <drafts.json>
+pi sw validate-plan <plan.json>
 
 # real verification (tests + citations + drift); exit 1 when not ok
-npx tsx packages/orchestration/src/cli.ts verify [--store <root>] [--test-cmd <cmd>]
+pi sw verify [--store <root>] [--test-cmd <cmd>]
 
 # human escape hatch — records an auditable override (by/reason required)
-npx tsx packages/orchestration/src/cli.ts override <gate> --by <who> --reason <text>
+pi sw override <gate> --by <who> --reason <text>
 ```
 
 ## Red Flags

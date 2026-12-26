@@ -21,13 +21,13 @@ wagui citation/drift gates that superpowers does not have.
    `.superwagui/session.json lives):
 
    ```bash
-   npx tsx packages/orchestration/src/cli.ts verify --store <store-root>
+   pi sw verify --store <store-root>
    ```
 
    Or via the test-command override if the project's suite is not `pnpm test`:
 
    ```bash
-   npx tsx packages/orchestration/src/cli.ts verify --store <store-root> --test-cmd "<cmd>"
+   pi sw verify --store <store-root> --test-cmd "<cmd>"
    ```
 
    The command runs three checks and prints a JSON report:
@@ -64,7 +64,7 @@ If a check genuinely cannot pass now (accepted risk, legacy citation, etc.),
 the **human** records an override — the agent must not self-serve one:
 
 ```bash
-npx tsx packages/orchestration/src/cli.ts override <gate> --by <who> --reason "<why>"
+pi sw override <gate> --by <who> --reason "<why>"
 ```
 
 - `<gate>` must be an evidence gate — `citations_ok` or `no_blocking_drift`.
