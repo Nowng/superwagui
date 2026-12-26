@@ -1,0 +1,83 @@
+# Contributing to superwagui
+
+Thanks for your interest! superwagui integrates two MIT-licensed tools
+([superpowers](https://github.com/obra/superpowers) and
+[wagui](https://github.com/nichochar/wagui)) into one enforced,
+spec-driven development pipeline. This guide covers how to set up the repo,
+run tests, and contribute changes that respect the project's iron rules.
+
+## Ground rules (read first)
+
+1. **Specs before code.** New development requests go through the pipeline
+   described in `docs/specs/03-CORE-WORKFLOW.md`. Start at `docs/specs/00-README.md`.
+2. **The vendored wagui core is immutable.** The state machine and the
+   `confirmed` citation-verified gate in `packages/spec-core/` are **never
+   modified** (iron rule from the Approach C design decision). Extend around
+   it in `packages/orchestration/` instead.
+3. **`repo/` is not committed.** Upstream reference trees (superpowers, wagui)
+   live under `repo/` for reading only; they are gitignored.
+4. **Gates are real.** Do not add code paths that bypass gate enforcement or
+   silently skip verification.
+
+## Setup
+
+```bash
+pnpm install        # Node 22+
+```
+
+The repo is a pnpm workspace:
+
+| Path | Role |
+|------|------|
+| `packages/core` | Pipeline types (states, gates, context) |
+| `packages/orchestration` | `sw` CLI, state machine drivers, gates, reverse-seed |
+| `packages/spec-core` | Vendored wagui spec store (immutable core) |
+| `packages/spec-mcp` | Vendored wagui MCP server, tools renamed `wg_*` → `swg_*` |
+| `packages/skills` | Vendored + superwagui process skills (`sw-*`) |
+| `extensions/` | Harness integrations (pi extension, Claude Code / Cursor templates) |
+| `docs/specs/` | The specification document set (start at `00-README.md`) |
+| `docs/plans/` | Per-phase implementation plans |
+| `examples/`, `scripts/` | Demo workspaces and benchmark scripts |
+| `tests/` | Vitest suites mirroring the packages |
+
+## Common commands
+
+```bash
+pnpm test                          # full vitest suite
+npx vitest run tests/orchestration # one suite
+npx vitest run tests/orchestration/cli.test.ts -t 'fastpath'   # one test
+pnpm typecheck                     # all projects, strict
+npx tsx packages/orchestration/src/cli.ts <args>               # run the sw CLI from source
+```
+
+Note: tests import `@superwagui/spec-core` through the workspace symlink,
+which resolves to its **built `dist/`** — after changing `packages/spec-core`
+sources, rebuild it before running affected tests.
+
+## Development workflow
+
+1. Phases proceed one at a time; each phase gets a plan
+   (`docs/plans/YYYY-MM-DD-phase-N-*.md`) committed first, then a branch
+   (e.g. `phase-7-multi-harness-polish`), then task-by-task commits.
+2. Every task ends green: `pnpm test` + `pnpm typecheck` before committing.
+3. Acceptance criteria live in `docs/specs/09-ACCEPTANCE-CRITERIA.md`; check
+   items off **with evidence lines** (file:line, test names, run outputs) when
+   a phase completes.
+4. Commit messages follow conventional prefixes: `feat(...)`, `fix(...)`,
+   `test(...)`, `docs(...)`, `perf(...)`, `chore(...)`.
+5. End-to-end demos live in `scripts/phaseN-demo.mjs` (run via `node`);
+   they double as executable documentation — keep their step comments current.
+
+## Tests
+
+- Vitest, ESM, TypeScript; suites under `tests/` mirror package boundaries.
+- CLI tests spawn the real CLI through tsx (`runCli`/`runCliFull` helpers in
+  `tests/orchestration/cli.test.ts`) — assert on stdout/stderr strings and exit
+  codes, not internals.
+- Store tests use `mkdtempSync` workspaces; never touch the developer's real
+  stores.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the
+project's MIT License. See `LICENSE` and `NOTICE.md` for upstream attributions.

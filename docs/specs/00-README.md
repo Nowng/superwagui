@@ -28,6 +28,7 @@
 | `09-ACCEPTANCE-CRITERIA.md` | 每個階段的驗收標準 |
 | `10-CODING-AGENT-INSTRUCTIONS.md` | 給下游 coding agent 的執行指令與約束 |
 | `11-REVERSE-PATH.md` | Reverse 路徑（code → specs）全貌與 unknown discipline |
+| `12-MULTI-HARNESS.md` | 多 harness 支援矩陣（pi / Claude Code / Cursor / 通用）與限制 |
 
 ## 授權
 

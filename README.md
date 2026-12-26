@@ -135,5 +135,14 @@ cd /path/to/superwagui && pi
 已知限制：
 - mining（facts → EARS candidates）是 host model 的工作；repo 提供 schema、驗證與烘焙好的示範產物，不含 LLM mining pipeline
 
-### Phase 7
-Not started. See `docs/specs/08-IMPLEMENTATION-PHASES.md`.
+### Phase 7 — multi-harness & polish ✅
+
+- `sw help` / `sw doctor` — subcommand 清單＋unknown subcommand 近似建議；doctor 診斷 session/store/facts/gate/unknown pool 並給可操作提示；session 檔損壞給可操作錯誤
+- `sw fastpath` — 嚴格標準下記錄跳過完整流程的決策（durable reason、scope 不得與 cited sources 相交）；`sw-fast-path` skill（觸發條件/輸入/輸出/失敗行為）
+- 多 harness 模板：`extensions/claude-code/`（SessionStart hook 模板）、`extensions/cursor/`（rules＋MCP 模板）；支援矩陣與限制見 `docs/specs/12-MULTI-HARNESS.md`
+- 效能：`scripts/perf-large-repo.mjs`（合成大 repo 的 scan/seed/verify/coverage/drift 計時）；基線 `docs/perf/baseline.json`（非強制 gate）
+- `CONTRIBUTING.md` — 開發指南（iron rules、指令、workflow、測試慣例）
+
+已知限制：
+- Claude Code / Cursor 整合僅模板，未在本環境 e2e 實測（06 §6.5）
+- perf 基線機器相依，比較需同 `--files`/`--fns` 條件
