@@ -5,6 +5,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "bin": {
+    "sw-status": "./src/cli.ts"
+  },
   "dependencies": {
     "@superwagui/core": "workspace:*"
   },
