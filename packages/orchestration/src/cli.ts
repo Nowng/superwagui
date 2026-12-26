@@ -1,4 +1,4 @@
-// Phase 1 status CLI + Phase 2 validation subcommands + Phase 3 verify/override + Phase 4 advance + Phase 5 record.
+// Phase 1 status CLI + Phase 2 validation subcommands + Phase 3 verify/override + Phase 4 advance + Phase 5 record + Phase 6 reverse path.
 // Usage: npx tsx packages/orchestration/src/cli.ts status
 //        npx tsx packages/orchestration/src/cli.ts validate-specs <drafts.json>
 //        npx tsx packages/orchestration/src/cli.ts validate-plan <plan.json>
@@ -9,6 +9,8 @@
 //        npx tsx packages/orchestration/src/cli.ts record specs --ids a,b,c [--store <root>]
 //        npx tsx packages/orchestration/src/cli.ts record plan --file <plan.json> [--store <root>]
 //        npx tsx packages/orchestration/src/cli.ts record review --by <who>
+//        npx tsx packages/orchestration/src/cli.ts scan <repo> [--out <facts.json>]
+//        npx tsx packages/orchestration/src/cli.ts seed <candidates.json> --store <root> [--repo <repoRoot>] [--by <who>]
 // Loads .superwagui/session.json from the current working directory; with no
 // session file, reports a fresh IDLE pipeline.
 import { execFileSync } from 'node:child_process';
@@ -19,11 +21,13 @@ import {
   checkDrift,
   loadFacts,
   looksLikeCodeRoot,
+  parseCandidates,
   scanRepo,
   verifyStoreSpecs,
 } from '@superwagui/spec-core';
 import { GATES, GATE_BY_TARGET, evaluateGates } from './gates.js';
 import { Pipeline } from './pipeline.js';
+import { seedCandidates } from './reverse-seed.js';
 import { PIPELINE_STATES, legalNext } from './state-machine.js';
 import { validatePlanBinding, validateSpecDrafts } from './spec-binding.js';
 import { runVerification } from './verification.js';
@@ -95,8 +99,16 @@ function main(argv: string[]): void {
     runRecord(argv.slice(1));
     return;
   }
+  if (subcommand === 'scan') {
+    runScan(argv.slice(1));
+    return;
+  }
+  if (subcommand === 'seed') {
+    runSeed(argv.slice(1));
+    return;
+  }
   process.stderr.write(
-    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", "advance", or "record"\n`,
+    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", "advance", "record", "scan", or "seed"\n`,
   );
   process.exit(2);
 }
@@ -376,6 +388,81 @@ function runRecord(args: string[]): void {
   pipeline.recordReviewDone(by);
   pipeline.save(sessionPath);
   process.stdout.write(`review recorded: done by=${by}\n`);
+}
+
+function runScan(args: string[]): void {
+  const { positionals, flags } = parseFlags(args);
+  const repoRoot = positionals[0];
+  if (!repoRoot || positionals.length > 1) {
+    process.stderr.write('scan requires exactly one <repo> argument\n');
+    process.exit(2);
+  }
+  if (!looksLikeCodeRoot(repoRoot)) {
+    process.stderr.write(
+      `warning: ${repoRoot} does not look like a code root (no registered-language source files found)\n`,
+    );
+  }
+  const outPath = flags['out'] ?? join(repoRoot, 'facts', 'facts.json');
+  let result;
+  try {
+    result = scanRepo({ repoRoot, outPath });
+  } catch (error) {
+    process.stderr.write(`scan failed: ${(error as Error).message}\n`);
+    process.exit(1);
+  }
+  process.stdout.write(`scan: ${result.fileCount} file(s), ${result.factCount} fact(s)\n`);
+  const languages = Object.entries(result.byLanguage)
+    .sort((a, b) => b[1] - a[1])
+    .map(([lang, count]) => `${lang}=${count}`)
+    .join(', ');
+  if (languages) process.stdout.write(`languages: ${languages}\n`);
+  const skipped = Object.entries(result.skipped);
+  if (skipped.length > 0) {
+    process.stdout.write(`skipped: ${skipped.map(([ext, count]) => `${ext}=${count}`).join(', ')}\n`);
+  }
+  process.stdout.write(`facts written: ${result.outPath}\n`);
+}
+
+function runSeed(args: string[]): void {
+  const { positionals, flags } = parseFlags(args);
+  const file = positionals[0];
+  if (!file || positionals.length > 1) {
+    process.stderr.write('seed requires exactly one <candidates.json> argument\n');
+    process.exit(2);
+  }
+  const storeRoot = flags['store'];
+  if (!storeRoot) {
+    process.stderr.write('seed requires --store <root>\n');
+    process.exit(2);
+  }
+  const repoRoot = flags['repo'] ?? process.cwd();
+  const parsed = readJsonFile(file);
+  if (!parsed.ok) process.exit(2);
+  let candidates;
+  try {
+    candidates = parseCandidates(parsed.value);
+  } catch (error) {
+    process.stdout.write(`invalid candidates: ${(error as Error).message}\n`);
+    process.exit(1);
+  }
+  const report = seedCandidates(candidates, repoRoot);
+  const store = SpecStore.open(storeRoot, { create: true, sourceRoot: repoRoot });
+  const by = (flags['by'] ?? '').trim();
+  let underReview = 0;
+  let unknown = 0;
+  for (const seeded of report.seeded) {
+    const { created } = store.upsert(seeded.node, {
+      body: seeded.candidate.statement,
+      ...(by ? { by } : {}),
+    });
+    if (seeded.status === 'under_review') underReview++;
+    else unknown++;
+    const detail = seeded.verified ? '' : ' (unverified citation)';
+    process.stdout.write(`${created ? 'seeded' : 'updated'} ${seeded.node.id}: ${seeded.status}${detail}\n`);
+  }
+  process.stdout.write(
+    `seed: ${report.passed}/${report.total} citation-verified; ${underReview} under_review, ${unknown} unknown\n`,
+  );
 }
 
 main(process.argv.slice(2));

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -644,6 +644,171 @@ describe('record CLI', () => {
       expect(extra.stderr).toContain('exactly one <what>');
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ── Phase 6: reverse path (scan + seed) ────────────────────────────────────
+
+function makeCodeRepo(): { dir: string; cleanup: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), 'sw-cli-repo-'));
+  writeFileSync(
+    join(dir, 'calc.js'),
+    [
+      'export function add(a, b) {',
+      '  return a + b;',
+      '}',
+      '',
+      'export function sub(a, b) {',
+      '  return a - b;',
+      '}',
+    ].join('\n'),
+  );
+  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+function scanFactsFor(repo: string, name: string): { startLine: number; endLine: number; digest: string } {
+  const out = join(repo, 'facts', 'facts.json');
+  scanRepo({ repoRoot: repo, outPath: out });
+  const facts = JSON.parse(readFileSync(out, 'utf8')).facts as {
+    kind: string; name: string; startLine: number; endLine: number; digest: string;
+  }[];
+  const fn = facts.find((f) => f.kind === 'function' && f.name === name);
+  if (!fn) throw new Error(`scan found no \`${name}\` function fact`);
+  return { startLine: fn.startLine, endLine: fn.endLine, digest: fn.digest };
+}
+
+describe('scan CLI', () => {
+  it('scans a code repo and writes facts.json', () => {
+    const { dir, cleanup } = makeCodeRepo();
+    try {
+      const { stdout, status } = runCli(['scan', dir], process.cwd());
+      expect(status).toBe(0);
+      expect(stdout).toMatch(/scan: 1 file\(s\), \d+ fact\(s\)/);
+      expect(stdout).toContain(`facts written: ${join(dir, 'facts', 'facts.json')}`);
+      expect(existsSync(join(dir, 'facts', 'facts.json'))).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('warns on a non-code root but still exits 0', () => {
+    const empty = mkdtempSync(join(tmpdir(), 'sw-cli-empty-'));
+    try {
+      // spawnSync captures stderr on the success path (runCliFull only sees it on failure).
+      const res = spawnSync(tsxBin, [cliPath, 'scan', empty], { cwd: process.cwd(), encoding: 'utf8' });
+      expect(res.status).toBe(0);
+      expect(res.stderr).toContain('does not look like a code root');
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 without a repo argument', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stderr, status } = runCliFull(['scan'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('<repo>');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 1 for a missing repo directory', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { stderr, status } = runCliFull(['scan', join(dir, 'nope')], dir);
+      expect(status).toBe(1);
+      expect(stderr).toContain('scan failed');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('seed CLI', () => {
+  it('seeds a verified candidate as under_review into the store', () => {
+    const { dir: repo, cleanup } = makeCodeRepo();
+    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    try {
+      const add = scanFactsFor(repo, 'add');
+      const candidates = [
+        {
+          id: 'req.calc.add',
+          type: 'requirement',
+          ears: 'event',
+          statement: 'WHEN add is called WITH two numbers THE SYSTEM SHALL return their sum.',
+          sources: [{ path: 'calc.js', startLine: add.startLine, endLine: add.endLine, digest: add.digest }],
+        },
+      ];
+      const file = writeJson(repo, 'candidates.json', candidates);
+      const { stdout, status } = runCli(['seed', file, '--store', storeRoot, '--repo', repo], process.cwd());
+      expect(status).toBe(0);
+      expect(stdout).toContain('seeded req.calc.add: under_review');
+      expect(stdout).toContain('1/1 citation-verified');
+      const store = SpecStore.open(storeRoot);
+      const seeded = store.list().find((f) => f.node.id === 'req.calc.add');
+      expect(seeded).toBeDefined();
+      expect(seeded!.node.status).toBe('under_review');
+      expect(seeded!.node.ears).toBe('event');
+      expect(seeded!.node.title).toContain('WHEN add is called');
+      expect(seeded!.body).toContain('WHEN add is called');
+    } finally {
+      cleanup();
+      rmSync(storeRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('puts a candidate with a broken citation into the unknown pool', () => {
+    const { dir: repo, cleanup } = makeCodeRepo();
+    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    try {
+      const add = scanFactsFor(repo, 'add');
+      const candidates = [
+        {
+          id: 'req.calc.bad',
+          type: 'requirement',
+          ears: 'event',
+          statement: 'THE SYSTEM SHALL do something untrue.',
+          sources: [{ path: 'calc.js', startLine: add.startLine, endLine: add.endLine, digest: 'deadbeef' }],
+        },
+      ];
+      const file = writeJson(repo, 'candidates.json', candidates);
+      const { stdout, status } = runCli(['seed', file, '--store', storeRoot, '--repo', repo], process.cwd());
+      expect(status).toBe(0);
+      expect(stdout).toContain('seeded req.calc.bad: unknown');
+      expect(stdout).toContain('(unverified citation)');
+      const store = SpecStore.open(storeRoot);
+      const node = store.list().find((f) => f.node.id === 'req.calc.bad')!.node;
+      expect(node.status).toBe('unknown');
+    } finally {
+      cleanup();
+      rmSync(storeRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 1 for invalid candidates', () => {
+    const { dir, cleanup } = makeCodeRepo();
+    try {
+      const file = writeJson(dir, 'bad.json', [{ id: 'x' }]);
+      const { stdout, status } = runCli(['seed', file, '--store', dir, '--repo', dir], process.cwd());
+      expect(status).toBe(1);
+      expect(stdout).toContain('invalid candidates');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 2 when --store is missing', () => {
+    const { dir, cleanup } = makeCodeRepo();
+    try {
+      const file = writeJson(dir, 'candidates.json', []);
+      const { stderr, status } = runCliFull(['seed', file], process.cwd());
+      expect(status).toBe(2);
+      expect(stderr).toContain('--store');
+    } finally {
+      cleanup();
     }
   });
 });
