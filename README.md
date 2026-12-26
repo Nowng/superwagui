@@ -77,5 +77,19 @@ Phase 2 deliverables:
 - [x] `NOTICE.md` 齊備雙上游 MIT 聲明
 - [x] `pnpm test` / `pnpm typecheck` / demo 全過
 
-### Phase 3–7
+### Phase 3 — verification gates ✅
+- [x] `sw-verify-before-finish` 執行測試＋citation verification＋drift check
+- [x] drift/citation 失敗時 pipeline 不能進入 DONE（`citations_ok`/`no_blocking_drift` gate）
+- [x] 人類 override 寫入可查記錄（`sw override <gate> --by --reason`；gate/by/reason/at 持久化，空白記錄無效）
+- [x] 失敗時回傳可行動修復建議（每 check 附 detail＋suggestions）
+- [x] 測試覆蓋「失敗阻擋」與「成功放行」兩路徑
+- [x] 測試通過（37 files / 287 tests；typecheck 全綠）
+
+Phase 3 deliverables:
+- `packages/orchestration/src/verification.ts` — 三检查後端（tests/citations/drift）＋可行動建議
+- `packages/orchestration/src/cli.ts` — `sw verify` / `sw override` 子命令
+- `packages/orchestration/src/gates.ts` — DONE gate（citations_ok / no_blocking_drift）與有效 override 判定
+- `packages/skills/sw-verify-before-finish/` — 「無通過報告不得宣稱完成」skill 契約
+
+### Phase 4–7
 Not started. See `docs/specs/08-IMPLEMENTATION-PHASES.md`.

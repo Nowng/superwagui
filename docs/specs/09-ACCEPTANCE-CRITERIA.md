@@ -54,15 +54,28 @@ Coding agent 在宣稱「Phase X 完成」之前，必須逐項對照並滿足�
 
 ## Phase 3 驗收
 
-- [ ] `sw-verify-before-finish` 會執行（或呼叫）：
-  - 測試
-  - citation verification
-  - drift check
-- [ ] 當 drift 或 citation 失敗時，pipeline **不能**進入 DONE
-- [ ] 支援人類 override，且 override 必須寫入可查的記錄（理由、時間、操作者）
-- [ ] 失敗時回傳可行動的修復建議
-- [ ] 有測試覆蓋「失敗阻擋」與「成功放行」兩種路徑
-- [ ] 測試通過
+- [x] `sw-verify-before-finish` 會執行（或呼叫）：
+  - [x] 測試（`sw verify --test-cmd <cmd>`，預設 `pnpm test`）
+  - [x] citation verification（`verifyStoreSpecs`：存在＋行-range＋digest）
+  - [x] drift check（`scanRepo`＋`checkDrift`：changed/moved/missing）
+- [x] 當 drift 或 citation 失敗時，pipeline **不能**進入 DONE
+  - `gates.ts` 的 `citations_ok` / `no_blocking_drift` gate 把守 FINISHING→DONE；`sw status` 實測 blocked（override 測試覆蓋）
+- [x] 支援人類 override，且 override 必須寫入可查的記錄（理由、時間、操作者）
+  - `sw override <gate> --by <who> --reason <why>`；`OverrideRecord{gate,by,reason,at}` 持久化於 session `ctx.overrides`；by/reason 空白的記錄無效（gate 仍 blocked）
+- [x] 失敗時回傳可行動的修復建議
+  - 每個失敗 check 附 `detail`＋`suggestions`（citations 列出失敗 spec id 與 `swg_spec_upsert` 修復途徑；drift 列出 finding 種類；tests 给出 `sw override tests_pass` 提示）
+- [x] 有測試覆蓋「失敗阻擋」與「成功放行」兩種路徑
+  - 阻擋：無 store root、測試指令失敗、真實 drift（mining 後改code）；放行：green store 三检查全過、有效 override 解 blocked
+- [x] 測試通過（37 files / 287 tests，`pnpm test`；`pnpm typecheck` 全綠）
+
+Phase 3 deliverables:
+- `packages/orchestration/src/verification.ts` — `runVerification`（tests/citations/drift 三检查＋suggestions）
+- `packages/orchestration/src/pipeline.ts` — `recordVerification` 把检查結果映射到 gate ctx flags＋audit event
+- `packages/orchestration/src/cli.ts` — `verify` / `override` 子命令
+- `packages/orchestration/src/gates.ts` — `citations_ok` / `no_blocking_drift` gate 與 `hasValidOverride`
+- `packages/skills/sw-verify-before-finish/` — skill 契約（含 override 屬人類決定、agent 不可自助）
+
+已知限制：drift check 需要 store source root 看着像 code repo（`looksLikeCodeRoot`），否則報告 unverifiable 而非硬失敗；override 記錄存於 session ctx（`session.json`），可查但非獨立 ledger 檔。
 
 ## Phase 4 驗收
 
