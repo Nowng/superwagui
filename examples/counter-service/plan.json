@@ -1,0 +1,14 @@
+[
+  {
+    "task_id": "t1",
+    "title": "Implement counter module (value/add/reset) with RangeError guard",
+    "files": ["src/counter.js"],
+    "spec_ids": [
+      "counter.value",
+      "counter.add",
+      "counter.reset",
+      "counter.negative-guard"
+    ],
+    "verification": "node --test"
+  }
+]

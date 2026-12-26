@@ -1,0 +1,42 @@
+[
+  {
+    "id": "counter.value",
+    "title": "Counter maintains a current non-negative integer value",
+    "type": "requirement",
+    "nature": "technical",
+    "origin": "explicit",
+    "status": "generated",
+    "ears": "The counter shall always maintain a current non-negative integer value, starting at 0 when created.",
+    "body": "Ubiquitous EARS requirement. Maps to the `value` getter of createCounter()."
+  },
+  {
+    "id": "counter.add",
+    "title": "add increases the value by a non-negative integer",
+    "type": "requirement",
+    "nature": "technical",
+    "origin": "explicit",
+    "status": "generated",
+    "ears": "When the add operation is invoked with a non-negative integer, the system shall increase the current value by that integer and return the new value.",
+    "body": "Event-driven EARS requirement. Maps to the add() happy path."
+  },
+  {
+    "id": "counter.reset",
+    "title": "reset sets the value to zero",
+    "type": "requirement",
+    "nature": "technical",
+    "origin": "explicit",
+    "status": "generated",
+    "ears": "When the reset operation is invoked, the system shall set the current value to 0 and return 0.",
+    "body": "Event-driven EARS requirement. Maps to reset()."
+  },
+  {
+    "id": "counter.negative-guard",
+    "title": "add rejects non-negative-integer violations with RangeError",
+    "type": "requirement",
+    "nature": "technical",
+    "origin": "explicit",
+    "status": "generated",
+    "ears": "If the add operation is invoked with a value that is not a non-negative integer, the system shall throw a RangeError and leave the current value unchanged.",
+    "body": "Unwanted-behavior EARS requirement. Maps to the add() argument validation."
+  }
+]
