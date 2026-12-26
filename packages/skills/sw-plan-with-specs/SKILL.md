@@ -1,6 +1,6 @@
 ---
 name: sw-plan-with-specs
-description: 以 superpowers:writing-plans 為底、強制每個 task 綁定 spec_ids 的 planning skill。Use when the pipeline enters PLANNING after sw-bind-design-to-specs produced spec_ids[].
+description: 以 writing-plans 為底、強制每個 task 綁定 spec_ids 的 planning skill。Use when the pipeline enters PLANNING after sw-bind-design-to-specs produced spec_ids[].
 ---
 
 # sw-plan-with-specs
@@ -18,7 +18,7 @@ description: 以 superpowers:writing-plans 為底、強制每個 task 綁定 spe
 
 ## How to run
 
-1. 使用 `superpowers:writing-plans` skill 產出 plan 主體（任務分解、檔案、TDD
+1. 使用 `writing-plans` skill 產出 plan 主體（任務分解、檔案、TDD
    步驟等照 writing-plans 的規則）。
 2. 每個 task 必須是 `TaskBinding` 形狀（docs/specs/05 §5.2）：
    ```json
