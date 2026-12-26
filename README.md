@@ -3,7 +3,7 @@
 superwagui integrates two MIT-licensed tools into one enforced development pipeline:
 
 - **[superpowers](https://github.com/obra/superpowers)** — process discipline for coding agents (brainstorming → design → plan → TDD implement → review → verify → finish).
-- **[wagui](repo/wagui)** — spec-store truthfulness: EARS-style spec nodes mined from or written for code, with citation verification, lifecycle gating, and drift reports.
+- **[wagui](https://github.com/Nowng/wagui)** — spec-store truthfulness: EARS-style spec nodes mined from or written for code, with citation verification, lifecycle gating, and drift reports.
 
 The idea: superpowers' process gates and wagui's spec store under a single
 orchestration pipeline that **refuses to advance** (or to claim "done") when a
@@ -24,8 +24,9 @@ gate fails — e.g. tasks without `spec_ids`, broken citations, or blocking drif
   decision is preserved); superwagui keeps its own orchestration-level
   pipeline state and spec maturity view.
   See `docs/superpowers/specs/2026-12-26-superwagui-design.md`.
-- Upstream reference trees live under `repo/` (superpowers, wagui) and are
-  **not** committed; they exist only as reading material during development.
+- Upstream reference trees (superpowers, wagui) are **not** committed; if you
+  need to cross-reference the originals during development, clone them under
+  `repo/` (e.g. `git clone git@github.com:Nowng/wagui.git repo/wagui`).
 
 ## Spec documents
 
