@@ -1,0 +1,50 @@
+# superwagui
+
+superwagui integrates two MIT-licensed tools into one enforced development pipeline:
+
+- **[superpowers](https://github.com/obra/superpowers)** — process discipline for coding agents (brainstorming → design → plan → TDD implement → review → verify → finish).
+- **[wagui](repo/wagui)** — spec-store truthfulness: EARS-style spec nodes mined from or written for code, with citation verification, lifecycle gating, and drift reports.
+
+The idea: superpowers' process gates and wagui's spec store under a single
+orchestration pipeline that **refuses to advance** (or to claim "done") when a
+gate fails — e.g. tasks without `spec_ids`, broken citations, or blocking drift.
+
+## Relationship to the upstream tools
+
+- **Approach C (mixed)** is the recorded integration strategy: superwagui
+  *depends on* wagui as a library/MCP capability for spec-store operations and
+  *wraps* (does not rewrite) superpowers' process skills. wagui core's state
+  machine and `confirmed` citation-verified gate are never modified; superwagui
+  keeps its own orchestration-level pipeline state and spec maturity view.
+  See `docs/superpowers/specs/2026-12-26-superwagui-design.md`.
+- Upstream reference trees live under `repo/` (superpowers, wagui) and are
+  **not** committed; they exist only as reading material during development.
+
+## Spec documents
+
+- Idea specs: `docs/specs/00-README.md` … `docs/specs/10-CODING-AGENT-INSTRUCTIONS.md`
+- Approved design: `docs/superpowers/specs/2026-12-26-superwagui-design.md`
+- Implementation plans: `docs/superpowers/plans/`
+
+## Progress
+
+Checkboxes mirror `docs/specs/09-ACCEPTANCE-CRITERIA.md`.
+
+### Phase 0 — skeleton
+- [x] Repo 可以成功 `pnpm install`
+- [ ] 存在 `packages/orchestration`、`packages/skills`、`packages/core`（可為空殼）
+- [x] 存在 MIT LICENSE
+- [x] 根 README 說明專案目標、與 superpowers/wagui 的關係、目前階段
+- [x] 本規格文件集被納入專案（`docs/specs/`）
+- [x] 已書面記錄採用的整合策略（依賴或 vendor）
+
+### Phase 1 — state machine + gates
+- [ ] 狀態機實作了 `03-CORE-WORKFLOW.md` 中定義的主要狀態
+- [ ] 非法狀態轉換會被拒絕，並回傳清楚錯誤
+- [ ] gate 邏輯介面與基本行為（has_approved_design / specs_bound / plan_has_spec_ids / tests_pass / no_blocking_drift）
+- [ ] `sw-pipeline-status` 能回報目前狀態與未通過的 gate
+- [ ] 有單元測試覆蓋狀態轉換與 gate
+- [ ] 測試全部通過
+
+### Phase 2–7
+Not started. See `docs/specs/08-IMPLEMENTATION-PHASES.md`.
