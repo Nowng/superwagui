@@ -11,6 +11,9 @@
 //        npx tsx packages/orchestration/src/cli.ts record review --by <who>
 //        npx tsx packages/orchestration/src/cli.ts scan <repo> [--out <facts.json>]
 //        npx tsx packages/orchestration/src/cli.ts seed <candidates.json> --store <root> [--repo <repoRoot>] [--by <who>]
+//        npx tsx packages/orchestration/src/cli.ts review list [--store <root>] [--status <status>] [--limit <n>]
+//        npx tsx packages/orchestration/src/cli.ts review confirm <id> --store <root> [--repo <repoRoot>] --by <who> [--note <text>]
+//        npx tsx packages/orchestration/src/cli.ts review reject <id> --store <root> --by <who> --note <reason>
 // Loads .superwagui/session.json from the current working directory; with no
 // session file, reports a fresh IDLE pipeline.
 import { execFileSync } from 'node:child_process';
@@ -18,6 +21,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   SpecStore,
+  SpecStoreError,
+  StatusSchema,
   checkDrift,
   loadFacts,
   looksLikeCodeRoot,
@@ -107,8 +112,12 @@ function main(argv: string[]): void {
     runSeed(argv.slice(1));
     return;
   }
+  if (subcommand === 'review') {
+    runReview(argv.slice(1));
+    return;
+  }
   process.stderr.write(
-    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", "advance", "record", "scan", or "seed"\n`,
+    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", "advance", "record", "scan", "seed", or "review"\n`,
   );
   process.exit(2);
 }
@@ -462,6 +471,94 @@ function runSeed(args: string[]): void {
   }
   process.stdout.write(
     `seed: ${report.passed}/${report.total} citation-verified; ${underReview} under_review, ${unknown} unknown\n`,
+  );
+}
+
+function runReview(args: string[]): void {
+  const { positionals, flags } = parseFlags(args);
+  const action = positionals[0];
+  if (!action || !['list', 'confirm', 'reject'].includes(action)) {
+    process.stderr.write('review requires an action: "list", "confirm <id>", or "reject <id>"\n');
+    process.exit(2);
+  }
+  if (positionals.length > 2) {
+    process.stderr.write(`review ${action} takes at most one <id> argument\n`);
+    process.exit(2);
+  }
+  const storeRoot = flags['store'];
+  if (!storeRoot) {
+    process.stderr.write('review requires --store <root>\n');
+    process.exit(2);
+  }
+  let store;
+  try {
+    // --repo matters for confirm: the confirmed gate re-verifies citations
+    // against the source root, which defaults to the store root.
+    const repoRoot = flags['repo'];
+    store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
+  } catch (error) {
+    process.stderr.write(`${(error as Error).message}\n`);
+    process.exit(1);
+  }
+  if (action === 'list') {
+    const status = flags['status'] ?? 'under_review';
+    if (!StatusSchema.safeParse(status).success) {
+      process.stderr.write(`invalid --status value: ${status}\n`);
+      process.exit(2);
+    }
+    const limit = flags['limit'] === undefined ? 50 : Number(flags['limit']);
+    if (!Number.isInteger(limit) || limit <= 0) {
+      process.stderr.write('--limit must be a positive integer\n');
+      process.exit(2);
+    }
+    const rows = store
+      .list()
+      .filter((f) => f.node.status === status)
+      .sort((a, b) => a.node.id.localeCompare(b.node.id))
+      .slice(0, limit);
+    if (rows.length === 0) {
+      process.stdout.write(`review queue empty (status=${status})\n`);
+      return;
+    }
+    for (const f of rows) {
+      process.stdout.write(`${f.node.id}\t${f.node.status}\t${f.node.title}\n`);
+    }
+    process.stdout.write(`${rows.length} spec(s) in review queue (status=${status})\n`);
+    return;
+  }
+  const id = positionals[1];
+  if (!id) {
+    process.stderr.write(`review ${action} requires <id>\n`);
+    process.exit(2);
+  }
+  const by = (flags['by'] ?? '').trim();
+  if (!by) {
+    process.stderr.write('review requires --by <who>\n');
+    process.exit(2);
+  }
+  const note = (flags['note'] ?? '').trim();
+  if (action === 'reject' && !note) {
+    process.stderr.write('review reject requires --note <reason>\n');
+    process.exit(2);
+  }
+  const to = action === 'confirm' ? ('confirmed' as const) : ('unknown' as const);
+  try {
+    store.transition(id, to, { by, ...(note ? { note } : {}) });
+  } catch (error) {
+    if (error instanceof SpecStoreError && error.code === 'not_found') {
+      process.stdout.write(`unknown spec: ${id}\n`);
+      process.exit(1);
+    }
+    if (error instanceof SpecStoreError && error.code === 'transition_rejected') {
+      process.stdout.write(`${action} rejected: ${(error as Error).message}\n`);
+      process.exit(1);
+    }
+    throw error;
+  }
+  process.stdout.write(
+    action === 'confirm'
+      ? `confirmed: ${id} by=${by}\n`
+      : `rejected: ${id} → unknown by=${by}\n`,
   );
 }
 

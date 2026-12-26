@@ -812,3 +812,190 @@ describe('seed CLI', () => {
     }
   });
 });
+
+// ── Phase 6: review queue (list / confirm / reject) ────────────────────────
+
+function seedDemoStore(): { repo: string; storeRoot: string; cleanup: () => void } {
+  const { dir: repo, cleanup: cleanupRepo } = makeCodeRepo();
+  const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-review-'));
+  const cleanup = () => {
+    cleanupRepo();
+    rmSync(storeRoot, { recursive: true, force: true });
+  };
+  try {
+    const add = scanFactsFor(repo, 'add');
+    const candidates = [
+      {
+        id: 'req.calc.add',
+        type: 'requirement',
+        ears: 'event',
+        statement: 'WHEN add is called WITH two numbers THE SYSTEM SHALL return their sum.',
+        sources: [{ path: 'calc.js', startLine: add.startLine, endLine: add.endLine, digest: add.digest }],
+      },
+      {
+        id: 'req.calc.bad',
+        type: 'requirement',
+        ears: 'event',
+        statement: 'THE SYSTEM SHALL do something untrue.',
+        sources: [{ path: 'calc.js', startLine: add.startLine, endLine: add.endLine, digest: 'deadbeef' }],
+      },
+    ];
+    const file = writeJson(repo, 'candidates.json', candidates);
+    const { status } = runCli(['seed', file, '--store', storeRoot, '--repo', repo], process.cwd());
+    if (status !== 0) throw new Error('seedDemoStore: seed failed');
+    return { repo, storeRoot, cleanup };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+}
+
+describe('review CLI', () => {
+  it('lists under_review specs seeded from candidates', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stdout, status } = runCli(['review', 'list', '--store', storeRoot], process.cwd());
+      expect(status).toBe(0);
+      expect(stdout).toContain('req.calc.add');
+      expect(stdout).toContain('1 spec(s) in review queue (status=under_review)');
+      expect(stdout).not.toContain('req.calc.bad');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('lists unknown-pool specs with --status unknown', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stdout, status } = runCli(['review', 'list', '--store', storeRoot, '--status', 'unknown'], process.cwd());
+      expect(status).toBe(0);
+      expect(stdout).toContain('req.calc.bad');
+      expect(stdout).toContain('1 spec(s) in review queue (status=unknown)');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('reports an empty queue', () => {
+    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-review-'));
+    try {
+      SpecStore.open(storeRoot, { create: true }).close();
+      const { stdout, status } = runCli(['review', 'list', '--store', storeRoot], process.cwd());
+      expect(status).toBe(0);
+      expect(stdout).toContain('review queue empty');
+    } finally {
+      rmSync(storeRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 1 when the store directory does not exist', () => {
+    const storeRoot = join(mkdtempSync(join(tmpdir(), 'sw-cli-review-')), 'no-specs-here');
+    try {
+      const { stderr, status } = runCliFull(['review', 'list', '--store', storeRoot], process.cwd());
+      expect(status).toBe(1);
+      expect(stderr).toContain('not a store');
+    } finally {
+      rmSync(storeRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 for an invalid --status value', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stderr, status } = runCliFull(['review', 'list', '--store', storeRoot, '--status', 'bogus'], process.cwd());
+      expect(status).toBe(2);
+      expect(stderr).toContain('invalid --status');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('confirms a verified spec when --repo resolves its citations', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stdout, status } = runCli(
+        ['review', 'confirm', 'req.calc.add', '--store', storeRoot, '--repo', repo, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      expect(stdout).toContain('confirmed: req.calc.add by=alice');
+      const store = SpecStore.open(storeRoot);
+      expect(store.list().find((f) => f.node.id === 'req.calc.add')!.node.status).toBe('confirmed');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('rejects confirm when citations do not resolve against the store root', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      // No --repo: sourceRoot defaults to the store root, so calc.js is missing.
+      const { stdout, status } = runCli(
+        ['review', 'confirm', 'req.calc.add', '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stdout).toContain('confirm rejected');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 1 for an unknown spec id', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stdout, status } = runCli(
+        ['review', 'confirm', 'req.nope', '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stdout).toContain('unknown spec: req.nope');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('rejects a spec into the unknown pool with an auditable note', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stdout, status } = runCli(
+        ['review', 'reject', 'req.calc.add', '--store', storeRoot, '--by', 'bob', '--note', 'not needed'],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      expect(stdout).toContain('rejected: req.calc.add → unknown by=bob');
+      const store = SpecStore.open(storeRoot);
+      expect(store.list().find((f) => f.node.id === 'req.calc.add')!.node.status).toBe('unknown');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 2 when reject is missing --note or --by', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const noNote = runCliFull(['review', 'reject', 'req.calc.add', '--store', storeRoot, '--by', 'bob'], process.cwd());
+      expect(noNote.status).toBe(2);
+      expect(noNote.stderr).toContain('--note');
+      const noBy = runCliFull(['review', 'reject', 'req.calc.add', '--store', storeRoot, '--note', 'x'], process.cwd());
+      expect(noBy.status).toBe(2);
+      expect(noBy.stderr).toContain('--by');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 2 without an action or --store', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const noAction = runCliFull(['review'], dir);
+      expect(noAction.status).toBe(2);
+      expect(noAction.stderr).toContain('review requires an action');
+      const noStore = runCliFull(['review', 'list'], dir);
+      expect(noStore.status).toBe(2);
+      expect(noStore.stderr).toContain('--store');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
