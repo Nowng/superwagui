@@ -7,6 +7,7 @@ import type {
   OverrideRecord,
   PipelineContext,
   PipelineState,
+  TaskBinding,
   TransitionResult,
 } from '@superwagui/core';
 import { canAdvance, legalNext } from './state-machine.js';
@@ -97,6 +98,46 @@ export class Pipeline {
 
   recordAudit(event: AuditEvent): void {
     this._audit.push(event);
+  }
+
+  // Phase 5: decision recording. The CLI-only happy path needs a way to put
+  // upstream decisions (design approved, specs bound, plan set, review done)
+  // into the context the gates consume. Each method mutates the context and
+  // writes a distinct `decision` audit event, mirroring addOverride.
+  recordDesignApproval(by: string): void {
+    this._ctx.designApproved = true;
+    this.recordAudit({
+      type: 'decision',
+      at: new Date().toISOString(),
+      detail: { decision: 'design-approved', by },
+    });
+  }
+
+  bindSpecs(ids: string[], by?: string): void {
+    this._ctx.specIds = [...ids];
+    this.recordAudit({
+      type: 'decision',
+      at: new Date().toISOString(),
+      detail: { decision: 'specs-bound', ids: [...ids], by: by ?? null },
+    });
+  }
+
+  setPlan(tasks: TaskBinding[], by?: string): void {
+    this._ctx.tasks = tasks;
+    this.recordAudit({
+      type: 'decision',
+      at: new Date().toISOString(),
+      detail: { decision: 'plan-set', taskCount: tasks.length, by: by ?? null },
+    });
+  }
+
+  recordReviewDone(by: string): void {
+    this._ctx.reviewDone = true;
+    this.recordAudit({
+      type: 'decision',
+      at: new Date().toISOString(),
+      detail: { decision: 'review-done', by },
+    });
   }
 
   // Phase 3: fold a verification report into the context flags the gates

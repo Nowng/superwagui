@@ -144,3 +144,89 @@ describe('Pipeline', () => {
     expect(() => Pipeline.load(join(tmpdir(), 'definitely-missing-sw.json'))).toThrow();
   });
 });
+
+describe('Pipeline decision recording (Phase 5)', () => {
+  it('recordDesignApproval sets the flag and writes a decision audit event', () => {
+    const p = new Pipeline();
+    p.recordDesignApproval('alice');
+    expect(p.context.designApproved).toBe(true);
+    const decisions = p.auditLog().filter((e) => e.type === 'decision');
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0].detail).toMatchObject({ decision: 'design-approved', by: 'alice' });
+    expect(typeof decisions[0].at).toBe('string');
+  });
+
+  it('bindSpecs replaces specIds and audits the ids', () => {
+    const p = new Pipeline({ specIds: ['old'] });
+    p.bindSpecs(['s1', 's2'], 'bob');
+    expect(p.context.specIds).toEqual(['s1', 's2']);
+    const ev = p.auditLog().find((e) => e.type === 'decision');
+    expect(ev?.detail).toMatchObject({ decision: 'specs-bound', ids: ['s1', 's2'], by: 'bob' });
+  });
+
+  it('bindSpecs without by records by: null', () => {
+    const p = new Pipeline();
+    p.bindSpecs(['s1']);
+    const ev = p.auditLog().find((e) => e.type === 'decision');
+    expect(ev?.detail).toMatchObject({ decision: 'specs-bound', by: null });
+  });
+
+  it('setPlan replaces tasks and audits the task count', () => {
+    const p = new Pipeline({ tasks: [validTask] });
+    const next: TaskBinding = { ...validTask, task_id: 't2', spec_ids: ['s2'] };
+    p.setPlan([validTask, next], 'carol');
+    expect(p.context.tasks).toHaveLength(2);
+    const ev = p.auditLog().find((e) => e.type === 'decision');
+    expect(ev?.detail).toMatchObject({ decision: 'plan-set', taskCount: 2, by: 'carol' });
+  });
+
+  it('recordReviewDone sets the flag and audits the reviewer', () => {
+    const p = new Pipeline();
+    p.recordReviewDone('dave');
+    expect(p.context.reviewDone).toBe(true);
+    const ev = p.auditLog().find((e) => e.type === 'decision');
+    expect(ev?.detail).toMatchObject({ decision: 'review-done', by: 'dave' });
+  });
+
+  it('decisions unblock the gates they feed, end to end', () => {
+    // The CLI-only happy path: decisions recorded via the new methods replace
+    // direct ctx mutation from the Phase 2 test above.
+    const p = new Pipeline();
+    p.advance('CLARIFYING');
+    p.recordDesignApproval('alice');
+    p.advance('DESIGN_REVIEW');
+    p.advance('SPEC_BINDING');
+    p.bindSpecs(['s1'], 'bob');
+    p.advance('PLANNING');
+    p.setPlan([validTask], 'bob');
+    expect(p.advance('READY_TO_IMPLEMENT').ok).toBe(true);
+    p.advance('IMPLEMENTING');
+    p.advance('VERIFYING');
+    p.context.testsPassed = true;
+    p.advance('REVIEWING');
+    p.recordReviewDone('dave');
+    expect(p.advance('FINISHING').ok).toBe(true);
+    expect(p.state).toBe('FINISHING');
+    expect(p.auditLog().filter((e) => e.type === 'decision')).toHaveLength(4);
+  });
+
+  it('decision fields survive a save/load round trip', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-session-'));
+    try {
+      const path = join(dir, 'session.json');
+      const p = new Pipeline();
+      p.recordDesignApproval('alice');
+      p.bindSpecs(['s1', 's2'], 'bob');
+      p.setPlan([validTask], 'bob');
+      p.recordReviewDone('dave');
+      p.save(path);
+      const loaded = Pipeline.load(path);
+      expect(loaded.context.designApproved).toBe(true);
+      expect(loaded.context.specIds).toEqual(['s1', 's2']);
+      expect(loaded.context.tasks).toEqual([validTask]);
+      expect(loaded.context.reviewDone).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
