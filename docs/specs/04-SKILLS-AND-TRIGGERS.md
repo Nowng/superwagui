@@ -61,6 +61,7 @@
 | `sw-verify-before-finish` | 統一執行 tests + citation verify + drift check，作為 VERIFYING / FINISHING 的 gate |
 | `sw-pipeline-status` | 回報目前 pipeline 狀態、已通過的 gate、阻擋原因 |
 | `sw-fast-path` | 處理被允許的小變更快速通道，並強制記錄理由 |
+| `sw-reverse` | 對既有 codebase 執行逆向工程：scan → mine → seed → review，把現況代碼變成受管 spec |
 
 ## 4.3 觸發規則（Triggers）
 
@@ -146,6 +147,22 @@
 - drift 結果
 - 總體 pass / fail
 - 若 fail：可行動的修復清單
+
+### sw-reverse
+
+**輸入**：
+- 目標 codebase 路徑（scan root）
+- Spec Store root（或有預設位置）
+- candidate JSON（或由 mining 產出的 EARS candidates）
+
+**輸出**：
+- seed 進 store 的 spec（citations 驗證通過 → `under_review`；失敗 → `unknown`）
+- review queue 處理結果（confirm / reject，含 reviewer 身分）
+- coverage / dossier 報告（選擇性）
+
+**失敗行為**：
+- 非法 candidates：exit 1 並列出錯誤，不寫入 store
+- citation 驗證失敗的 candidate：seed 為 `unknown`，不得直接 confirm（需先 rework）
 
 ## 4.6 給實作的指示
 

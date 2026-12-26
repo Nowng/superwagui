@@ -37,7 +37,7 @@
   結束前 verify、fast path 須記錄）。
 - `extensions/cursor/mcp.template.json`：MCP 配置模板，`${workspaceFolder}` 指向 repo root；
   安裝方式：合併進 `.cursor/mcp.json`。注意 `spec-mcp` 的 bin 指向 `dist/`，使用前須先 build
-  （`npm run build -w packages/spec-mcp` 或 repo 根 build script）。
+  （`pnpm build`（repo 根）或 `pnpm --filter @superwagui/spec-mcp build`）。
 - 限制：Cursor 無 SessionStart hook 等強 hook 點；強制力來自 rules＋MCP 工具＋狀態機，
   屬 06 §6.5 的「模擬」層級。
 
