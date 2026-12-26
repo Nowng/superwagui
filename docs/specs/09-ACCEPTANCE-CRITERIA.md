@@ -106,11 +106,15 @@ Phase 3 deliverables:
 - [x] 已知限制有寫清楚
   - README Phase 5 已知限制＋RUNLOG 環境備註；Phase 6 reverse 路徑明示未開始
 
-## Phase 6 驗收（若執行）
+## Phase 6 驗收（已執行）
 
-- [ ] Reverse 路徑有文件與至少一個示範
-- [ ] 從 code 抽取出的 specs 能進入 review，並在確認後被後續 plan/task 使用
-- [ ] 與 forward 流程的銜接點有說明
+- [x] Reverse 路徑有文件與至少一個示範
+  - `docs/specs/11-REVERSE-PATH.md`（全貌圖、各步語意、unknown discipline、已知限制）＋`packages/skills/sw-reverse/SKILL.md`（觸發/輸入/輸出/失敗行為）
+  - `examples/reverse-demo/`（target 4 functions、candidates 3 verified + 1 broken digest、rework payload、plan.json、README walkthrough）＋`scripts/phase6-demo.mjs`（輸出 `PHASE6 DEMO PASS`，2026-12-26 實跑 green）
+- [x] 從 code 抽取出的 specs 能進入 review，並在確認後被後續 plan/task 使用
+  - seed 後 verified 落 `under_review` 進 review queue、broken digest 落 `unknown`；`confirm` unknown 被 gate 拒（exit 1）；rework seed 走 `unknown → under_review` 後 confirm 成功；`record specs --ids`（4 條）→`record plan`（3 tasks）→`validate-plan` passed→verify citations 4/4、drift clean、coverage 4/4
+- [x] 與 forward 流程的銜接點有說明
+  - `11-REVERSE-PATH.md` §11.5（record specs/record plan/validate-plan 三步）＋`examples/reverse-demo/README.md`「The junction point」節＋根 README Phase 6 段
 
 ## 通用驗收規則（所有 Phase）
 

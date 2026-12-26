@@ -124,7 +124,16 @@ cd /path/to/superwagui && pi
 
 已知限制：
 - skills 的 MCP 寫入路徑與 `sw record` 的 CLI 決策記錄是並行兩軌——走 MCP 路徑時需自行補跑 `sw record` 才能滿足 gates
-- reverse（code → specs）路徑屬 Phase 6，尚未開始
 
-### Phase 6–7
+### Phase 6 — reverse path (code → specs) ✅
+
+- `docs/specs/11-REVERSE-PATH.md` — reverse 路徑全貌文件：scan → mine → seed → review → confirm → 銜接 forward；unknown discipline 與已知限制
+- `packages/skills/sw-reverse/SKILL.md` — reverse skill（觸發條件/輸入/輸出/失敗行為）
+- `examples/reverse-demo/` — 可重現示範：target codebase（4 functions）、mined candidates（3 verified + 1 broken digest）、rework payload、plan.json、README（手動 walkthrough + 銜接點 + rework discipline）
+- `node scripts/phase6-demo.mjs` — 自動化 demo：scan → seed（broken 落 unknown）→ review confirm（gate 拒 unknown→confirmed）→ rework → 銜接 lifecycle → verify/coverage/dossier；輸出 `PHASE6 DEMO PASS`
+
+已知限制：
+- mining（facts → EARS candidates）是 host model 的工作；repo 提供 schema、驗證與烘焙好的示範產物，不含 LLM mining pipeline
+
+### Phase 7
 Not started. See `docs/specs/08-IMPLEMENTATION-PHASES.md`.

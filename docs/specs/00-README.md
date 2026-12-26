@@ -27,6 +27,7 @@
 | `08-IMPLEMENTATION-PHASES.md` | 分階段實作計畫與優先順序 |
 | `09-ACCEPTANCE-CRITERIA.md` | 每個階段的驗收標準 |
 | `10-CODING-AGENT-INSTRUCTIONS.md` | 給下游 coding agent 的執行指令與約束 |
+| `11-REVERSE-PATH.md` | Reverse 路徑（code → specs）全貌與 unknown discipline |
 
 ## 授權
 
