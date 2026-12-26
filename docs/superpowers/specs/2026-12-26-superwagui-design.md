@@ -2,7 +2,7 @@
 
 Date: 2026-12-26
 Status: Approved in conversation (approach C chosen by human partner, m00208)
-Source specs: `ideas/00`–`ideas/10` (this repo); upstream reference trees under `repo/superpowers`, `repo/wagui` (reference only, never committed).
+Source specs: `docs/specs/00-README.md`–`docs/specs/10-CODING-AGENT-INSTRUCTIONS.md` (this repo); upstream reference trees under `repo/superpowers`, `repo/wagui` (reference only, never committed).
 
 ## Intent and why
 
@@ -23,7 +23,7 @@ single source of truth; every implementation task links to at least one spec.
 
 ## Goals / non-goals
 
-Goals (from `ideas/01`): G1 process enforcement, G2 spec fidelity, G3 single
+Goals (from `docs/specs/01-VISION-AND-GOALS.md`): G1 process enforcement, G2 spec fidelity, G3 single
 source of truth, G4 high automation (L2+L3 minimum), G5 composable integration
 (wrap, don't rewrite).
 
@@ -90,14 +90,14 @@ gate — dilutes G2 (spec fidelity) and diverges from upstream.
 
 ## Pipeline state machine (orchestration)
 
-States (from `ideas/03`): `IDLE → CLARIFYING → DESIGN_REVIEW → SPEC_BINDING →
+States (from `docs/specs/03-CORE-WORKFLOW.md`): `IDLE → CLARIFYING → DESIGN_REVIEW → SPEC_BINDING →
 PLANNING → READY_TO_IMPLEMENT → IMPLEMENTING → VERIFYING → REVIEWING →
 FINISHING → DONE`, with failure fallbacks to the nearest reasonable prior state
 (never skip to DONE). `DESIGN_REVIEW` rejection returns to `CLARIFYING`.
 
 Orchestration must answer "which state am I in, and why can't I advance".
 
-## Gates (from `ideas/06` §6.4)
+## Gates (from `docs/specs/06-AUTOMATION-AND-HOOKS.md` §6.4)
 
 | Gate | Check | On failure |
 |---|---|---|
@@ -110,7 +110,7 @@ Orchestration must answer "which state am I in, and why can't I advance".
 | `review_done` | critical review issues resolved | stay in REVIEWING |
 
 Strict checks apply to specs *this change claims implemented*; the fast path
-(`ideas/03` §3.3) exists for trivial changes but must log its justification and
+(docs/specs/03-CORE-WORKFLOW.md §3.3) exists for trivial changes but must log its justification and
 still run final tests + any relevant drift/citation checks.
 
 ## Enforcement: dual-track (conflict 3 resolution)
@@ -127,18 +127,18 @@ Enforcement is therefore:
 Do not design as if agent code-writes could be physically blocked; block at
 completion-claim and state-advance points.
 
-## New skills (from `ideas/04` §4.2C)
+## New skills (from `docs/specs/04-SKILLS-AND-TRIGGERS.md` §4.2C)
 
 `sw-using-superwagui` (bootstrap), `sw-bind-design-to-specs`,
 `sw-plan-with-specs`, `sw-verify-before-finish`, `sw-pipeline-status`,
 `sw-fast-path`. Each SKILL.md documents trigger, inputs, outputs, failure
 behavior, and hand-off to the next stage. The forward-path rules above are
 written into `sw-bind-design-to-specs` and `sw-verify-before-finish` contracts
-(and into an implementation note in `ideas/05-SPEC-STORE-INTEGRATION.md`).
+(and into an implementation note in `docs/specs/05-SPEC-STORE-INTEGRATION.md`).
 
 ## Architecture / structure
 
-TypeScript, pnpm workspace (wagui style). Layout per `ideas/07`:
+TypeScript, pnpm workspace (wagui style). Layout per `docs/specs/07-DIRECTORY-STRUCTURE.md`:
 `packages/orchestration` (state-machine.ts, gates.ts, pipeline.ts),
 `packages/core` (shared types/config), `packages/skills/sw-*/SKILL.md`,
 `extensions/pi/`, `hooks/`, `tests/`, `examples/`, `docs/`.
@@ -151,17 +151,17 @@ orchestration + wrappers. Record the choice in Phase 0.
 Config (`superwagui.config.json`): `specStoreRoot`, `strictMode`,
 `allowFastPath`, `requireSpecIdsOnTasks`, `blockOnDrift`, `harness`.
 
-## Audit trail (from `ideas/05` §5.7)
+## Audit trail (from `docs/specs/05-SPEC-STORE-INTEGRATION.md` §5.7)
 
 Must record: spec create/update/transition, review decisions, drift detected /
 fixed / overridden, task↔spec_ids bindings, final VERIFYING/FINISHING results.
 
 ## Phasing
 
-Per `ideas/08`: Phase 0 skeleton → Phase 1 state machine + gates → Phase 2 spec
+Per docs/specs/08-IMPLEMENTATION-PHASES.md: Phase 0 skeleton → Phase 1 state machine + gates → Phase 2 spec
 binding + plan enforcement → Phase 3 verification gates → Phase 4 bootstrap +
 automation → Phase 5 end-to-end example → Phase 6 reverse path → Phase 7
-multi-harness polish. One phase at a time; acceptance per `ideas/09`; upstream
+multi-harness polish. One phase at a time; acceptance per docs/specs/09-ACCEPTANCE-CRITERIA.md; upstream
 API/doc mismatches resolve in favor of source code, with the delta noted.
 
 ## Constraints
