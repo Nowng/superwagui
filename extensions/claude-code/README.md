@@ -1,31 +1,31 @@
-# Claude Code 整合模板（superwagui）
+# Claude Code Integration Template (superwagui)
 
-> 狀態：**模板**——未在本環境 e2e 實測（見 `docs/specs/12-MULTI-HARNESS.md` §12.3）。
+> Status: **Template** — not e2e-tested in this environment (see `docs/specs/12-MULTI-HARNESS.md` §12.3).
 
-## 內容
+## Contents
 
-| 檔案 | 用途 |
+| File | Purpose |
 |------|------|
-| `settings.template.json` | SessionStart hook 配置模板（`${CLAUDE_PROJECT_DIR}` = 專案根） |
-| `session-start.mjs` | hook 腳本：輸出 `sw-using-superwagui` bootstrap 到 stdout；零依賴、永不 exit 非 0 |
+| `settings.template.json` | SessionStart hook configuration template (`${CLAUDE_PROJECT_DIR}` = project root) |
+| `session-start.mjs` | hook script: prints the `sw-using-superwagui` bootstrap to stdout; zero dependencies, never exits non-zero |
 
-## 安裝
+## Installation
 
-1. 把 `settings.template.json` 的 `hooks` 段合併進目標專案的 `.claude/settings.json`
-   （或使用者全域 `~/.claude/settings.json`）。
-2. 確認 `${CLAUDE_PROJECT_DIR}` 指向含 `extensions/claude-code/session-start.mjs` 的 repo 根；
-   若 superwagui 在別處，設 `SUPERWAGUI_ROOT` 環境變數。
-3. 開始新 session：SessionStart 會把 bootstrap 注入 context。
+1. Merge the `hooks` section of `settings.template.json` into the target project's `.claude/settings.json`
+   (or the user-global `~/.claude/settings.json`).
+2. Make sure `${CLAUDE_PROJECT_DIR}` points to the repo root containing `extensions/claude-code/session-start.mjs`;
+   if superwagui lives elsewhere, set the `SUPERWAGUI_ROOT` environment variable.
+3. Start a new session: SessionStart injects the bootstrap into context.
 
-## 驗證（本 repo 內）
+## Verification (within this repo)
 
 ```bash
-node extensions/claude-code/session-start.mjs   # 應輸出 bootstrap 本文
+node extensions/claude-code/session-start.mjs   # should print the bootstrap body
 ```
 
-自動化測試：`tests/extensions/templates.test.ts`（JSON 有效、腳本輸出合法）。
+Automated tests: `tests/extensions/templates.test.ts` (valid JSON, valid script output).
 
-## 限制
+## Limitations
 
-- 僅 SessionStart 一個 hook 點；Claude Code 無 `before_write` / `before_finish` 強 hook，
-  強制力靠 bootstrap 規則＋`sw` CLI 狀態機 gate（06 §6.5）。
+- Only the single SessionStart hook point; Claude Code has no hard `before_write` / `before_finish` hooks,
+  so enforcement relies on the bootstrap rules + the `sw` CLI state machine gates (06 §6.5).

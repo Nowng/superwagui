@@ -50,7 +50,7 @@ Then announce "Using [skill] to [purpose]" and follow the skill exactly.
 | DONE | terminal | — | `citations_ok` + `no_blocking_drift` |
 
 The full gate table (7 gates) lives in `packages/orchestration/src/gates.ts`
-and `docs/specs/06-GATES-AND-ENFORCEMENT.md`. Entering a gated state requires
+and `docs/specs/06-AUTOMATION-AND-HOOKS.md`. Entering a gated state requires
 the listed gates to pass; illegal transitions are refused by the pipeline API.
 
 ## Enforcement: dual-track
@@ -109,6 +109,6 @@ when your human partner has explicitly told you to — and record it.
 ## Hand-off
 
 - Stage semantics: `docs/specs/03-CORE-WORKFLOW.md`
-- Gates: `docs/specs/06-GATES-AND-ENFORCEMENT.md`
+- Gates: `docs/specs/06-AUTOMATION-AND-HOOKS.md`
 - Skills catalog: `packages/skills/README.md`
 - Pipeline state observation: `sw-pipeline-status` skill

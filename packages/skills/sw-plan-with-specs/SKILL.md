@@ -1,26 +1,28 @@
 ---
 name: sw-plan-with-specs
-description: 以 writing-plans 為底、強制每個 task 綁定 spec_ids 的 planning skill。Use when the pipeline enters PLANNING after sw-bind-design-to-specs produced spec_ids[].
+description: A planning skill based on writing-plans that forces every task to bind spec_ids. Use when the pipeline enters PLANNING after sw-bind-design-to-specs produced spec_ids[].
 ---
 
 # sw-plan-with-specs
 
-產出符合 superwagui `TaskBinding` 形狀的 implementation plan：每個 task 都要綁定
-至少一個 spec id，且引用必須來自 bind 階段的產出。
+Produce an implementation plan matching superwagui's `TaskBinding` shape: every
+task must bind at least one spec id, and the citations must come from the bind
+phase's output.
 
 ## When to trigger
-- Pipeline 進入 `PLANNING`（`specs_bound` gate 已過）。
-- `sw-bind-design-to-specs` 已產出 `spec_ids[]`，需要據此 planning。
+- The pipeline enters `PLANNING` (the `specs_bound` gate has passed).
+- `sw-bind-design-to-specs` has produced `spec_ids[]` and planning must proceed
+  from it.
 
 ## Inputs
-- Design（已核准）。
-- `spec_ids[]`（來自 `sw-bind-design-to-specs` 的輸出）。
+- The Design (approved).
+- `spec_ids[]` (from the output of `sw-bind-design-to-specs`).
 
 ## How to run
 
-1. 使用 `writing-plans` skill 產出 plan 主體（任務分解、檔案、TDD
-   步驟等照 writing-plans 的規則）。
-2. 每個 task 必須是 `TaskBinding` 形狀（docs/specs/05 §5.2）：
+1. Use the `writing-plans` skill to produce the plan body (task decomposition,
+   files, TDD steps, etc. follow writing-plans' rules).
+2. Every task must be in `TaskBinding` shape (docs/specs/05 §5.2):
    ```json
    {
      "task_id": "T1",
@@ -30,26 +32,33 @@ description: 以 writing-plans 為底、強制每個 task 綁定 spec_ids 的 pl
      "verification": "pnpm test"
    }
    ```
-3. `spec_ids` 只能引用 bind 階段產出的 ids。可以引用**尚未 `confirmed`** 的 spec
-   （`generated`/`under_review` 是合法狀態，forward path 規則，docs/specs/05
-   §5.8.0.3）——實作完成後才補 citation 並由 store 推到 `confirmed`。
-4. **硬軌驗證（不得跳過）**：把 tasks 陣列存成 JSON（例如 `/tmp/sw-plan.json`），跑：
+3. `spec_ids` may only reference ids produced in the bind phase. It may
+   reference specs that are **not yet `confirmed`** (`generated`/`under_review`
+   are legal states, forward path rule, docs/specs/05 §5.8.0.3) — citations are
+   added only after implementation is complete, and the store then moves the
+   spec to `confirmed`.
+4. **Hard-track validation (do not skip)**: save the tasks array as JSON (e.g.
+   `/tmp/sw-plan.json`), run:
    ```bash
    npx tsx packages/orchestration/src/cli.ts validate-plan /tmp/sw-plan.json
    ```
-   exit 0 才算完成；exit 1 必須逐條修復（缺 spec_ids、引用未知 id、空 plan）後重跑。
+   Only complete on exit 0; on exit 1 fix every finding (missing spec_ids,
+   unknown id references, empty plan) and re-run.
 
 ## Outputs
-- Plan（tasks 陣列，每 task 含 `task_id`/`title`/`files`/`spec_ids`/`verification`）。
-- `validate-plan` 驗證報告（pass/fail ＋訊息）。
+- The plan (tasks array; each task carries
+  `task_id`/`title`/`files`/`spec_ids`/`verification`).
+- The `validate-plan` validation report (pass/fail + messages).
 
 ## Failure behavior
-- 缺 `spec_ids` 或引用未知 id → `validate-plan` exit 1；逐條修正後重跑，
-  **不得**產生無 spec_ids 的 task，也不得假裝驗證通過。
-- bind 階段沒有產出 `spec_ids[]` → 先回去跑 `sw-bind-design-to-specs`，
-  不得憑空 invent spec ids。
+- Missing `spec_ids` or referencing an unknown id → `validate-plan` exit 1; fix
+  each finding and re-run. **Do not** produce tasks without spec_ids, and do not
+  pretend validation passed.
+- The bind phase produced no `spec_ids[]` → go back and run
+  `sw-bind-design-to-specs` first; do not invent spec ids out of thin air.
 
 ## Hand-off
-plan 交给後續 IMPLEMENTING 階段；gate 語意見 `docs/specs/06-GATES-AND-ENFORCEMENT.md`；
-`READY_TO_IMPLEMENT` 的 `plan_has_spec_ids` gate 与本 skill 共用同一套驗證邏輯
-（`validatePlanBinding`）。
+Hand the plan to the subsequent IMPLEMENTING phase; gate semantics in
+`docs/specs/06-AUTOMATION-AND-HOOKS.md`; the `plan_has_spec_ids` gate for
+`READY_TO_IMPLEMENT` shares the same validation logic as this skill
+(`validatePlanBinding`).

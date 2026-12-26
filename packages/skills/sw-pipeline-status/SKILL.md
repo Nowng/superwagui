@@ -31,4 +31,4 @@ JSON with three fields:
 - Corrupt/missing session fields ⇒ `Pipeline.load` throws; surface the error instead of guessing.
 
 ## Hand-off
-The next stage per `docs/specs/03-CORE-WORKFLOW.md`; gate semantics per `docs/specs/06-GATES-AND-ENFORCEMENT.md`. Note: persistence/session lifecycle beyond status reporting is Phase 4 — this skill only reads state.
+The next stage per `docs/specs/03-CORE-WORKFLOW.md`; gate semantics per `docs/specs/06-AUTOMATION-AND-HOOKS.md`. Note: persistence/session lifecycle beyond status reporting is Phase 4 — this skill only reads state.

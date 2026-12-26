@@ -1,21 +1,21 @@
-# Cursor 整合模板（superwagui）
+# Cursor Integration Template (superwagui)
 
-> 狀態：**模板**——未在本環境 e2e 實測（見 `docs/specs/12-MULTI-HARNESS.md` §12.3）。
+> Status: **Template** — not e2e-tested in this environment (see `docs/specs/12-MULTI-HARNESS.md` §12.3).
 
-## 內容
+## Contents
 
-| 檔案 | 用途 |
+| File | Purpose |
 |------|------|
-| `superwagui-rules.mdc` | rules 模板（frontmatter `alwaysApply: true`），全程注入工作流程規則 |
-| `mcp.template.json` | MCP 配置模板，`${workspaceFolder}` = repo 根；指向 `spec-mcp` bin |
+| `superwagui-rules.mdc` | rules template (frontmatter `alwaysApply: true`), injects the workflow rules throughout |
+| `mcp.template.json` | MCP configuration template, `${workspaceFolder}` = repo root; points to the `spec-mcp` bin |
 
-## 安裝
+## Installation
 
-1. 把 `superwagui-rules.mdc` 放進目標專案 `.cursor/rules/`。
-2. 把 `mcp.template.json` 的 `mcpServers.superwagui` 合併進 `.cursor/mcp.json`。
-3. **先 build**：`spec-mcp` 的 bin 指向 `dist/index.js`，使用前須完成 repo build。
+1. Place `superwagui-rules.mdc` into the target project's `.cursor/rules/`.
+2. Merge `mcpServers.superwagui` from `mcp.template.json` into `.cursor/mcp.json`.
+3. **Build first**: the `spec-mcp` bin points to `dist/index.js`; the repo build must be complete before use.
 
-## 限制
+## Limitations
 
-- Cursor 無 SessionStart 等強 hook 點；強制力來自 rules 描述＋MCP 工具＋`sw` 狀態機 gate
-  （06 §6.5 的「模擬」層級），rules 可被使用者關閉。
+- Cursor has no hard hook points such as SessionStart; enforcement comes from the rules description + MCP tools +
+  the `sw` state machine gates (the "simulation" tier of 06 §6.5), and rules can be disabled by the user.

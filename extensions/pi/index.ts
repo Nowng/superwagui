@@ -121,7 +121,7 @@ npx tsx packages/orchestration/src/cli.ts override <gate> --by <who> --reason <t
 
 Skills live in \`packages/skills/\`; read the relevant SKILL.md with your
 read tool when a stage applies. Pipeline semantics: \`docs/specs/03-CORE-WORKFLOW.md\`;
-gates: \`docs/specs/06-GATES-AND-ENFORCEMENT.md\`.
+gates: \`docs/specs/06-AUTOMATION-AND-HOOKS.md\`.
 </EXTREMELY_IMPORTANT>`;
     return cachedBootstrap;
   } catch {

@@ -6,8 +6,8 @@ alwaysApply: true
 
 # superwagui rules (Cursor template)
 
-> 狀態：**模板**——未在本環境 e2e 實測（見 `docs/specs/12-MULTI-HARNESS.md` §12.3）。
-> 安裝：放進目標專案 `.cursor/rules/`。
+> Status: **Template** — not e2e-tested in this environment (see `docs/specs/12-MULTI-HARNESS.md` §12.3).
+> Installation: place into the target project's `.cursor/rules/`.
 
 You are working in a repository that uses **superwagui**: a spec-driven
 orchestration pipeline (`sw` CLI) with a spec store and hard gates.
