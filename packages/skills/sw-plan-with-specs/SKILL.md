@@ -32,7 +32,7 @@ description: 以 superpowers:writing-plans 為底、強制每個 task 綁定 spe
    ```
 3. `spec_ids` 只能引用 bind 階段產出的 ids。可以引用**尚未 `confirmed`** 的 spec
    （`generated`/`under_review` 是合法狀態，forward path 規則，docs/specs/05
-   §5.8.0.3）——實作完成後才補 citation 並由 wagui 推到 `confirmed`。
+   §5.8.0.3）——實作完成後才補 citation 並由 store 推到 `confirmed`。
 4. **硬軌驗證（不得跳過）**：把 tasks 陣列存成 JSON（例如 `/tmp/sw-plan.json`），跑：
    ```bash
    npx tsx packages/orchestration/src/cli.ts validate-plan /tmp/sw-plan.json

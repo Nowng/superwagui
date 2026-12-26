@@ -5,7 +5,7 @@ description: 從已核准的 Design 文件建立 spec 節點並產出 spec_ids[]
 
 # sw-bind-design-to-specs
 
-把已核准的 Design 內容映射成 wagui spec 節點，透過 MCP `wg_*` tools 寫入 Spec Store，
+把已核准的 Design 內容映射成 wagui spec 節點，透過 MCP `swg_*` tools 寫入 Spec Store，
 並產出後續 PLANNING 階段要用的 `spec_ids[]`。
 
 enforcement 採雙軌（docs/specs/05 §5.8.0.4）：**硬軌**是 CLI 驗證與 MCP store 的
@@ -35,15 +35,15 @@ enforcement 採雙軌（docs/specs/05 §5.8.0.4）：**硬軌**是 CLI 驗證與
    ```
    exit 0 才可繼續；exit 1 必須先修復錯誤（逐行印出），**不得繼續**。
    注意：bind 階段 status 只能 `generated` 或 `under_review`；`confirmed` 會被
-   拒绝——它只能在實作完成、補上真正的 code citation 後由 wagui transition 達成
+   拒绝——它只能在實作完成、補上真正的 code citation 後由 store transition 達成
    （forward path 規則，docs/specs/05 §5.8.0.3）。
 3. **寫入 store（MCP）**：驗證通過後：
-   - `wg_store_open`（root = Spec Store root）。
-   - 對每個 draft `wg_spec_upsert`：`node` 用 CLI 輸出對應的 NormalizedSpec 形狀
+   - `swg_store_open`（root = Spec Store root）。
+   - 對每個 draft `swg_spec_upsert`：`node` 用 CLI 輸出對應的 NormalizedSpec 形狀
      （`id`/`title`/`type`/`nature`/`origin`/`confidence`/`status`/`sources: []`/
      `edges: []`/`review: []`），`body` 放 EARS 敘述，`note` 標記來源 design。
-   - 相關 spec 之間用 `wg_spec_link` 建立 typed edges（例如 `implements`）。
-4. **回讀確認**：`wg_spec_query` 確認所有 ids 都存在於 store。
+   - 相關 spec 之間用 `swg_spec_link` 建立 typed edges（例如 `implements`）。
+4. **回讀確認**：`swg_spec_query` 確認所有 ids 都存在於 store。
 
 ## Outputs
 - `spec_ids: string[]`（本次建立／更新的所有 spec id）。

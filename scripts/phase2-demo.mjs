@@ -1,24 +1,24 @@
-// Phase 2 MCP demo: real round-trip against the wagui MCP server (stdio JSON-RPC).
+// Phase 2 MCP demo: real round-trip against the superwagui built-in MCP server (stdio JSON-RPC).
 // Usage: node scripts/phase2-demo.mjs [store-root]
 //   store-root defaults to a fresh mkdtemp directory.
 // Exit 0 = all rounds passed (prints PHASE2 DEMO PASS), 1 = any round failed.
 //
-// Server path: env SUPERWAGUI_WAGUI_MCP, else
-//   /mnt/md0/raid0_home/sensei/works/wagui/packages/mcp/dist/index.js
+// Server path: env SUPERWAGUI_MCP_SERVER, else
+//   packages/spec-mcp/dist/index.js (the vendored built-in server)
 //
 // Negative-round behavior is asserted against the ACTUAL wagui source:
 //  - bad id (e.g. 'Auth.Login') → parseSpecNode throws → MCP isError:true
-//    (repo/wagui/packages/mcp/src/server.ts wg_spec_upsert handler).
+//    (packages/spec-mcp/src/server.ts swg_spec_upsert handler; vendored from wagui).
 //  - status:'confirmed' with zero sources → SpecStoreError transition_rejected
-//    (repo/wagui/packages/core/src/store/store.ts upsert gate) → MCP isError:true.
+//    (packages/spec-core/src/store/store.ts upsert gate; vendored from wagui) → MCP isError:true.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdtempSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const DEFAULT_SERVER = '/mnt/md0/raid0_home/sensei/works/wagui/packages/mcp/dist/index.js';
-const serverPath = process.env.SUPERWAGUI_WAGUI_MCP ?? DEFAULT_SERVER;
+const DEFAULT_SERVER = new URL('../packages/spec-mcp/dist/index.js', import.meta.url).pathname;
+const serverPath = process.env.SUPERWAGUI_MCP_SERVER ?? DEFAULT_SERVER;
 
 function fail(msg) {
   console.error(`DEMO FAIL: ${msg}`);
@@ -27,15 +27,15 @@ function fail(msg) {
 
 if (!existsSync(serverPath)) {
   fail(
-    `wagui MCP server not found at ${serverPath}. ` +
-      'Set the SUPERWAGUI_WAGUI_MCP environment variable to the server entry path.',
+    `superwagui MCP server not found at ${serverPath}. ` +
+      'Set the SUPERWAGUI_MCP_SERVER environment variable to the server entry path.',
   );
 }
 
 const storeRoot = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'superwagui-demo-'));
 
 const child = spawn(process.execPath, [serverPath], { stdio: ['pipe', 'pipe', 'pipe'] });
-child.stderr.on('data', () => {}); // server logs "[wagui-mcp] listening on stdio" to stderr
+child.stderr.on('data', () => {}); // server logs "[superwagui-mcp] listening on stdio" to stderr
 
 const rl = createInterface({ input: child.stdout });
 const pending = new Map(); // id -> {resolve, reject}
@@ -119,8 +119,8 @@ async function main() {
   console.log(`store root: ${storeRoot}`);
 
   // Round 1: open store
-  const open = toolPayload(await callTool('wg_store_open', { root: storeRoot, create: true }));
-  assert(open.ok === true, 'wg_store_open returned ok:true');
+  const open = toolPayload(await callTool('swg_store_open', { root: storeRoot, create: true }));
+  assert(open.ok === true, 'swg_store_open returned ok:true');
   assert(open.specCount === 0, 'fresh store has specCount 0');
 
   // Round 2: upsert two specs
@@ -129,28 +129,28 @@ async function main() {
     ['demo.auth.lockout', '連續失敗後帳號鎖定'],
   ]) {
     const up = toolPayload(
-      await callTool('wg_spec_upsert', {
+      await callTool('swg_spec_upsert', {
         node: specNode(id, title, 'generated'),
         note: 'phase2 demo',
       }),
     );
-    assert(up.created === true, `wg_spec_upsert ${id} created:true`);
+    assert(up.created === true, `swg_spec_upsert ${id} created:true`);
   }
 
   // Round 3: query by status
-  const queryResult = await callTool('wg_spec_query', { status: ['generated'] });
+  const queryResult = await callTool('swg_spec_query', { status: ['generated'] });
   const nodes = toolPayload(queryResult);
-  assert(Array.isArray(nodes) && nodes.length >= 2, 'wg_spec_query returned >=2 nodes');
+  assert(Array.isArray(nodes) && nodes.length >= 2, 'swg_spec_query returned >=2 nodes');
   const ids = new Set(nodes.map((n) => n.id));
   assert(ids.has('demo.auth.login') && ids.has('demo.auth.lockout'), 'both demo ids present in query result');
 
   // Round 4 (negative): store must reject illegal nodes — hard-track enforcement.
-  const badId = await callTool('wg_spec_upsert', {
+  const badId = await callTool('swg_spec_upsert', {
     node: specNode('Auth.Login', '壞 id 必須被拒', 'generated'),
   });
   assert(badId.isError === true, `硬軌確認：store 拒绝了非法 id（isError:true, ${badId.content?.[0]?.text?.slice(0, 80) ?? ''}）`);
 
-  const confirmedNoSource = await callTool('wg_spec_upsert', {
+  const confirmedNoSource = await callTool('swg_spec_upsert', {
     node: specNode('demo.auth.confirmed-no-source', '無 citation 不得 confirmed', 'confirmed'),
   });
   assert(
@@ -159,7 +159,7 @@ async function main() {
   );
 
   // Re-query to confirm the negative cases left no residue.
-  const after = toolPayload(await callTool('wg_spec_query', { status: ['generated'] }));
+  const after = toolPayload(await callTool('swg_spec_query', { status: ['generated'] }));
   assert(after.length === 2, 'rejected nodes left no residue (still exactly 2 generated specs)');
 
   console.log('PHASE2 DEMO PASS');
