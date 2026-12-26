@@ -820,6 +820,102 @@ describe('seed CLI', () => {
       cleanup();
     }
   });
+
+  // ── M2 regressions: seed robustness ──
+
+  it('rejects candidate ids SpecNodeSchema would refuse, before writing anything', () => {
+    const { dir: repo, cleanup } = makeCodeRepo();
+    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    try {
+      const add = scanFactsFor(repo, 'add');
+      const candidates = [
+        {
+          id: 'My Spec!!',
+          type: 'requirement',
+          ears: 'event',
+          statement: 'THE SYSTEM SHALL reject this id.',
+          sources: [{ path: 'calc.js', startLine: add.startLine, endLine: add.endLine, digest: add.digest }],
+        },
+      ];
+      const file = writeJson(repo, 'candidates.json', candidates);
+      const { stdout, status } = runCli(['seed', file, '--store', storeRoot, '--repo', repo], process.cwd());
+      expect(status).toBe(1);
+      expect(stdout).toContain('invalid candidate id: "My Spec!!"');
+      expect(existsSync(join(storeRoot, 'specs'))).toBe(false);
+    } finally {
+      cleanup();
+      rmSync(storeRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('never silently reverts a confirmed spec on re-seed', () => {
+    const { dir: repo, cleanup } = makeCodeRepo();
+    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    try {
+      const add = scanFactsFor(repo, 'add');
+      const good = {
+        id: 'req.calc.add',
+        type: 'requirement',
+        ears: 'event',
+        statement: 'WHEN add is called WITH two numbers THE SYSTEM SHALL return their sum.',
+        sources: [{ path: 'calc.js', startLine: add.startLine, endLine: add.endLine, digest: add.digest }],
+      };
+      const file = writeJson(repo, 'candidates.json', [good]);
+      expect(runCli(['seed', file, '--store', storeRoot, '--repo', repo], process.cwd()).status).toBe(0);
+      const store = SpecStore.open(storeRoot, { sourceRoot: repo });
+      store.transition('req.calc.add', 'confirmed', { by: 'alice', note: 'approved' });
+      store.close();
+      // Re-seed with a now-broken citation: the demotion to unknown must not
+      // happen silently (confirmed -> unknown is also an illegal transition).
+      const broken = { ...good, sources: [{ ...good.sources[0], digest: 'deadbeef' }] };
+      const file2 = writeJson(repo, 'candidates2.json', [broken]);
+      const { stdout, status } = runCli(['seed', file2, '--store', storeRoot, '--repo', repo], process.cwd());
+      expect(status).toBe(0);
+      expect(stdout).toContain('skipped req.calc.add: confirmed');
+      expect(stdout).toContain('1 skipped (confirmed)');
+      const after = SpecStore.open(storeRoot, { sourceRoot: repo });
+      expect(after.list().find((f) => f.node.id === 'req.calc.add')!.node.status).toBe('confirmed');
+      after.close();
+      // With an explicit --force the re-seed proceeds but the illegal
+      // confirmed -> unknown transition is reported, not crashed on.
+      const { stdout: forced, status: forcedStatus } = runCliFull(
+        ['seed', file2, '--store', storeRoot, '--repo', repo, '--force'],
+        process.cwd(),
+      );
+      expect(forcedStatus).toBe(1);
+      expect(forced).toContain('seed failed req.calc.add:');
+      expect(forced).not.toContain('SpecStoreError');
+    } finally {
+      cleanup();
+      rmSync(storeRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('reports store open failures without a stack trace', () => {
+    const { dir: repo, cleanup } = makeCodeRepo();
+    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    try {
+      writeFileSync(join(storeRoot, 'specs'), 'x'); // a file where the store dir is needed
+      const add = scanFactsFor(repo, 'add');
+      const candidates = [
+        {
+          id: 'req.calc.add',
+          type: 'requirement',
+          ears: 'event',
+          statement: 'WHEN add is called THE SYSTEM SHALL return their sum.',
+          sources: [{ path: 'calc.js', startLine: add.startLine, endLine: add.endLine, digest: add.digest }],
+        },
+      ];
+      const file = writeJson(repo, 'candidates.json', candidates);
+      const { stderr, status } = runCliFull(['seed', file, '--store', storeRoot, '--repo', repo], process.cwd());
+      expect(status).toBe(1);
+      expect(stderr).toContain('seed failed:');
+      expect(stderr).not.toContain('    at '); // no stack trace
+    } finally {
+      cleanup();
+      rmSync(storeRoot, { recursive: true, force: true });
+    }
+  });
 });
 
 // ── Phase 6: review queue (list / confirm / reject) ────────────────────────

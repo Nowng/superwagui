@@ -10,7 +10,7 @@
 //        npx tsx packages/orchestration/src/cli.ts record plan --file <plan.json> [--store <root>]
 //        npx tsx packages/orchestration/src/cli.ts record review --by <who>
 //        npx tsx packages/orchestration/src/cli.ts scan <repo> [--out <facts.json>]
-//        npx tsx packages/orchestration/src/cli.ts seed <candidates.json> --store <root> [--repo <repoRoot>] [--by <who>]
+//        npx tsx packages/orchestration/src/cli.ts seed <candidates.json> --store <root> [--repo <repoRoot>] [--by <who>] [--force]
 //        npx tsx packages/orchestration/src/cli.ts review list [--store <root>] [--status <status>] [--limit <n>]
 //        npx tsx packages/orchestration/src/cli.ts review confirm <id> --store <root> [--repo <repoRoot>] --by <who> [--note <text>]
 //        npx tsx packages/orchestration/src/cli.ts review reject <id> --store <root> --by <who> --note <reason>
@@ -66,7 +66,7 @@ usage: sw <subcommand> [args]
   advance <STATE>                    advance pipeline state (gates enforced)
   record design|specs|plan|review    record upstream decisions
   scan <repo> [--out <facts.json>]   extract code facts
-  seed <candidates.json> --store <r> [--repo <r>] [--by <who>]
+  seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
   fastpath --by <who> --reason <text> [--store <r>] [--scope <f,f>]
@@ -675,23 +675,68 @@ function runSeed(args: string[]): void {
     process.exit(1);
   }
   const report = seedCandidates(candidates, repoRoot);
-  const store = SpecStore.open(storeRoot, { create: true, sourceRoot: repoRoot });
+  // M2 fix: reject candidate ids that SpecNodeSchema would refuse (pattern
+  // duplicated from packages/spec-core/src/models/spec.ts SpecNodeSchema.id —
+  // orchestration must not modify spec-core). Fail before any write.
+  const idPattern = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
+  const badIds = report.seeded.map((s) => s.node.id).filter((id) => !idPattern.test(id));
+  if (badIds.length > 0) {
+    for (const id of badIds) {
+      process.stdout.write(`invalid candidate id: "${id}" — spec ids must match ${idPattern}\n`);
+    }
+    process.exit(1);
+  }
+  let store;
+  try {
+    store = SpecStore.open(storeRoot, { create: true, sourceRoot: repoRoot });
+  } catch (error) {
+    process.stderr.write(`seed failed: ${(error as Error).message}\n`);
+    process.exit(1);
+  }
   const by = (flags['by'] ?? '').trim();
+  const force = flags['force'] !== undefined;
   let underReview = 0;
   let unknown = 0;
+  let skipped = 0;
+  let failed = 0;
   for (const seeded of report.seeded) {
-    const { created } = store.upsert(seeded.node, {
-      body: seeded.candidate.statement,
-      ...(by ? { by } : {}),
-    });
-    if (seeded.status === 'under_review') underReview++;
-    else unknown++;
-    const detail = seeded.verified ? '' : ' (unverified citation)';
-    process.stdout.write(`${created ? 'seeded' : 'updated'} ${seeded.node.id}: ${seeded.status}${detail}\n`);
+    // M2 fix: a mechanical re-run must never silently revert a human's
+    // confirmation. confirmed specs are skipped unless --force is explicit.
+    const existing = store.get(seeded.node.id);
+    if (existing?.status === 'confirmed' && !force) {
+      skipped++;
+      process.stdout.write(
+        `skipped ${seeded.node.id}: confirmed — not re-seeded (use the review flow to change it, or pass --force)\n`,
+      );
+      continue;
+    }
+    if (existing?.status === 'confirmed') {
+      process.stdout.write(`force re-seed ${seeded.node.id}: confirmed -> ${seeded.status}\n`);
+    }
+    try {
+      const { created } = store.upsert(seeded.node, {
+        body: seeded.candidate.statement,
+        ...(by ? { by } : {}),
+      });
+      if (seeded.status === 'under_review') underReview++;
+      else unknown++;
+      const detail = seeded.verified ? '' : ' (unverified citation)';
+      process.stdout.write(`${created ? 'seeded' : 'updated'} ${seeded.node.id}: ${seeded.status}${detail}\n`);
+    } catch (error) {
+      // M2 fix: store failures (illegal transition, invalid node) are reported
+      // per candidate and never crash with a raw stack trace.
+      failed++;
+      process.stdout.write(`seed failed ${seeded.node.id}: ${(error as Error).message}\n`);
+    }
   }
+  const extras = [
+    skipped > 0 ? `${skipped} skipped (confirmed)` : '',
+    failed > 0 ? `${failed} failed` : '',
+  ].filter(Boolean);
   process.stdout.write(
-    `seed: ${report.passed}/${report.total} citation-verified; ${underReview} under_review, ${unknown} unknown\n`,
+    `seed: ${report.passed}/${report.total} citation-verified; ${underReview} under_review, ${unknown} unknown${extras.length > 0 ? `; ${extras.join(', ')}` : ''}\n`,
   );
+  if (failed > 0) process.exit(1);
 }
 
 function runReview(args: string[]): void {
