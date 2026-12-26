@@ -46,5 +46,20 @@ Checkboxes mirror `docs/specs/09-ACCEPTANCE-CRITERIA.md`.
 - [x] 有單元測試覆蓋狀態轉換與 gate
 - [x] 測試全部通過
 
-### Phase 2–7
+### Phase 2 — spec store integration (wagui)
+- [x] 能開啟 / 使用 Spec Store（整合 wagui 能力）
+- [x] `sw-bind-design-to-specs`：產出非空 `spec_ids[]`；失敗有明確錯誤訊息
+- [x] `sw-plan-with-specs`：每個 task 含 `spec_ids`；缺少時驗證失敗
+- [x] 狀態機在 SPEC_BINDING / PLANNING 階段使用上述能力（`plan_has_spec_ids` gate 改走 `validatePlanBinding`）
+- [x] 自動化測試＋可重複腳本示範「design → specs → plan」（vitest＋`scripts/phase2-demo.mjs` 真實 MCP 往返）
+- [x] 測試全部通過
+
+Phase 2 deliverables:
+- `packages/orchestration/src/spec-binding.ts` — design→spec draft 驗證層（id/枚舉/confidence 檢查、`validatePlanBinding`）
+- `packages/orchestration/src/cli.ts` — `validate-specs` / `validate-plan` 子命令（硬軌驗證入口）
+- `packages/skills/sw-bind-design-to-specs/`、`packages/skills/sw-plan-with-specs/` — 兩個 skill 契約
+- `scripts/phase2-demo.mjs` — 對 wagui MCP server 的可重複 demo（open store → upsert → query → 負例拒絕）
+- 策略註記：wagui core state machine 與 `confirmed` citation-verified gate 未修改（Approach C）；demo 負例證實 store 會拒絕非法 id 與無 citation 的 `confirmed`（硬軌）。
+
+### Phase 3–7
 Not started. See `docs/specs/08-IMPLEMENTATION-PHASES.md`.
