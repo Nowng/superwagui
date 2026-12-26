@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -b packages/core packages/orchestration"
+    "typecheck": "tsc -b packages/core packages/orchestration && tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
     "typescript": "~5.7.0",
