@@ -14,6 +14,8 @@
 //        npx tsx packages/orchestration/src/cli.ts review list [--store <root>] [--status <status>] [--limit <n>]
 //        npx tsx packages/orchestration/src/cli.ts review confirm <id> --store <root> [--repo <repoRoot>] --by <who> [--note <text>]
 //        npx tsx packages/orchestration/src/cli.ts review reject <id> --store <root> --by <who> --note <reason>
+//        npx tsx packages/orchestration/src/cli.ts coverage --store <root> --facts <facts.json> [--module <m>] [--kind <k>]
+//        npx tsx packages/orchestration/src/cli.ts dossier --store <root> --out <dir> [--format md|html|both]
 // Loads .superwagui/session.json from the current working directory; with no
 // session file, reports a fresh IDLE pipeline.
 import { execFileSync } from 'node:child_process';
@@ -24,6 +26,8 @@ import {
   SpecStoreError,
   StatusSchema,
   checkDrift,
+  computeCoverage,
+  exportDossier,
   loadFacts,
   looksLikeCodeRoot,
   parseCandidates,
@@ -116,8 +120,16 @@ function main(argv: string[]): void {
     runReview(argv.slice(1));
     return;
   }
+  if (subcommand === 'coverage') {
+    runCoverage(argv.slice(1));
+    return;
+  }
+  if (subcommand === 'dossier') {
+    runDossier(argv.slice(1));
+    return;
+  }
   process.stderr.write(
-    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", "advance", "record", "scan", "seed", or "review"\n`,
+    `unknown subcommand: ${subcommand ?? '(none)'} — expected "status", "validate-specs", "validate-plan", "verify", "override", "advance", "record", "scan", "seed", "review", "coverage", or "dossier"\n`,
   );
   process.exit(2);
 }
@@ -560,6 +572,82 @@ function runReview(args: string[]): void {
       ? `confirmed: ${id} by=${by}\n`
       : `rejected: ${id} → unknown by=${by}\n`,
   );
+}
+
+const COVERAGE_KINDS = ['function', 'macro', 'class'] as const;
+
+function runCoverage(args: string[]): void {
+  const { flags } = parseFlags(args);
+  const storeRoot = flags['store'];
+  const factsPath = flags['facts'];
+  if (!storeRoot || !factsPath) {
+    process.stderr.write('coverage requires --store <root> and --facts <facts.json>\n');
+    process.exit(2);
+  }
+  const kind = flags['kind'];
+  if (kind !== undefined && !(COVERAGE_KINDS as readonly string[]).includes(kind)) {
+    process.stderr.write(`invalid --kind value: ${kind} (expected function, macro, or class)\n`);
+    process.exit(2);
+  }
+  let facts;
+  try {
+    facts = loadFacts(factsPath);
+  } catch (error) {
+    process.stderr.write(`coverage failed: ${(error as Error).message}\n`);
+    process.exit(1);
+  }
+  let store;
+  try {
+    store = SpecStore.open(storeRoot);
+  } catch (error) {
+    process.stderr.write(`${(error as Error).message}\n`);
+    process.exit(1);
+  }
+  const report = computeCoverage(facts.facts, store.list().map((f) => f.node), {
+    ...(flags['module'] !== undefined ? { module: flags['module'] } : {}),
+    ...(kind !== undefined ? { kind: kind as (typeof COVERAGE_KINDS)[number] } : {}),
+  });
+  process.stdout.write(
+    `coverage: covered ${report.covered} / denominator ${report.denominator} (${report.gaps.length} gap(s))\n`,
+  );
+  for (const gap of report.gaps.slice(0, 10)) {
+    process.stdout.write(`gap: ${gap.path}:${gap.startLine}-${gap.endLine} ${gap.name} (${gap.kind})\n`);
+  }
+  if (report.gaps.length > 10) {
+    process.stdout.write(`... and ${report.gaps.length - 10} more gap(s)\n`);
+  }
+  for (const [mod, counts] of Object.entries(report.byModule)) {
+    process.stdout.write(`byModule: ${mod} ${counts.covered}/${counts.total}\n`);
+  }
+  if (report.warning) {
+    process.stdout.write(`warning: ${report.warning}\n`);
+  }
+}
+
+function runDossier(args: string[]): void {
+  const { flags } = parseFlags(args);
+  const storeRoot = flags['store'];
+  const outDir = flags['out'];
+  if (!storeRoot || !outDir) {
+    process.stderr.write('dossier requires --store <root> and --out <dir>\n');
+    process.exit(2);
+  }
+  const format = flags['format'] ?? 'both';
+  if (format !== 'md' && format !== 'html' && format !== 'both') {
+    process.stderr.write(`invalid --format value: ${format} (expected md, html, or both)\n`);
+    process.exit(2);
+  }
+  let result;
+  try {
+    result = exportDossier(storeRoot, { outDir, format });
+  } catch (error) {
+    process.stderr.write(`dossier failed: ${(error as Error).message}\n`);
+    process.exit(1);
+  }
+  process.stdout.write(`dossier: ${result.outputs.length} file(s) written to ${outDir}\n`);
+  for (const file of result.outputs) {
+    process.stdout.write(`output: ${file}\n`);
+  }
 }
 
 main(process.argv.slice(2));

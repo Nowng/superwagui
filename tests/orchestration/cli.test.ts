@@ -999,3 +999,88 @@ describe('review CLI', () => {
     }
   });
 });
+
+describe('coverage CLI', () => {
+  it('reports covered functions and gaps for a seeded store', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    const factsPath = join(repo, 'facts', 'facts.json');
+    try {
+      scanRepo({ repoRoot: repo, outPath: factsPath });
+      const { stdout, status } = runCli(
+        ['coverage', '--store', storeRoot, '--facts', factsPath],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      expect(stdout).toContain('coverage: covered 1 / denominator 2 (1 gap(s))');
+      expect(stdout).toContain('gap: calc.js:5-7 sub (function)');
+      expect(stdout).toContain('byModule: calc.js 1/2');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 1 when the facts file is missing', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stderr, status } = runCliFull(
+        ['coverage', '--store', storeRoot, '--facts', join(storeRoot, 'nope.json')],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stderr).toContain('coverage failed');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 2 when --store or --facts is missing, or --kind is invalid', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const noStore = runCliFull(['coverage', '--facts', 'x.json'], dir);
+      expect(noStore.status).toBe(2);
+      expect(noStore.stderr).toContain('--store');
+      const noFacts = runCliFull(['coverage', '--store', dir], dir);
+      expect(noFacts.status).toBe(2);
+      expect(noFacts.stderr).toContain('--facts');
+      const badKind = runCliFull(['coverage', '--store', dir, '--facts', 'x.json', '--kind', 'nope'], dir);
+      expect(badKind.status).toBe(2);
+      expect(badKind.stderr).toContain('invalid --kind');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('dossier CLI', () => {
+  it('writes markdown and html outputs for a seeded store', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    const outDir = mkdtempSync(join(tmpdir(), 'sw-cli-dossier-'));
+    try {
+      const { stdout, status } = runCli(
+        ['dossier', '--store', storeRoot, '--out', outDir],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      expect(stdout).toContain('dossier:');
+      expect(existsSync(join(outDir, 'index.html'))).toBe(true);
+      expect(existsSync(join(outDir, 'dossier', 'index.md'))).toBe(true);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+      cleanup();
+    }
+  });
+
+  it('exits 2 for an invalid --format and exits 2 without --out', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const badFormat = runCliFull(['dossier', '--store', storeRoot, '--out', '/tmp/x', '--format', 'pdf'], process.cwd());
+      expect(badFormat.status).toBe(2);
+      expect(badFormat.stderr).toContain('invalid --format');
+      const noOut = runCliFull(['dossier', '--store', storeRoot], process.cwd());
+      expect(noOut.status).toBe(2);
+      expect(noOut.stderr).toContain('--out');
+    } finally {
+      cleanup();
+    }
+  });
+});
