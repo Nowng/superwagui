@@ -1,0 +1,23 @@
+[
+  {
+    "task_id": "T1",
+    "title": "slugify utility",
+    "files": ["slugify.js"],
+    "spec_ids": ["req.slugify.ascii"],
+    "verification": "manual review"
+  },
+  {
+    "task_id": "T2",
+    "title": "clamp utility",
+    "files": ["clamp.js"],
+    "spec_ids": ["req.clamp.bounds"],
+    "verification": "manual review"
+  },
+  {
+    "task_id": "T3",
+    "title": "retry helpers",
+    "files": ["retry.js"],
+    "spec_ids": ["req.retry.predicate", "req.retry.backoff"],
+    "verification": "manual review"
+  }
+]

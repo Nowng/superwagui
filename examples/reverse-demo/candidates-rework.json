@@ -1,0 +1,16 @@
+[
+  {
+    "id": "req.retry.backoff",
+    "type": "requirement",
+    "ears": "WHEN a function is run with withRetries, THE SYSTEM SHALL re-invoke it while shouldRetry holds.",
+    "statement": "withRetries runs fn and retries on error while shouldRetry permits; the final error is rethrown.",
+    "sources": [
+      {
+        "path": "retry.js",
+        "startLine": 6,
+        "endLine": 16,
+        "digest": "sha256:2ff3cf2715d96ebe306702303120b7716cd1654d7c667acbcbe15e1649a1d263"
+      }
+    ]
+  }
+]

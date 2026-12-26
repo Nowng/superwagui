@@ -1,0 +1,58 @@
+[
+  {
+    "id": "req.slugify.ascii",
+    "type": "requirement",
+    "ears": "WHEN the user invokes slugify WITH text, THE SYSTEM SHALL produce a lowercase ASCII kebab-case string.",
+    "statement": "The system converts text into a lowercase ASCII kebab-case slug, stripping diacritics and collapsing non-alphanumeric runs into single hyphens.",
+    "sources": [
+      {
+        "path": "slugify.js",
+        "startLine": 2,
+        "endLine": 9,
+        "digest": "sha256:e6fa8f0729ba7f99fc6f0381ebefd9e09863d40447fe61c24a44c33a97065560"
+      }
+    ]
+  },
+  {
+    "id": "req.clamp.bounds",
+    "type": "requirement",
+    "ears": "WHEN clamp is called with a value outside [min, max], THE SYSTEM SHALL return the nearest bound.",
+    "statement": "Clamp restricts a number into an inclusive range; min > max is rejected with a RangeError.",
+    "sources": [
+      {
+        "path": "clamp.js",
+        "startLine": 2,
+        "endLine": 5,
+        "digest": "sha256:db4d4dc0dc7d29deacab5615e790347240bcb0df15e2e615f38f42fa0a0209b9"
+      }
+    ]
+  },
+  {
+    "id": "req.retry.predicate",
+    "type": "requirement",
+    "ears": "WHEN an attempt fails, THE SYSTEM SHALL decide retry from attempt count and the error retryable flag.",
+    "statement": "shouldRetry returns true while attempts remain and the error is not marked retryable:false.",
+    "sources": [
+      {
+        "path": "retry.js",
+        "startLine": 2,
+        "endLine": 4,
+        "digest": "sha256:d6acba3286dc6e5dfc72188075d79a0837b50055a1593bf8c71024bffd981f21"
+      }
+    ]
+  },
+  {
+    "id": "req.retry.backoff",
+    "type": "requirement",
+    "ears": "WHEN a function is run with withRetries, THE SYSTEM SHALL re-invoke it while shouldRetry holds.",
+    "statement": "withRetries runs fn and retries on error while shouldRetry permits; the final error is rethrown.",
+    "sources": [
+      {
+        "path": "retry.js",
+        "startLine": 6,
+        "endLine": 16,
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    ]
+  }
+]
