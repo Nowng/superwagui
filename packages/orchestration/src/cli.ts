@@ -95,7 +95,6 @@ usage: sw <subcommand> [args]
   seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
-                                     record a fast-path decision (strict criteria, audit)
   coverage --store <r> [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
   dossier --store <r> --out <dir>    export the spec store as a dossier
   doctor [--store <r>] [--repo <r>] [--facts <f>]  diagnose session/store/facts health
