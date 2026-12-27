@@ -786,8 +786,8 @@ describe('scan CLI', () => {
       const { stdout, status } = runCli(['scan', dir], process.cwd());
       expect(status).toBe(0);
       expect(stdout).toMatch(/scan: 1 file\(s\), \d+ fact\(s\)/);
-      expect(stdout).toContain(`facts written: ${join(dir, 'facts', 'facts.json')}`);
-      expect(existsSync(join(dir, 'facts', 'facts.json'))).toBe(true);
+      expect(stdout).toContain(`facts written: ${join(dir, '.superwagui', 'facts.json')}`);
+      expect(existsSync(join(dir, '.superwagui', 'facts.json'))).toBe(true);
     } finally {
       cleanup();
     }
@@ -1124,9 +1124,26 @@ describe('review CLI', () => {
   });
 
   it('rejects confirm when citations do not resolve against the store root', () => {
-    const { storeRoot, cleanup } = seedDemoStore();
+    const { dir: repo, cleanup: cleanupRepo } = makeCodeRepo();
+    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-review-'));
     try {
-      // No --repo: sourceRoot defaults to the store root, so calc.js is missing.
+      const add = scanFactsFor(repo, 'add');
+      const candidates = [
+        {
+          id: 'req.calc.add',
+          type: 'requirement',
+          ears: 'event',
+          statement: 'WHEN add is called WITH two numbers THE SYSTEM SHALL return their sum.',
+          sources: [{ path: 'calc.js', startLine: add.startLine, endLine: add.endLine, digest: add.digest }],
+        },
+      ];
+      const file = writeJson(repo, 'candidates.json', candidates);
+      // Seed WITHOUT --repo: nothing is persisted, so the store root itself
+      // is the sourceRoot (W-2) — calc.js is missing there and confirm must
+      // be rejected. (Stores seeded WITH --repo keep resolving against the
+      // persisted repo; that is the intended W-2 behavior.)
+      const seeded = runCli(['seed', file, '--store', storeRoot], process.cwd());
+      expect(seeded.status).toBe(0);
       const { stdout, status } = runCli(
         ['review', 'confirm', 'req.calc.add', '--store', storeRoot, '--by', 'alice'],
         process.cwd(),
@@ -1134,7 +1151,8 @@ describe('review CLI', () => {
       expect(status).toBe(1);
       expect(stdout).toContain('confirm rejected');
     } finally {
-      cleanup();
+      cleanupRepo();
+      rmSync(storeRoot, { recursive: true, force: true });
     }
   });
 
