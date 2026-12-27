@@ -1,9 +1,9 @@
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defaultFactsPath, factsAreStale, legacyFactsPath, loadFacts, newestSourceMtime, resolveFactsPath, scanRepo } from "../scan.js";
+import { defaultFactsPath, factsAreStale, factsMigrationHint, legacyFactsPath, loadFacts, newestSourceMtime, scanRepo } from "../scan.js";
 
 const FIXTURE_SRC = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "scan-repo");
 
@@ -99,23 +99,28 @@ describe("newestSourceMtime / factsAreStale", () => {
   });
 });
 
-describe("resolveFactsPath", () => {
-  it("prefers the current default when it exists", () => {
+describe("factsMigrationHint", () => {
+  it("returns null when the current default exists, even if legacy also exists", () => {
     mkdirSync(join(repo, ".superwagui"), { recursive: true });
     writeFileSync(defaultFactsPath(repo), "{}");
     mkdirSync(join(repo, "facts"), { recursive: true });
     writeFileSync(legacyFactsPath(repo), "{}");
-    expect(resolveFactsPath(repo)).toBe(defaultFactsPath(repo));
+    expect(factsMigrationHint(repo, "sw scan")).toBeNull();
   });
 
-  it("falls back to the legacy facts/facts.json when the current default is missing", () => {
+  it("returns null when neither location exists", () => {
+    expect(factsMigrationHint(repo, "sw scan")).toBeNull();
+  });
+
+  it("recommends the scan command when only the legacy file exists, leaving it untouched", () => {
     mkdirSync(join(repo, "facts"), { recursive: true });
-    writeFileSync(legacyFactsPath(repo), "{}");
-    expect(resolveFactsPath(repo)).toBe(legacyFactsPath(repo));
-  });
-
-  it("returns the current default when neither location exists", () => {
-    expect(resolveFactsPath(repo)).toBe(defaultFactsPath(repo));
+    writeFileSync(legacyFactsPath(repo), '{"legacy":true}');
+    const hint = factsMigrationHint(repo, "sw scan /repo");
+    expect(hint).toContain("legacy facts/facts.json found");
+    expect(hint).toContain("sw scan /repo");
+    expect(hint).toContain(".superwagui/facts.json");
+    // not read, not moved: the legacy file is exactly as it was
+    expect(readFileSync(legacyFactsPath(repo), "utf8")).toBe('{"legacy":true}');
     expect(existsSync(defaultFactsPath(repo))).toBe(false);
   });
 });

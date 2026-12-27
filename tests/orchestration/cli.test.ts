@@ -879,7 +879,7 @@ function makeCodeRepo(): { dir: string; cleanup: () => void } {
 }
 
 function scanFactsFor(repo: string, name: string): { startLine: number; endLine: number; digest: string } {
-  const out = join(repo, 'facts', 'facts.json');
+  const out = join(repo, '.superwagui', 'facts.json');
   scanRepo({ repoRoot: repo, outPath: out });
   const facts = JSON.parse(readFileSync(out, 'utf8')).facts as {
     kind: string; name: string; startLine: number; endLine: number; digest: string;
@@ -1350,7 +1350,7 @@ describe('review CLI', () => {
 describe('coverage CLI', () => {
   it('reports covered functions and gaps for a seeded store', () => {
     const { repo, storeRoot, cleanup } = seedDemoStore();
-    const factsPath = join(repo, 'facts', 'facts.json');
+    const factsPath = join(repo, '.superwagui', 'facts.json');
     try {
       scanRepo({ repoRoot: repo, outPath: factsPath });
       const { stdout, status } = runCli(
@@ -1414,9 +1414,9 @@ describe('coverage CLI', () => {
     const { repo, storeRoot, cleanup } = seedDemoStore();
     const other = mkdtempSync(join(tmpdir(), 'sw-cli-cov-'));
     try {
-      // Legacy facts location: resolution via the persisted sourceRoot must
-      // fall back to facts/facts.json (W-8/W-9 pattern).
-      scanRepo({ repoRoot: repo, outPath: join(repo, 'facts', 'facts.json') });
+      // v1.1 WS0: facts resolve ONLY at the current default under the
+      // persisted sourceRoot — the legacy fallback is retired.
+      scanRepo({ repoRoot: repo, outPath: join(repo, '.superwagui', 'facts.json') });
       const viaPersisted = runCli(['coverage', '--store', storeRoot], process.cwd());
       expect(viaPersisted.status).toBe(0);
       // --repo pointing at a repo without any facts file → loud failure.
@@ -1614,7 +1614,7 @@ describe('sw doctor CLI', () => {
     const { dir: repo, cleanup } = makeCodeRepo();
     const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
     try {
-      scanRepo({ repoRoot: repo, outPath: join(repo, 'facts', 'facts.json') });
+      scanRepo({ repoRoot: repo, outPath: join(repo, '.superwagui', 'facts.json') });
       const fresh = runCli(['doctor', '--repo', repo], dir);
       expect(fresh.stdout).toContain('OK   facts:');
       expect(fresh.stdout).not.toContain('may be stale');
@@ -1622,6 +1622,25 @@ describe('sw doctor CLI', () => {
       const stale = runCli(['doctor', '--repo', repo], dir);
       expect(stale.stdout).toContain('may be stale');
       expect(stale.status).toBe(0);
+    } finally {
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prints a migration hint when only the legacy facts file exists (v1.1 WS0)', () => {
+    const { dir: repo, cleanup } = makeCodeRepo();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      mkdirSync(join(repo, 'facts'), { recursive: true });
+      writeFileSync(join(repo, 'facts', 'facts.json'), '{"generatedAt":"2026-01-01T00:00:00.000Z","fileCount":0,"facts":[]}');
+      const { stdout, status } = runCli(['doctor', '--repo', repo], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('WARN facts: legacy facts/facts.json found');
+      expect(stdout).toContain('sw scan');
+      // the legacy file is recommended-for-migration, never read or moved
+      expect(readFileSync(join(repo, 'facts', 'facts.json'), 'utf8')).toContain('2026-01-01');
+      expect(existsSync(join(repo, '.superwagui', 'facts.json'))).toBe(false);
     } finally {
       cleanup();
       rmSync(dir, { recursive: true, force: true });

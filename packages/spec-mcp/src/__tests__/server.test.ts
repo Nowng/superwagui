@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -766,10 +766,10 @@ describe("swg_check_drift stale-facts rescan (B-3)", () => {
   it("serves fresh facts as-is and reports clean", async () => {
     const root = mkdtempSync(join(tmpdir(), "wagui-drift-fresh-"));
     await setupStore(root);
-    mkdirSync(join(root, "facts"));
+    mkdirSync(join(root, ".superwagui"), { recursive: true });
     // Facts captured from the CURRENT widget.c; sources are not newer than
     // the facts file → no rescan, digest-match → clean.
-    writeFileSync(join(root, "facts", "facts.json"), JSON.stringify(makeFactsFile(root)));
+    writeFileSync(join(root, ".superwagui", "facts.json"), JSON.stringify(makeFactsFile(root)));
     const res = await callJson("swg_check_drift", { root });
     expect(res.drift).toHaveLength(0);
     expect(res.clean).toBe(1);
@@ -778,9 +778,9 @@ describe("swg_check_drift stale-facts rescan (B-3)", () => {
   it("rescans stale facts and reports the in-place edit as changed", async () => {
     const root = mkdtempSync(join(tmpdir(), "wagui-drift-stale-"));
     await setupStore(root);
-    mkdirSync(join(root, "facts"));
+    mkdirSync(join(root, ".superwagui"), { recursive: true });
     // Facts captured from the ORIGINAL widget.c content.
-    writeFileSync(join(root, "facts", "facts.json"), JSON.stringify(makeFactsFile(root)));
+    writeFileSync(join(root, ".superwagui", "facts.json"), JSON.stringify(makeFactsFile(root)));
     // In-place edit: same line count, different content. Without the B-3
     // rescan the stale facts would still digest-match and drift would
     // wrongly report clean.
@@ -790,6 +790,23 @@ describe("swg_check_drift stale-facts rescan (B-3)", () => {
     const res = await callJson("swg_check_drift", { root });
     expect(res.drift).toHaveLength(1);
     expect(res.drift[0].kind).toBe("changed");
+  });
+
+  it("surfaces a migration hint when only the legacy facts file exists (v1.1 WS0)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "wagui-legacy-hint-"));
+    try {
+      await setupStore(root);
+      mkdirSync(join(root, "facts"));
+      writeFileSync(join(root, "facts", "facts.json"), JSON.stringify(makeFactsFile(root)));
+      const res = await callJson("swg_check_drift", { root });
+      expect(res.migrationHint).toContain("swg_scan");
+      expect(res.migrationHint).toContain("legacy facts/facts.json found");
+      // the legacy file is recommended-for-migration, never read or moved
+      expect(existsSync(join(root, "facts", "facts.json"))).toBe(true);
+      expect(JSON.parse(readFileSync(join(root, "facts", "facts.json"), "utf8")).fileCount).toBe(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("resolves default facts from the source root, not the store dir (W-9)", async () => {

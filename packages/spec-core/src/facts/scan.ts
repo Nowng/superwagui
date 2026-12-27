@@ -39,16 +39,16 @@ export function legacyFactsPath(repoRoot: string): string {
 }
 
 /**
- * Resolve which facts file READERS (drift / coverage / doctor) should use:
- * the current default when it exists, else the legacy location when that
- * exists, else the current default (fresh scans write there).
+ * v1.1 WS0: migration hint for readers. Returns a human-readable hint when
+ * ONLY the legacy facts file exists (the current default is missing), telling
+ * the caller to run the given scan suggestion. The legacy file is never read
+ * or moved by the hint itself. Returns null when the current default exists
+ * or no legacy file is present.
  */
-export function resolveFactsPath(repoRoot: string): string {
-  const current = defaultFactsPath(repoRoot);
-  if (existsSync(current)) return current;
-  const legacy = legacyFactsPath(repoRoot);
-  if (existsSync(legacy)) return legacy;
-  return current;
+export function factsMigrationHint(repoRoot: string, scanSuggestion: string): string | null {
+  if (existsSync(defaultFactsPath(repoRoot))) return null;
+  if (!existsSync(legacyFactsPath(repoRoot))) return null;
+  return `legacy facts/facts.json found but .superwagui/facts.json is missing — run ${scanSuggestion} to migrate (the legacy file is left in place)`;
 }
 
 function toPosix(path: string): string {

@@ -12026,12 +12026,10 @@ function defaultFactsPath(repoRoot) {
 function legacyFactsPath(repoRoot) {
   return join3(repoRoot, "facts", "facts.json");
 }
-function resolveFactsPath(repoRoot) {
-  const current = defaultFactsPath(repoRoot);
-  if (existsSync3(current)) return current;
-  const legacy = legacyFactsPath(repoRoot);
-  if (existsSync3(legacy)) return legacy;
-  return current;
+function factsMigrationHint(repoRoot, scanSuggestion) {
+  if (existsSync3(defaultFactsPath(repoRoot))) return null;
+  if (!existsSync3(legacyFactsPath(repoRoot))) return null;
+  return `legacy facts/facts.json found but .superwagui/facts.json is missing \u2014 run ${scanSuggestion} to migrate (the legacy file is left in place)`;
 }
 function collectFiles(dir, repoRoot, excludes, acc) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -13623,8 +13621,7 @@ usage: sw <subcommand> [args]
   verify [--store <r>] [--repo <r>] [--test-cmd <cmd>] [--facts <f>]
                                      run tests + citations + drift gates
                                      (drift facts default: .superwagui/facts.json
-                                      under the store's source root, falling back
-                                      to the legacy facts/facts.json; missing or
+                                      under the store's source root; missing or
                                       stale facts trigger an automatic rescan)
   override <gate> --by <who> --reason <text>
                                      record a gate override (audit)
@@ -13634,7 +13631,6 @@ usage: sw <subcommand> [args]
   seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
-                                     record a fast-path decision (strict criteria, audit)
   coverage --store <r> [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
   dossier --store <r> --out <dir>    export the spec store as a dossier
   doctor [--store <r>] [--repo <r>] [--facts <f>]  diagnose session/store/facts health
@@ -13830,7 +13826,7 @@ function runDoctor(args) {
     process.exit(2);
   }
   let repoRoot = flags.repo ?? process.cwd();
-  let factsPath = flags.facts ?? resolveFactsPath(repoRoot);
+  let factsPath = flags.facts ?? defaultFactsPath(repoRoot);
   const lines = ["sw doctor \u2014 pipeline diagnostics"];
   let failures = 0;
   let warnings = 0;
@@ -13872,7 +13868,7 @@ function runDoctor(args) {
       const store = SpecStore.open(flags.store);
       if (!flags.repo) {
         repoRoot = store.sourceRoot;
-        if (!flags.facts) factsPath = resolveFactsPath(repoRoot);
+        if (!flags.facts) factsPath = defaultFactsPath(repoRoot);
       }
       const nodes = store.list().map((f) => f.node);
       const byStatus = /* @__PURE__ */ new Map();
@@ -13888,7 +13884,10 @@ function runDoctor(args) {
       fail(`store: cannot open ${flags.store} \u2014 ${error.message}`);
     }
   }
-  if (!existsSync7(factsPath)) {
+  const migrationHint = flags.facts ? null : factsMigrationHint(repoRoot, `\`sw scan ${repoRoot}\``);
+  if (migrationHint) {
+    warn(`facts: ${migrationHint}`);
+  } else if (!existsSync7(factsPath)) {
     warn(`facts: ${factsPath} missing \u2014 run \`sw scan ${repoRoot}\` if you need coverage/drift`);
   } else {
     try {
@@ -13968,7 +13967,12 @@ function runVerify(args) {
       }
       const nodes = store.list().map((f) => f.node);
       const explicitFacts = flags["facts"];
-      const factsPath = explicitFacts ? explicitFacts : resolveFactsPath(store.sourceRoot);
+      const factsPath = explicitFacts ? explicitFacts : defaultFactsPath(store.sourceRoot);
+      if (!explicitFacts) {
+        const hint = factsMigrationHint(store.sourceRoot, `\`sw scan ${store.sourceRoot}\``);
+        if (hint) process.stderr.write(`warning: ${hint}
+`);
+      }
       if (factsAreStale(store.sourceRoot, factsPath)) {
         if (!looksLikeCodeRoot(store.sourceRoot)) {
           return {
@@ -14416,7 +14420,13 @@ function runCoverage(args) {
 `);
     process.exit(1);
   }
-  const factsPath = flags["facts"] ?? resolveFactsPath(flags["repo"] ?? store.sourceRoot);
+  const factsRoot = flags["repo"] ?? store.sourceRoot;
+  const factsPath = flags["facts"] ?? defaultFactsPath(factsRoot);
+  if (!flags["facts"]) {
+    const hint = factsMigrationHint(factsRoot, `\`sw scan ${factsRoot}\``);
+    if (hint) process.stderr.write(`warning: ${hint}
+`);
+  }
   let facts;
   try {
     facts = loadFacts(factsPath);

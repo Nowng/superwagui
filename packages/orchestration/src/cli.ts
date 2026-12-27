@@ -32,11 +32,11 @@ import {
   defaultFactsPath,
   exportDossier,
   factsAreStale,
+  factsMigrationHint,
   loadFacts,
   looksLikeCodeRoot,
   newestSourceMtime,
   parseCandidates,
-  resolveFactsPath,
   scanRepo,
   verifyStoreSpecs,
 } from '@superwagui/spec-core';
@@ -84,8 +84,7 @@ usage: sw <subcommand> [args]
   verify [--store <r>] [--repo <r>] [--test-cmd <cmd>] [--facts <f>]
                                      run tests + citations + drift gates
                                      (drift facts default: .superwagui/facts.json
-                                      under the store's source root, falling back
-                                      to the legacy facts/facts.json; missing or
+                                      under the store's source root; missing or
                                       stale facts trigger an automatic rescan)
   override <gate> --by <who> --reason <text>
                                      record a gate override (audit)
@@ -311,12 +310,13 @@ function runDoctor(args: string[]): void {
     process.exit(2);
   }
   let repoRoot = flags.repo ?? process.cwd();
-  // W-8/W-9: resolve the current default first, legacy facts/ as fallback.
+  // v1.1 WS0: facts resolve ONLY at the current default — the legacy
+  // facts/facts.json fallback is retired (a migration hint is printed instead).
   // F5/W-2: once the store section below opens, a bare open honors the
   // persisted sourceRoot — repoRoot/factsPath are re-resolved against it so
   // `sw doctor --store X` checks the code root the store actually references
   // instead of silently falling back to cwd.
-  let factsPath = flags.facts ?? resolveFactsPath(repoRoot);
+  let factsPath = flags.facts ?? defaultFactsPath(repoRoot);
   const lines: string[] = ['sw doctor — pipeline diagnostics'];
   let failures = 0;
   let warnings = 0;
@@ -356,7 +356,7 @@ function runDoctor(args: string[]): void {
       // unless --repo explicitly overrides it.
       if (!flags.repo) {
         repoRoot = store.sourceRoot;
-        if (!flags.facts) factsPath = resolveFactsPath(repoRoot);
+        if (!flags.facts) factsPath = defaultFactsPath(repoRoot);
       }
       const nodes = store.list().map((f) => f.node);
       const byStatus = new Map<string, number>();
@@ -374,7 +374,12 @@ function runDoctor(args: string[]): void {
   }
 
   // facts
-  if (!existsSync(factsPath)) {
+  // v1.1 WS0: when only the legacy facts file exists, print a migration
+  // hint (recommending `sw scan`) without reading or moving the legacy file.
+  const migrationHint = flags.facts ? null : factsMigrationHint(repoRoot, `\`sw scan ${repoRoot}\``);
+  if (migrationHint) {
+    warn(`facts: ${migrationHint}`);
+  } else if (!existsSync(factsPath)) {
     warn(`facts: ${factsPath} missing — run \`sw scan ${repoRoot}\` if you need coverage/drift`);
   } else {
     try {
@@ -467,10 +472,15 @@ function runVerify(args: string[]): void {
       }
       const nodes = store.list().map((f) => f.node);
       // W-9: honour --facts; otherwise resolve the facts file against the
-      // store's source root (current default, legacy fallback) instead of
+      // store's source root (v1.1 WS0: current default only) instead of
       // the store directory.
       const explicitFacts = flags['facts'];
-      const factsPath = explicitFacts ? explicitFacts : resolveFactsPath(store.sourceRoot);
+      const factsPath = explicitFacts ? explicitFacts : defaultFactsPath(store.sourceRoot);
+      // v1.1 WS0: surface a migration hint when only the legacy facts file exists.
+      if (!explicitFacts) {
+        const hint = factsMigrationHint(store.sourceRoot, `\`sw scan ${store.sourceRoot}\``);
+        if (hint) process.stderr.write(`warning: ${hint}\n`);
+      }
       // B-3 fix: rescan when facts are missing OR stale — facts older than
       // the newest source file make digest checks pass against outdated
       // content (false negatives on in-place edits).
@@ -929,7 +939,13 @@ function runCoverage(args: string[]): void {
     process.stderr.write(`${(error as Error).message}\n`);
     process.exit(1);
   }
-  const factsPath = flags['facts'] ?? resolveFactsPath(flags['repo'] ?? store.sourceRoot);
+  const factsRoot = flags['repo'] ?? store.sourceRoot;
+  const factsPath = flags['facts'] ?? defaultFactsPath(factsRoot);
+  // v1.1 WS0: surface a migration hint when only the legacy facts file exists.
+  if (!flags['facts']) {
+    const hint = factsMigrationHint(factsRoot, `\`sw scan ${factsRoot}\``);
+    if (hint) process.stderr.write(`warning: ${hint}\n`);
+  }
   let facts;
   try {
     facts = loadFacts(factsPath);

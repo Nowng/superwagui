@@ -8,12 +8,13 @@ import {
   checkDrift,
   checkSourcePathPrefix,
   computeCoverage,
+  defaultFactsPath,
   exportDossier,
   factsAreStale,
+  factsMigrationHint,
   loadFacts,
   looksLikeCodeRoot,
   parseSpecNode,
-  resolveFactsPath,
   sampleForReview,
   scanRepo,
   scanWithExtractor,
@@ -303,7 +304,7 @@ export function createWaguiServer(): McpServer {
     {
       description:
         "Report spec coverage over function/macro facts: which facts no spec cites yet. " +
-          "factsPath defaults to the store's source-root .superwagui/facts.json (legacy facts/facts.json fallback); missing or stale facts trigger an automatic rescan.",
+          "factsPath defaults to the store's source-root .superwagui/facts.json; missing or stale facts trigger an automatic rescan — a legacy facts/facts.json alone surfaces a migration hint instead.",
       inputSchema: {
         root: z.string().min(1),
         module: z.string().optional(),
@@ -314,9 +315,12 @@ export function createWaguiServer(): McpServer {
     (args) => {
       try {
         const store = openStore(args.root);
-        // W-9: resolve against the source root (current default, legacy fallback)
-        // instead of the store directory.
-        const factsPath = args.factsPath ?? resolveFactsPath(store.sourceRoot);
+        // W-9: resolve against the source root (v1.1 WS0: current default only).
+        // v1.1 WS0: a legacy facts/facts.json alone surfaces a migration hint
+        // (recommend swg_scan); the legacy file is never read or moved.
+        const factsPath = args.factsPath ?? defaultFactsPath(store.sourceRoot);
+        const migrationHint = args.factsPath ? null : factsMigrationHint(store.sourceRoot, "swg_scan");
+        if (migrationHint) return text({ migrationHint });
         // B-3: rescan when facts are missing OR stale (source files newer
         // than the facts file) — stale facts hide in-place code edits.
         if (factsAreStale(store.sourceRoot, factsPath)) {
@@ -357,7 +361,7 @@ export function createWaguiServer(): McpServer {
     {
       description:
         "Compare spec source digests against current code; reports changed/moved/missing drift and unverifiable (empty-digest) sources. " +
-          "factsPath defaults to the store's source-root .superwagui/facts.json (legacy facts/facts.json fallback); missing or stale facts trigger an automatic rescan.",
+          "factsPath defaults to the store's source-root .superwagui/facts.json; missing or stale facts trigger an automatic rescan — a legacy facts/facts.json alone surfaces a migration hint instead.",
       inputSchema: {
         root: z.string().min(1),
         factsPath: z.string().optional(),
@@ -366,9 +370,12 @@ export function createWaguiServer(): McpServer {
     (args) => {
       try {
         const store = openStore(args.root);
-        // W-9: resolve against the source root (current default, legacy fallback)
-        // instead of the store directory.
-        const factsPath = args.factsPath ?? resolveFactsPath(store.sourceRoot);
+        // W-9: resolve against the source root (v1.1 WS0: current default only).
+        // v1.1 WS0: a legacy facts/facts.json alone surfaces a migration hint
+        // (recommend swg_scan); the legacy file is never read or moved.
+        const factsPath = args.factsPath ?? defaultFactsPath(store.sourceRoot);
+        const migrationHint = args.factsPath ? null : factsMigrationHint(store.sourceRoot, "swg_scan");
+        if (migrationHint) return text({ migrationHint });
         // B-3: rescan when facts are missing OR stale (source files newer
         // than the facts file) — stale facts hide in-place code edits.
         if (factsAreStale(store.sourceRoot, factsPath)) {

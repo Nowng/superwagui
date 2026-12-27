@@ -29617,12 +29617,10 @@ function defaultFactsPath(repoRoot) {
 function legacyFactsPath(repoRoot) {
   return join3(repoRoot, "facts", "facts.json");
 }
-function resolveFactsPath(repoRoot) {
-  const current2 = defaultFactsPath(repoRoot);
-  if (existsSync3(current2)) return current2;
-  const legacy = legacyFactsPath(repoRoot);
-  if (existsSync3(legacy)) return legacy;
-  return current2;
+function factsMigrationHint(repoRoot, scanSuggestion) {
+  if (existsSync3(defaultFactsPath(repoRoot))) return null;
+  if (!existsSync3(legacyFactsPath(repoRoot))) return null;
+  return `legacy facts/facts.json found but .superwagui/facts.json is missing \u2014 run ${scanSuggestion} to migrate (the legacy file is left in place)`;
 }
 function collectFiles(dir, repoRoot, excludes, acc) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -31007,7 +31005,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_coverage",
     {
-      description: "Report spec coverage over function/macro facts: which facts no spec cites yet. factsPath defaults to the store's source-root .superwagui/facts.json (legacy facts/facts.json fallback); missing or stale facts trigger an automatic rescan.",
+      description: "Report spec coverage over function/macro facts: which facts no spec cites yet. factsPath defaults to the store's source-root .superwagui/facts.json; missing or stale facts trigger an automatic rescan \u2014 a legacy facts/facts.json alone surfaces a migration hint instead.",
       inputSchema: {
         root: external_exports.string().min(1),
         module: external_exports.string().optional(),
@@ -31018,7 +31016,9 @@ function createWaguiServer() {
     (args) => {
       try {
         const store = openStore(args.root);
-        const factsPath = args.factsPath ?? resolveFactsPath(store.sourceRoot);
+        const factsPath = args.factsPath ?? defaultFactsPath(store.sourceRoot);
+        const migrationHint = args.factsPath ? null : factsMigrationHint(store.sourceRoot, "swg_scan");
+        if (migrationHint) return text({ migrationHint });
         if (factsAreStale(store.sourceRoot, factsPath)) {
           if (!looksLikeCodeRoot(store.sourceRoot)) {
             return text({
@@ -31053,7 +31053,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_check_drift",
     {
-      description: "Compare spec source digests against current code; reports changed/moved/missing drift and unverifiable (empty-digest) sources. factsPath defaults to the store's source-root .superwagui/facts.json (legacy facts/facts.json fallback); missing or stale facts trigger an automatic rescan.",
+      description: "Compare spec source digests against current code; reports changed/moved/missing drift and unverifiable (empty-digest) sources. factsPath defaults to the store's source-root .superwagui/facts.json; missing or stale facts trigger an automatic rescan \u2014 a legacy facts/facts.json alone surfaces a migration hint instead.",
       inputSchema: {
         root: external_exports.string().min(1),
         factsPath: external_exports.string().optional()
@@ -31062,7 +31062,9 @@ function createWaguiServer() {
     (args) => {
       try {
         const store = openStore(args.root);
-        const factsPath = args.factsPath ?? resolveFactsPath(store.sourceRoot);
+        const factsPath = args.factsPath ?? defaultFactsPath(store.sourceRoot);
+        const migrationHint = args.factsPath ? null : factsMigrationHint(store.sourceRoot, "swg_scan");
+        if (migrationHint) return text({ migrationHint });
         if (factsAreStale(store.sourceRoot, factsPath)) {
           if (!looksLikeCodeRoot(store.sourceRoot)) {
             return text({
