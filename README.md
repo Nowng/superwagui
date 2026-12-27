@@ -1,210 +1,337 @@
 # superwagui
-![image caption](image/icon.png)
-superwagui integrates two MIT-licensed tools into one enforced development pipeline:
 
-- **[superpowers](https://github.com/obra/superpowers)** — process discipline for coding agents (brainstorming → design → plan → TDD implement → review → verify → finish).
-- **[wagui](https://github.com/Nowng/wagui)** — spec-store truthfulness: EARS-style spec nodes mined from or written for code, with citation verification, lifecycle gating, and drift reports.
+![superwagui](image/icon.png)
 
-The idea: superpowers' process gates and wagui's spec store under a single
-orchestration pipeline that **refuses to advance** (or to claim "done") when a
-gate fails — e.g. tasks without `spec_ids`, broken citations, or blocking drift.
+**superwagui** merges two MIT-licensed coding-agent tools into a single, enforced
+development pipeline:
 
-## Relationship to the upstream tools
+- **[superpowers](https://github.com/obra/superpowers)** — process discipline for
+  coding agents: brainstorming → design → planning → TDD implementation → review
+  → verification → finish.
+- **[wagui](https://github.com/Nowng/wagui)** — spec-store truthfulness: EARS-style
+  spec nodes mined from or written for code, with citation verification, lifecycle
+  gating, and drift reports.
 
-- **Vendor strategy (Phase 2.5 revision)**: users install superwagui only —
-  they never install superpowers or wagui separately. wagui's spec-store
-  engine is vendored into `packages/spec-core/` and its MCP server into
-  `packages/spec-mcp/`, where all 16 tools are renamed **`wg_*` → `swg_*`**
-  (e.g. `swg_store_open`, `swg_spec_upsert`, `swg_verify_citations`) to avoid
-  namespace collisions. superpowers' 15 process skills are vendored into
-  `packages/skills/` under their original names. See `NOTICE.md` for
-  attributions and `docs/superwagui/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`.
-- The vendored wagui core's state machine and `confirmed` citation-verified
-  gate are **never modified** (the iron rule from the original Approach C
-  decision is preserved); superwagui keeps its own orchestration-level
-  pipeline state and spec maturity view.
-  See `docs/superwagui/specs/2026-12-26-superwagui-design.md`.
-- Upstream reference trees (superpowers, wagui) are **not** committed; if you
-  need to cross-reference the originals during development, clone them under
-  `repo/` (e.g. `git clone git@github.com:Nowng/wagui.git repo/wagui`).
+The idea is simple but strict: superpowers' process gates and wagui's spec store
+under one orchestration pipeline that **refuses to advance** — and refuses to let
+you claim "done" — when a gate fails. Tasks without `spec_ids`, broken citations,
+or blocking drift stop the pipeline. Specs become the single source of truth;
+code without specs is drift waiting to happen.
 
-## Spec documents
+---
 
-- Idea specs: `docs/specs/00-README.md` … `docs/specs/10-CODING-AGENT-INSTRUCTIONS.md`
-- Approved design: `docs/superwagui/specs/2026-12-26-superwagui-design.md`
-- Implementation plans: `docs/superwagui/plans/`
-- Changelog: `CHANGELOG.md`
+## Why superwagui (the idea)
 
-## Progress
+Coding agents are fast, but they drift. They improvise around the plan, declare
+victory without running the tests, and ship code that no longer matches the
+requirements anyone agreed on. Two existing tools each solve half of this:
 
-Checkboxes mirror `docs/specs/09-ACCEPTANCE-CRITERIA.md`.
+- **superpowers** gives the agent a *process* — a sequence of disciplined stages
+  and the habit of verifying before claiming success. But it has no persistent
+  record of *what* was agreed; the process can be followed while the result
+  silently diverges from intent.
+- **wagui** gives a *spec store* — requirements as structured, citable nodes with
+  a lifecycle and evidence. But it does not by itself drive an agent through a
+  development workflow.
 
-### Phase 0 — skeleton
-- [x] Repo can successfully `pnpm install`
-- [x] `packages/orchestration`, `packages/skills`, and `packages/core` exist (may be empty shells)
-- [x] MIT LICENSE exists
-- [x] Root README explains the project goals, the relationship to superpowers/wagui, and the current phase
-- [x] This spec document set is included in the project (`docs/specs/`)
-- [x] The chosen integration strategy (dependency or vendor) is documented in writing
+superwagui combines them so that the process **and** the truthfulness are
+enforced together. Every non-trivial change enters the pipeline at `CLARIFYING`,
+binds to concrete spec nodes, is planned against those nodes, implemented with
+test-driven development, and can only reach `DONE` when the evidence gates pass.
+The agent cannot talk its way past a gate; only a recorded, auditable human
+override can.
 
-### Phase 1 — state machine + gates
-- [x] The state machine implements the main states defined in `03-CORE-WORKFLOW.md`
-- [x] Illegal state transitions are rejected with a clear error
-- [x] Gate logic interface and basic behavior (has_approved_design / specs_bound / plan_has_spec_ids / tests_pass / no_blocking_drift)
-- [x] `spwg-pipeline-status` can report the current state and failing gates
-- [x] Unit tests cover state transitions and gates
-- [x] All tests pass
+## Goals
 
-### Phase 2 — spec store integration (wagui)
-- [x] Can open / use the Spec Store (integrated wagui capabilities)
-- [x] `spwg-bind-design-to-specs`: produces non-empty `spec_ids[]`; failures give clear error messages
-- [x] `spwg-plan-with-specs`: every task includes `spec_ids`; validation fails when missing
-- [x] The state machine uses the above capabilities during the SPEC_BINDING / PLANNING phases (`plan_has_spec_ids` gate now goes through `validatePlanBinding`)
-- [x] Automated tests + a repeatable script demoing "design → specs → plan" (vitest + `scripts/phase2-demo.mjs` real MCP round-trip)
-- [x] All tests pass
+superwagui set out to deliver, and now ships:
 
-Phase 2 deliverables:
-- `packages/orchestration/src/spec-binding.ts` — design→spec draft validation layer (id/enum/confidence checks, `validatePlanBinding`)
-- `packages/orchestration/src/cli.ts` — `validate-specs` / `validate-plan` subcommands (hard-track validation entry)
-- `packages/skills/spwg-bind-design-to-specs/`, `packages/skills/spwg-plan-with-specs/` — two skill contracts
-- `scripts/phase2-demo.mjs` — repeatable demo against the built-in spec-mcp server (open store → upsert → query → negative-case rejection)
-- Strategy note: the wagui core state machine and the `confirmed` citation-verified gate are unmodified (Approach C); demo negative cases confirm the store rejects illegal ids and `confirmed` without citations (hard track).
+- **One enforced pipeline** — a fixed state machine (`IDLE → CLARIFYING → … →
+  DONE`) whose illegal transitions are rejected by the orchestration API and CLI.
+- **Evidence gates** — seven gates (design approval, specs bound, plan bound to
+  specs, tests pass, review done, citations ok, no blocking drift) that block
+  state transitions until satisfied.
+- **Specs as the source of truth** — an integrated EARS-style spec store (the
+  vendored wagui engine) with citation verification and drift detection.
+- **A reverse path** — existing codebases can be scanned, mined, and seeded into
+  the store so legacy behavior becomes citable specs that rejoin the forward
+  lifecycle.
+- **Multiple surfaces** — a `spwg` CLI, a built-in MCP server (22 `swg_*` tools),
+  and a set of stage skills, so the same pipeline is reachable from any harness.
+- **Zero-dependency bundles** — the CLI and MCP server ship as committed,
+  dependency-free bundles (`bin/spwg.mjs`, `bin/spec-mcp.mjs`).
+- **Multi-harness support** — first-class for `pi`, with templates for Claude
+  Code and Cursor.
 
-### Phase 2.5 — vendor + built-in swg_* MCP server ✅
-- [x] wagui core vendored as `packages/spec-core` (@superwagui/spec-core); all vendored tests pass
-- [x] MCP server vendored as `packages/spec-mcp`, 16 tools `wg_*` → `swg_*`, handler logic unchanged
-- [x] `node packages/spec-mcp/dist/index.js` can start the stdio server
-- [x] demo script switched to the built-in server; the full flow does not depend on `repo/wagui` or external installs
-- [x] superpowers' 15 skills brought into `packages/skills/`, with no leftover `superpowers:` references
-- [x] `NOTICE.md` has complete dual-upstream MIT attributions
-- [x] `pnpm test` / `pnpm typecheck` / demo all pass
+## How it works
 
-### Phase 3 — verification gates ✅
-- [x] `spwg-verify-before-finish` runs tests + citation verification + drift check
-- [x] When drift/citation checks fail, the pipeline cannot enter DONE (`citations_ok`/`no_blocking_drift` gate)
-- [x] Human overrides are written to auditable records (`spwg override <gate> --by --reason`; gate/by/reason/at persisted, blank records invalid)
-- [x] Failures return actionable fix suggestions (each check includes detail + suggestions)
-- [x] Tests cover both the "failure blocks" and "success passes" paths
-- [x] Tests pass (37 files / 287 tests; typecheck all green)
+Every non-trivial development request runs through a fixed pipeline. You cannot
+skip stages, and completion is gated by evidence, not by assertion.
 
-Phase 3 deliverables:
-- `packages/orchestration/src/verification.ts` — three-check backend (tests/citations/drift) + actionable suggestions
-- `packages/orchestration/src/cli.ts` — `spwg verify` / `spwg override` subcommands
-- `packages/orchestration/src/gates.ts` — DONE gate (citations_ok / no_blocking_drift) and valid-override determination
-- `packages/skills/spwg-verify-before-finish/` — "no completion claim without a passing report" skill contract
+| State | What happens | Gate to leave |
+|---|---|---|
+| `IDLE` | fresh project | — |
+| `CLARIFYING` | understand intent, explore options | — |
+| `DESIGN_REVIEW` | human approves the design | `has_approved_design` |
+| `SPEC_BINDING` | design → EARS spec nodes in the store | `specs_bound` |
+| `PLANNING` | write tasks, each bound to `spec_ids` | `plan_has_spec_ids` |
+| `READY_TO_IMPLEMENT` | isolate the workspace | — |
+| `IMPLEMENTING` | test-driven development, one task at a time | — |
+| `VERIFYING` | run the real verification | `tests_pass` |
+| `REVIEWING` | code review | `review_done` |
+| `FINISHING` | integrate the branch | `citations_ok` + `no_blocking_drift` |
+| `DONE` | terminal — the pipeline is complete | — |
 
-### Phase 4 — bootstrap & automated triggers ✅
-- [x] The `spwg-using-superwagui` bootstrap skill exists, containing the mandatory process declaration (EXTREMELY_IMPORTANT style)
-- [x] At least one target harness (pi) can be installed and takes effect in a new session (repo-local extension + `pi install` steps below)
-- [x] New development requests are guided into CLARIFYING (reproducible with `node scripts/phase4-demo.mjs`)
-- [x] Installation steps are documented (this section + `packages/skills/README.md`)
-- [x] State can be observed with `spwg-pipeline-status` / `spwg status`
+Enforcement is **dual-track**:
 
-Phase 4 deliverables:
-- `packages/skills/spwg-using-superwagui/SKILL.md` — bootstrap skill: the first step for any new development request is to check state; when IDLE, run `spwg advance CLARIFYING` first instead of writing code directly; includes state machine summary, gate/override rules, state→skill routing table, red flags
-- `extensions/pi/index.ts` — pi extension: after session_start/session_compact, injects the bootstrap into the context of every provider request (does not write back to history, does not inject repeatedly)
-- `packages/orchestration/src/cli.ts` — `spwg advance <STATE>` subcommand: mechanical entry for IDLE→CLARIFYING; illegal jumps exit 1 + legalNext; when a gate is blocked, lists blocking gates
-- `scripts/phase4-demo.mjs` — reproducible demo: IDLE → advance CLARIFYING → illegal jump rejected → prints the mandatory process declaration
+- **Hard track** — the orchestration API and CLI refuse illegal transitions and
+  unmet gates with no side effects. "Done" claims must pass through `spwg verify`
+  (tests + citations + drift) and the `DONE` gate.
+- **Soft track** — the bootstrap skill and stage skills repeatedly instruct the
+  agent to check state (`spwg status`), respect gates, and never assert success
+  without a passing report.
 
-#### Installation (pi)
+You cannot physically be stopped from writing code, but you cannot *finish*
+either: completion is gated.
+
+## Features
+
+- **Pipeline orchestration** — a typed state machine with seven evidence gates,
+  auditable human overrides (`spwg override <gate> --by <who> --reason <text>`),
+  and decision recording (`spwg record design|specs|plan|review`).
+- **Spec store integration** — open, query, search, upsert, transition, link, and
+  annotate EARS-style spec nodes; lifecycle gates enforced in the core.
+- **Verification** — one command (`spwg verify`) runs the test suite, verifies
+  spec citations against the code, and checks for blocking drift; each check
+  returns actionable fix suggestions.
+- **Reverse path** — scan a codebase for facts, mine them into EARS candidates,
+  seed them into the store, and drive a review queue until they are confirmed and
+  can rejoin the forward lifecycle.
+- **Plan coverage** — `spwg plan coverage` reports which specs are covered by
+  planned tasks and which tasks lack spec bindings.
+- **Doctor & status** — `spwg doctor` diagnoses session, store, facts, gates, and
+  the unknown-spec pool with actionable hints; `spwg status` reports the current
+  state, legal next states, and why transitions are blocked.
+- **Bootstrap injection** — a `pi` extension injects the `spwg-using-superwagui`
+  bootstrap into every session so new requests enter `CLARIFYING` automatically.
+
+## MCP tools
+
+The built-in MCP server exposes **22 tools** under the `swg_*` namespace. Sixteen
+are vendored from wagui (renamed `wg_*` → `swg_*` to avoid namespace collisions);
+six are superwagui extensions (marked ★). The server registers as
+`superwagui__spec`; in `pi` its tools are reached through the `mcp__superwagui__spec`
+proxy (e.g. `{ tool: "swg_store_open", root: "." }`).
+
+**Store & specs**
+- `swg_store_open` — open (or reuse) the spec store at a project root
+- `swg_spec_get` — fetch a single spec node by id
+- `swg_spec_query` — structured filter (status / type / nature / missing evidence)
+- `swg_spec_search` — full-text / substring search over node content
+- `swg_spec_upsert` — create or update a spec node (idempotent; gates enforced)
+- `swg_spec_transition` — move a spec node through the lifecycle state machine
+- `swg_spec_link` — add or remove a typed edge between two spec nodes
+- `swg_spec_note` — append a review note to a spec node
+
+**Verification & analysis**
+- `swg_scan` — scan a codebase for facts
+- `swg_verify_citations` — verify that spec citations resolve against the code
+- `swg_check_drift` — detect blocking drift between specs and code
+- `swg_coverage` — spec counts, unknown ids, and citation pass rate
+- `swg_plan_coverage` ★ — which specs are covered by plan tasks
+- `swg_reverse_report` — report on the reverse-mining pass
+
+**Review**
+- `swg_review_queue` — list the review queue
+- `swg_review_submit` — submit a review decision
+- `swg_review_rework` ★ — send a spec back for rework
+- `swg_review_supersede` ★ — supersede a spec with a newer version
+- `swg_export_dossier` — export a spec dossier
+
+**Pipeline** ★
+- `swg_pipeline_status` — read the pipeline state and failing gates
+- `swg_pipeline_advance` — advance the pipeline (refuses illegal transitions)
+- `swg_pipeline_record` — record a decision event that gates consume
+
+## Installation
+
+### Automatic (recommended)
+
+Install the package into your coding agent. `pi` clones the repository and
+registers the package manifest — the bootstrap extension, the `spwg-*` skills,
+the `spwg` CLI, and the `swg_*` MCP server:
 
 ```sh
-# Option 1: install from GitHub (the supported way — clones the repo and registers
-# the pi-package manifest: extension + spwg-* skills + the `pi spwg` CLI entry +
-# the swg_* MCP server)
+# From GitHub
 pi install git:github.com/Nowng/superwagui
 
-# Option 2: install from a local checkout (same manifest, referenced in place)
+# Or from a local checkout (same manifest, referenced in place)
 pi install /path/to/superwagui
+```
 
-# Option 3: repo-local (run pi directly inside the superwagui repo; the extension is auto-discovered via pi.extensions)
+Repo-local development: run `pi` directly inside a clone and the extension is
+auto-discovered via the package manifest:
+
+```sh
 cd /path/to/superwagui && pi
 ```
 
-##### Removing the upstream packages (recommended)
-
-superwagui supersedes both upstream tools — it ships the merged workflow
-(superpowers' skills discipline + wagui's spec pipeline) as a single package,
-and users install **only** superwagui. If you previously installed `superpowers`
-or `wagui` into pi, remove them so exactly one workflow package remains:
+**Remove the upstream packages (recommended).** superwagui supersedes both
+upstream tools — install **only** superwagui. If you previously installed
+`superpowers` or `wagui`, remove them so exactly one workflow package remains:
 
 ```sh
 pi list                            # see which packages are registered
-pi uninstall <superpowers-source>  # the source string as originally installed,
-pi uninstall <wagui-source>        # e.g. git:github.com/obra/superpowers
+pi uninstall <superpowers-source>  # e.g. git:github.com/obra/superpowers
+pi uninstall <wagui-source>        # e.g. git:github.com/Nowng/wagui
 ```
 
-`pi uninstall` is an alias for `pi remove`; alternatively delete the entries
-from `packages[]` in `~/.pi/agent/settings.json` by hand.
-
 Keeping the upstream packages installed alongside superwagui causes real
-conflicts, not just clutter:
+conflicts: competing skills (the model may pick an upstream variant and skip the
+spec gates), two pipeline state machines (`.superwagui/` vs `.wagui/`), and LLM
+confusion from overlapping instructions. After removal, start a fresh session and
+confirm only `superwagui` remains in `pi list`.
 
-- **Competing skills** — upstream `superpowers` skills (`brainstorming`,
-  `writing-plans`, `executing-plans`, …) overlap the `spwg-*` pipeline skills;
-  the model may pick an upstream variant and skip the spec gates.
-- **Two pipeline state machines** — superwagui drives one `.superwagui/` state per
-  repository; a leftover wagui installation drives a separate `.wagui/` state
-  and can read or write competing state.
-- **LLM confusion** — overlapping instructions and tool surfaces make the model
-  mix workflows from different packages mid-task.
+### Manual
 
-After removal, start a fresh pi session and confirm only `superwagui` remains
-in `pi list` (and the `superwagui:using-superwagui bootstrap` marker is
-injected at session start).
+If you are not using `pi`, or want to wire the pieces yourself:
 
-The CLI shipped with the package is the committed bundle `bin/spwg.mjs` (zero npm
-dependencies; rebuild with `pnpm build:bundle` — see `CONTRIBUTING.md`). Native
-extras (tree-sitter grammars for `spwg scan`, better-sqlite3 for the index) are
-optional: without them the affected subcommands fail with a descriptive hint
-instead of crashing.
+```sh
+git clone https://github.com/Nowng/superwagui.git
+cd superwagui
+pnpm install
+pnpm build:bundle          # builds bin/spwg.mjs and bin/spec-mcp.mjs (zero deps)
+```
 
-`spwg scan` is the one subcommand that needs those natives: after installing,
-run `pnpm install` once in the installed package directory
-(`~/.pi/agent/git/github.com/Nowng/superwagui/`) to enable fact extraction.
-The CLI prints this hint itself when the grammars are missing.
+Then register the surfaces with your harness:
 
-The MCP server is the committed bundle `bin/spec-mcp.mjs` (zero npm
-dependencies, same `pnpm build:bundle` build). The root `mcp.json` is declared
-through the package manifest (`pi.mcp`), so **pi-mcp-adapter** starts it
-automatically in every session that has this package installed; its 16 tools
-appear as `mcp__superwagui__spec__swg_*`. Two caveats:
+- **CLI** — add `bin/spwg.mjs` to your `PATH` (or alias `spwg="node /path/to/bin/spwg.mjs"`).
+- **MCP server** — point your harness's MCP config at the stdio bundle:
+  `node /path/to/superwagui/bin/spec-mcp.mjs`.
+- **Skills & bootstrap** — copy `packages/skills/*/SKILL.md` into your harness's
+  skill directory, or load them per your harness's conventions (see
+  `extensions/claude-code/` and `extensions/cursor/` for templates).
 
-- The command path in `mcp.json` is pinned to the default install location
+## Troubleshooting
+
+- **`spwg scan` fails / fact extraction unavailable.** `spwg scan` needs optional
+  native extras (tree-sitter grammars, `better-sqlite3`). Run `pnpm install` once
+  in the installed package directory (e.g.
+  `~/.pi/agent/git/github.com/Nowng/superwagui/`). The CLI prints this hint itself
+  when the grammars are missing; everything else works without them.
+- **MCP server path is wrong after a non-default install.** The command path in
+  `mcp.json` is pinned to the default install location
   (`~/.pi/agent/git/github.com/Nowng/superwagui/`). Installing via `npm:` or a
   custom `PI_CODING_AGENT_DIR` requires editing the path in the installed copy.
-- Plain pi (built-in MCP, no pi-mcp-adapter) does not read package manifests for
-  MCP servers: add the server to `~/.pi/agent/mcp.json` manually instead
-  (`pi mcp add spec -- ~/.pi/agent/git/github.com/Nowng/superwagui/bin/spec-mcp.mjs`).
+- **Plain `pi` (built-in MCP, no adapter) doesn't load the server.** Plain pi does
+  not read package manifests for MCP servers; add it manually:
+  `pi mcp add spec -- ~/.pi/agent/git/github.com/Nowng/superwagui/bin/spec-mcp.mjs`.
+- **Bootstrap marker not injected.** Confirm the package is registered
+  (`pi list`) and start a **fresh** session — the `superwagui:using-superwagui
+  bootstrap` marker is injected at session start, not mid-session.
+- **Pipeline stuck / illegal transition refused.** Run `spwg status` — it reports
+  the current state, the legal next states, and exactly which gates are blocking.
+  Fix the gate (or record a legitimate override); do not bypass it.
 
-Verify: at the start of a new session you should see the `superwagui:using-superwagui bootstrap` marker injected; or run `node scripts/phase4-demo.mjs` to confirm the full flow; use `pi spwg status` to observe state.
+## Usage
 
-### Phase 5 — end-to-end example & decision recording ✅
+The pipeline is driven through the CLI or the MCP tools; the skills tell the agent
+when to use each. The everyday commands:
 
-- `examples/counter-service/` — minimal reproducible demo project (in-memory counter): requirements (4 EARS types) → design → bind specs (4 spec ids) → plan (with spec_ids) → TDD implementation → verify → DONE. Includes `README.md` (manual walkthrough), `RUNLOG.md` (recorded real-run output), `build-store.ts` (store builder for the manual path)
-- `spwg record design|specs|plan|review` — records upstream decisions as auditable decision events; gates (has_approved_design, specs_bound, plan_has_spec_ids, review_done) consume these. `--store` is optional: verifies spec ids / plan bindings against a real store
-- `node scripts/phase5-demo.mjs` — automated end-to-end demo: gate breakpoint, TDD red/green, store build, verify (tests + citations + drift), state machine reaches DONE; outputs `PHASE5 DEMO PASS`
+```sh
+spwg status                         # state, legal next states, blocked reasons
+spwg advance <STATE>                # advance (refuses illegal transitions / unmet gates)
+spwg validate-specs <drafts.json>   # validate spec drafts before binding
+spwg validate-plan <plan.json>      # validate plan↔spec bindings
+spwg verify [--store <root>] [--test-cmd <cmd>]   # tests + citations + drift
+spwg plan coverage                  # which specs are covered by plan tasks
+spwg record design|specs|plan|review ...          # record a decision event
+spwg override <gate> --by <who> --reason <text>   # auditable human override
+spwg doctor                         # diagnose session / store / facts / gates
+```
 
-Known limitations:
-- The skills' MCP write path and the `spwg record` CLI decision recording are two parallel tracks — when taking the MCP path, you must additionally run `spwg record` yourself to satisfy the gates
+The agent-facing entry point is the `spwg-using-superwagui` bootstrap skill: it
+fires on any new development request, checks the state, and routes to the right
+stage skill (`spwg-bind-design-to-specs`, `spwg-plan-with-specs`,
+`spwg-verify-before-finish`, `spwg-reverse`, `spwg-pipeline-status`).
 
-### Phase 6 — reverse path (code → specs) ✅
+## Three development scenarios
 
-- `docs/specs/11-REVERSE-PATH.md` — full-picture document for the reverse path: scan → mine → seed → review → confirm → handoff to forward; unknown discipline and known limitations
-- `packages/skills/spwg-reverse/SKILL.md` — reverse skill (trigger conditions/inputs/outputs/failure behavior)
-- `examples/reverse-demo/` — reproducible demo: target codebase (4 functions), mined candidates (3 verified + 1 broken digest), rework payload, plan.json, README (manual walkthrough + handoff points + rework discipline)
-- `node scripts/phase6-demo.mjs` — automated demo: scan → seed (broken falls to unknown) → review confirm (gate rejects unknown→confirmed) → rework → lifecycle handoff → verify/coverage/dossier; outputs `PHASE6 DEMO PASS`
+### 1. A new feature in a greenfield project
 
-Known limitations:
-- Mining (facts → EARS candidates) is the host model's job; the repo provides the schema, verification, and baked demo artifacts, not an LLM mining pipeline
+> **You:** Add email signup to the marketing site.
+>
+> **Agent:** *bootstrap fires → `spwg status` reports `IDLE` → `spwg advance
+> CLARIFYING`.* Using the **brainstorming** skill: who is the audience, what
+> happens on submit, do we need double opt-in, where does the email go?
+>
+> **You:** Single opt-in, store it in our `contacts` table, send a welcome email.
+>
+> **Agent:** Design presented → you approve → the `DESIGN_REVIEW` gate passes
+> (`has_approved_design`). **`spwg-bind-design-to-specs`** writes EARS nodes
+> (e.g. "WHEN a visitor submits a valid email, THE SYSTEM SHALL store it in
+> contacts") → `specs_bound`. **`spwg-plan-with-specs`** writes tasks, each with
+> `spec_ids` → `plan_has_spec_ids`. **IMPLEMENTING** with test-driven development
+> (RED → GREEN per task). **`spwg verify`** runs tests + citations + drift → all
+> green. Review → finish → **`DONE`**.
 
-### Phase 7 — multi-harness & polish ✅
+### 2. Fixing a bug in an existing codebase
 
-- `spwg help` / `spwg doctor` — subcommand listing + approximate suggestions for unknown subcommands; doctor diagnoses session/store/facts/gate/unknown pool and gives actionable hints; corrupted session files get actionable errors
-- Multi-harness templates: `extensions/claude-code/` (SessionStart hook template), `extensions/cursor/` (rules + MCP template); see `docs/specs/12-MULTI-HARNESS.md` for the support matrix and limitations
-- Performance: `scripts/perf-large-repo.mjs` (timing for scan/seed/verify/coverage/drift on a synthetic large repo); baseline `docs/perf/baseline.json` (non-enforcing gate)
-- `CONTRIBUTING.md` — development guide (iron rules, commands, workflow, testing conventions)
+> **You:** Checkout fails intermittently for some users. Fix it.
+>
+> **Agent:** *new request → `CLARIFYING`.* Using **brainstorming**: reproduce the
+> failure, narrow the trigger (a race in the payment retry path?), and confirm the
+> intended behavior. Binds a regression spec, writes a failing test first
+> (`IMPLEMENTING`), fixes until GREEN, then **`spwg verify`** — tests, citations,
+> and drift must all pass before **`DONE`**. No "should be fixed now" without a
+> passing report.
 
-Known limitations:
-- Claude Code / Cursor integration is template-only, not e2e-tested in this environment (06 §6.5)
-- Perf baselines are machine-dependent; comparisons require the same `--files`/`--fns` conditions
+### 3. Reverse-engineering specs from legacy code
+
+> **You:** We have an old payments module with no documentation. Reverse-engineer
+> what it actually does into specs.
+>
+> **Agent:** Using the **spwg-reverse** skill: `swg_scan` mines facts from the
+> code, the candidates are turned into EARS nodes and seeded into the store
+> (`swg_spec_upsert`), then the review queue (`swg_review_queue`) drives them to
+> `confirmed`. The citation gate rejects anything that cannot be verified against
+> the code, so unconfirmed specs fall to the unknown pool and are reworked
+> (`swg_review_supersede`). Once confirmed, the specs rejoin the forward
+> lifecycle and become the source of truth for future changes.
+
+## Documentation
+
+- **Idea specs** — `docs/specs/00-README.md` … `docs/specs/12-MULTI-HARNESS.md`
+  (the original design and workflow specification set)
+- **Approved designs & plans** — `docs/superwagui/specs/` and `docs/superwagui/plans/`
+- **Changelog** — `CHANGELOG.md`
+- **Contributing** — `CONTRIBUTING.md` (iron rules, build/test conventions)
+- **Attributions** — `NOTICE.md` and `licenses/`
+
+## Relationship to the upstream tools
+
+- **Vendor strategy.** Users install superwagui only — never superpowers or wagui
+  separately. wagui's spec-store engine is vendored into `packages/spec-core/`
+  and its MCP server into `packages/spec-mcp/`, where the sixteen tools are renamed
+  `wg_*` → `swg_*` (e.g. `swg_store_open`, `swg_spec_upsert`,
+  `swg_verify_citations`) to avoid namespace collisions; superpowers' process
+  skills are vendored into `packages/skills/` under their original names. See
+  `NOTICE.md` for full attributions.
+- **The vendored wagui core is never modified.** Its state machine and the
+  `confirmed` citation-verified gate are preserved exactly as upstream;
+  superwagui keeps its own orchestration-level pipeline state and spec maturity
+  view on top.
+- **Upstream reference trees are not committed.** If you need to cross-reference
+  the originals during development, clone them under `repo/` (which is gitignored),
+  e.g. `git clone git@github.com:Nowng/wagui.git repo/wagui`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+superwagui incorporates code and skills from two MIT-licensed upstream projects,
+which are attributed in [NOTICE.md](NOTICE.md) and vendored under `licenses/`:
+
+- **wagui** — Copyright (c) 2026 Nowng. Vendored as `packages/spec-core/` and
+  `packages/spec-mcp/`. Source: <https://github.com/Nowng/wagui>
+- **superpowers** — Copyright (c) 2025 Jesse Vincent. Vendored as process skills
+  in `packages/skills/`. Source: <https://github.com/obra/superpowers>

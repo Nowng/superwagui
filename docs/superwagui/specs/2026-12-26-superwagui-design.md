@@ -1,5 +1,10 @@
 # superwagui Design — Orchestration Layer over superpowers + wagui
 
+> **Historical document.** This is the original v1.0 design (2026-12-26). Names and
+> locations have since changed — MCP tools `wg_*` → `swg_*`, skills `sw-*` → `spwg-*`,
+> and the state machine / gates / verification moved to `packages/app-service`. See
+> `CHANGELOG.md` and the v1.1 / v1.2 designs for the current state.
+
 Date: 2026-12-26
 Status: Approved in conversation (approach C chosen by human partner, m00208)
 Source specs: `docs/specs/00-README.md`–`docs/specs/10-CODING-AGENT-INSTRUCTIONS.md` (this repo); upstream reference trees under `repo/superpowers`, `repo/wagui` (reference only, never committed).

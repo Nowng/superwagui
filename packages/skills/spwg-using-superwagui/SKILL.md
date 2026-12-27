@@ -49,7 +49,7 @@ Then announce "Using [skill] to [purpose]" and follow the skill exactly.
 | FINISHING | integrate the branch | `finishing-a-development-branch` | — |
 | DONE | terminal | — | `citations_ok` + `no_blocking_drift` |
 
-The full gate table (7 gates) lives in `packages/orchestration/src/gates.ts`
+The full gate table (7 gates) lives in `packages/app-service/src/gates.ts`
 and `docs/specs/06-AUTOMATION-AND-HOOKS.md`. Entering a gated state requires
 the listed gates to pass; illegal transitions are refused by the pipeline API.
 

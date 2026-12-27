@@ -3,6 +3,10 @@
 This document defines the pass criteria for each Phase.  
 Before declaring "Phase X complete," the coding agent must check and satisfy each item one by one.
 
+> **Status (post-v1.2):** This is the original phase-gate acceptance record. All phases
+> through v1.2 have shipped and the criteria below are met in the shipped state (see
+> `CHANGELOG.md`); the checkboxes are retained here as the historical checklist.
+
 ## Phase 0 Acceptance
 
 - [ ] The repo can successfully `pnpm install`
@@ -68,7 +72,7 @@ Known limitation: the superpowers SessionStart bootstrap (`.pi/extensions/superp
   - Blocking: no store root, failing test command, real drift (code changed after mining); released: green store passes all three checks, valid override unblocks
 - [x] Tests pass (37 files / 287 tests, `pnpm test`; `pnpm typecheck` all green)
 
-Phase 3 deliverables:
+Phase 3 deliverables (paths as of Phase 3; `verification.ts`, `pipeline.ts`, and `gates.ts` moved to `packages/app-service/src/` in v1.1):
 - `packages/orchestration/src/verification.ts` — `runVerification` (tests/citations/drift three checks + suggestions)
 - `packages/orchestration/src/pipeline.ts` — `recordVerification` maps check results to gate ctx flags + audit event
 - `packages/orchestration/src/cli.ts` — `verify` / `override` subcommands
@@ -82,7 +86,7 @@ Known limitation: the drift check requires the store source root to look like a 
 - [x] The `spwg-using-superwagui` bootstrap exists, and its content includes the mandatory workflow declaration
   - `packages/skills/spwg-using-superwagui/SKILL.md`: mandatory workflow declaration wrapped in `<EXTREMELY_IMPORTANT>` (for a new development request, the first step is to check status; when IDLE, run `spwg advance CLARIFYING` instead of writing code directly) + state machine summary + gate/override rules + state→skill routing table + red flags
 - [x] It can be installed on at least one target harness (pi) and take effect in a new session
-  - Verified in practice: `HOME=$(mktemp -d) pi install <repo>` exit 0; `pi list` lists the package; `pi extensions list` shows `extensions/pi/index.ts` enabled ([x]); the injection logic is covered by `tests/extensions/pi.test.ts` (fake pi harness): marker injected after session_start/compact, no duplicate injection
+  - Verified in practice: `HOME=$(mktemp -d) pi install <repo>` exit 0; `pi list` lists the package; `pi extensions list` shows `extensions/pi/index.ts` enabled ([x]); the injection logic is covered by `tests/extensions/pi-extension.test.ts` (fake pi harness): marker injected after session_start/compact, no duplicate injection
 - [x] New development requests are guided into CLARIFYING (instead of writing code directly) — at least reproducible in the docs and demos
   - `node scripts/phase4-demo.mjs` all green (PHASE4 DEMO PASS): IDLE → `spwg advance CLARIFYING` → state becomes CLARIFYING; illegal jump CLARIFYING→REVIEWING exit 1 + legalNext; and it prints a snippet of the bootstrap mandatory workflow declaration
   - The `spwg advance` subcommand (`packages/orchestration/src/cli.ts`): ILLEGAL_TRANSITION exit 1, GATE_BLOCKED exit 1 + lists blocking gates, unknown state exit 2

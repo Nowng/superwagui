@@ -2,7 +2,7 @@
 
 Thanks for your interest! superwagui integrates two MIT-licensed tools
 ([superpowers](https://github.com/obra/superpowers) and
-[wagui](https://github.com/nichochar/wagui)) into one enforced,
+[wagui](https://github.com/Nowng/wagui)) into one enforced,
 spec-driven development pipeline. This guide covers how to set up the repo,
 run tests, and contribute changes that respect the project's iron rules.
 
@@ -30,7 +30,8 @@ The repo is a pnpm workspace:
 | Path | Role |
 |------|------|
 | `packages/core` | Pipeline types (states, gates, context) |
-| `packages/orchestration` | `spwg` CLI, state machine drivers, gates, reverse-seed |
+| `packages/orchestration` | `spwg` CLI, reverse-seed |
+| `packages/app-service` | Shared service layer: pipeline, state machine, gates, verification, spec services |
 | `packages/spec-core` | Vendored wagui spec store (immutable core) |
 | `packages/spec-mcp` | Vendored wagui MCP server, tools renamed `wg_*` → `swg_*` |
 | `packages/skills` | Vendored + superwagui process skills (`spwg-*`) |

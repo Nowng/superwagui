@@ -17,7 +17,7 @@
 ### pi (full support)
 - extension: `extensions/pi/index.ts`, re-arms on `session_start`/`session_compact`; the `context` handler injects
   the content of `packages/skills/spwg-using-superwagui/SKILL.md` (frontmatter stripped).
-- MCP: `packages/spec-mcp/` (bin: `superwagui-mcp` → `dist/index.js`), 16 store tools.
+- MCP: `packages/spec-mcp/` (bin: `superwagui-mcp` → `dist/index.js`), 22 tools (16 vendored from wagui + 6 superwagui extensions).
 - Tests: `tests/extensions/pi-extension.test.ts`.
 
 ### Claude Code (template)

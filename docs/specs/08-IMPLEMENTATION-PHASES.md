@@ -79,7 +79,7 @@ The coding agent must proceed **in phase order**, and may move to the next phase
 2. Bring the 15 superpowers skills into `packages/skills/`, removing leftover `superpowers:` references.
 3. Switch the demo and skill contracts to the built-in server; `NOTICE.md` states dual-upstream MIT attribution.
 
-**Acceptance**: See `docs/superwagui/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md` and the "Phase 2.5" section in the root README.
+**Acceptance**: See `docs/superwagui/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`.
 
 ---
 

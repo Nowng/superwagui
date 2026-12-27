@@ -20,6 +20,7 @@
 | finishing-a-development-branch | superpowers | Stage 9 | Mandatory |
 | systematic-debugging | superpowers | Used when debugging | As needed |
 | diagnosing-superpowers | superpowers | Diagnose process problems | As needed |
+| writing-skills | superpowers | Authoring and maintaining the process skill set | As needed |
 
 > v1.1 pruning: `writing-plans`, `executing-plans`, and
 > `subagent-driven-development` were removed (their roles are covered by
@@ -34,7 +35,10 @@
 > superwagui, so wagui core/mcp has been vendored into `packages/spec-core` and
 > `packages/spec-mcp`; the equivalent names in superwagui for the `wg_*` MCP tools
 > in the table below are `swg_*` (e.g., `swg_store_open`, `swg_spec_upsert`,
-> `swg_verify_citations`), with exactly the same semantics and gate behavior.
+> `swg_verify_citations`), with exactly the same semantics and gate behavior. The
+> `wg-*` **skill** rows below list wagui-side capabilities for reference; those skills
+> were not vendored verbatim — superwagui's workflow layer is the `spwg-*` skills
+> (Table C) plus the vendored process skills (Table A).
 
 | Capability | Type | Role in superwagui | Enforcement |
 |------|------|------------------------|----------|
@@ -71,7 +75,7 @@ These are the new skills or wrappers the integration layer must provide:
 
 **Must**:
 1. Load `spwg-using-superwagui` (or an equivalent bootstrap).
-2. If a Spec Store is detected in the project, automatically `wg_store_open` or prompt to open it.
+2. If a Spec Store is detected in the project, automatically `swg_store_open` or prompt to open it.
 
 ### When the user makes a new development request
 

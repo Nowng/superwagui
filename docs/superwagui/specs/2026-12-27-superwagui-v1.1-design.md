@@ -1,181 +1,181 @@
 # superwagui v1.1 Design — Shared Service Layer & Governance Surface Completion
 
-- **日期**：2026-12-27
-- **輸入**：`superwagui_v1.1_suggestion.md`（v1.0 壓力測試評估，用戶採納 2026-12-27）
-- **狀態**：待 DESIGN_REVIEW 核准
-- **架構決策**：Approach A（共享 service layer）——用戶已選定（2026-12-27）
+- **Date**: 2026-12-27
+- **Input**: `superwagui_v1.1_suggestion.md` (v1.0 stress-test assessment, adopted by the user on 2026-12-27)
+- **Status**: Approved (2026-12-27) and shipped as v1.1.0
+- **Architecture decision**: Approach A (shared service layer) — chosen by the user (2026-12-27)
 
 ## Intent and why
 
-v1.0 全量壓力測試（tshaipau，1038 specs）驗證了核心價值：enforced pipeline、spec store（citations/digests）、review governance。實測撞到的 rough edges 集中兩類：
+The v1.0 full-scale stress test (tshaipau, 1038 specs) validated the core value: enforced pipeline, spec store (citations/digests), review governance. The rough edges hit in practice fall into two classes:
 
-1. **path/facts resolution 不一致**——已在 v1.0.x 修復（W-8/W-9、B-2/B-3），但修法是在 CLI 與 MCP 兩面各修一次（W-9 的教訓：CLI 修了、MCP handler 沒修）。
-2. **CLI/MCP 不對稱**——review 不可逆、pipeline lifecycle 只有 CLI、spec 操作雙面重疊。
+1. **Path/facts resolution inconsistencies** — already fixed in v1.0.x (W-8/W-9, B-2/B-3), but the fixes were made twice, once on each of the CLI and MCP sides (the W-9 lesson: the CLI was fixed, the MCP handler was not).
+2. **CLI/MCP asymmetry** — review is irreversible, the pipeline lifecycle is CLI-only, spec operations are duplicated across both surfaces.
 
-v1.1 的目标是根除第 1 类的系統性成本（共享 service layer），補齊第 2 类的治理缺口（rework/supersede、pipeline via MCP、plan↔spec coverage），並執行裁決項（fastpath removal、skill pruning、legacy path retirement、bootstrap snapshot）。
+v1.1's goal is to eradicate the systemic cost of class 1 (shared service layer), fill the governance gaps of class 2 (rework/supersede, pipeline via MCP, plan↔spec coverage), and execute the adjudicated items (fastpath removal, skill pruning, legacy path retirement, bootstrap snapshot).
 
 ## Goals
 
-1. **共享 application service layer**：CLI 與 MCP 都變薄殼，同一行為只實作一次（多餘#2；根除 W-9 類 bug）
-2. **Review 可逆**：`rework`（undo confirm/reject）與引導式 `supersede` CLI（缺#1、#2）
-3. **Pipeline lifecycle 經 MCP 暴露**：status/advance/record（缺#3；harness-agnostic）
-4. **Plan↔spec binding coverage 視圖**（缺#5）
-5. **Facts 路徑統一**：移除 legacy `facts/facts.json` fallback（多餘#1）
-6. **Tool surface 澄清**：query vs search description 明確化（多餘#3）
-7. **裁決項執行**：fastpath removal（多餘#4）、skill pruning 22→15（多餘#5）
-8. **Bootstrap state snapshot**：gated、cheap、repo-aware（建議書§四）
+1. **Shared application service layer**: CLI and MCP both become thin shells, each behavior implemented exactly once (excess #2; eradicate W-9-class bugs)
+2. **Reversible review**: `rework` (undo confirm/reject) and a guided `supersede` CLI (missing #1, #2)
+3. **Pipeline lifecycle exposed via MCP**: status/advance/record (missing #3; harness-agnostic)
+4. **Plan↔spec binding coverage view** (missing #5)
+5. **Unify the facts path**: remove the legacy `facts/facts.json` fallback (excess #1)
+6. **Clarify the tool surface**: make the query vs search descriptions explicit (excess #3)
+7. **Execute adjudicated items**: fastpath removal (excess #4), skill pruning 22→15 (excess #5)
+8. **Bootstrap state snapshot**: gated, cheap, repo-aware (proposal §4)
 
 ## Non-goals
 
-- 增量／watch scan（缺#4）→ 延至 v1.2（評估已標低優先；B-3 auto-rescan 已缓解痛點）
-- dossier round-trip import（minor 項，未採納）
-- 新 harness 支援、GUI、新語言 runtime
-- MCP 暴露 `override`（保留 CLI-only——`--by/--reason` 的人為摩擦就是設計）
-- 改動 wagui/superpowers 上游 source tree（repo/ 僅供 reference）
+- Incremental/watch scan (missing #4) → deferred to v1.2 (already marked low priority in the assessment; B-3 auto-rescan has alleviated the pain point)
+- Dossier round-trip import (minor item, not adopted)
+- New harness support, GUI, new language runtimes
+- Exposing `override` via MCP (kept CLI-only — the `--by/--reason` human friction is by design)
+- Modifying the wagui/superpowers upstream source trees (repo/ is for reference only)
 
 ## Anti-goals
 
-- 不削弱 gate enforcement（gates 全部留在 service layer 强制）
-- 不破坏 audit trail（events.jsonl append-only、`--by/--reason` 慣例）
-- 不破坏 zero-dep bundle（`bin/sw.mjs`、`bin/spec-mcp.mjs` esbuild）與 `pi install git:...` 安裝流
-- service layer 不變成新 monolith：argument parsing、exit codes、stdout 格式留在各表面薄殼
+- Do not weaken gate enforcement (all gates stay enforced in the service layer)
+- Do not break the audit trail (events.jsonl append-only, the `--by/--reason` convention)
+- Do not break the zero-dep bundle (`bin/sw.mjs`, `bin/spec-mcp.mjs` esbuild) or the `pi install git:...` install flow
+- The service layer must not become a new monolith: argument parsing, exit codes, and stdout formatting stay in each surface's thin shell
 
 ## Constraints
 
-- Zero-dep bundle 必须继续成立（esbuild、node builtins only；QuickJS 相容於 pi extensions）
-- 現有測試全綠（430/430 基準；裁剪項的測試隨功能移除，新行為必须有新測試——TDD）
-- MIT license 相容（wagui + superpowers 血統）
-- 套件間不得產生 import cycle
-- 已安裝 clone 的升級路徑（git pull）不中斷
+- The zero-dep bundle must continue to hold (esbuild, node builtins only; QuickJS compatibility for pi extensions)
+- All existing tests stay green (430/430 baseline; tests for trimmed features are removed along with the features, and new behavior must have new tests — TDD)
+- MIT license compatible (wagui + superpowers lineage)
+- No import cycles between packages
+- The upgrade path for installed clones (git pull) must not be broken
 
-## Approach（已選：A）
+## Approach (chosen: A)
 
-**A. 共享 service layer（選定）**：新套件 `packages/app-service` 持有 Pipeline/session/gates/state-machine（自 orchestration 移入）＋ SpecService（store 操作、facts resolution、scan、verify gates）＋ PlanCoverage（WS4）。依賴：`@superwagui/core`（共享型別：PipelineState/GateId/TaskBinding 等）與 `@superwagui/spec-core`（store 實作）——core 是純型別套件，依賴它不构成 cycle（core 不依賴 app-service）。`orchestration/cli.ts` 與 `spec-mcp/server.ts` 变為薄殼（parsing＋schema＋service 呼叫）。
+**A. Shared service layer (chosen)**: A new package `packages/app-service` holds Pipeline/session/gates/state-machine (moved in from orchestration) + SpecService (store operations, facts resolution, scan, verify gates) + PlanCoverage (WS4). Dependencies: `@superwagui/core` (shared types: PipelineState/GateId/TaskBinding, etc.) and `@superwagui/spec-core` (store implementation) — core is a pure types package, so depending on it does not create a cycle (core does not depend on app-service). `orchestration/cli.ts` and `spec-mcp/server.ts` become thin shells (parsing + schema + service calls).
 
-**WS1 范疇界定**：service layer 收的是「兩面共享的邏輯」。CLI-only 的一次性命令（`seed`、`validate-specs`、`validate-plan`、`dossier`、`doctor`）保留在 CLI 薄殼內直接呼叫 orchestration 模組——它們沒有 MCP 對應面，搬進 service 是过度抽象。「薄殼」指 parsing/路由/exit codes，不是「所有邏輯必须进 service」。Coverage（WS4）歸 PlanCoverage service，不在 SpecService。
-- Trade-off：現在支付一次大重構；換掉雙面維護的根因，且缺#3 不需要 spec-mcp→orchestration 耦合即成立。
+**WS1 scope definition**: The service layer receives "logic shared by both surfaces." CLI-only one-shot commands (`seed`, `validate-specs`, `validate-plan`, `dossier`, `doctor`) stay in the CLI thin shell and call the orchestration modules directly — they have no MCP counterpart, and moving them into the service would be over-abstraction. "Thin shell" means parsing/routing/exit codes, not "all logic must go into the service." Coverage (WS4) belongs to the PlanCoverage service, not SpecService.
+- Trade-off: Pay for one large refactor now; in exchange, remove the root cause of dual-surface maintenance, and missing #3 no longer requires spec-mcp→orchestration coupling to work.
 
-**B. 維持雙面＋文件界定（否決）**：MCP 文件化為 spec-store-only、pipeline 走 pi CLI。零重構，但 W-9 類成本保留、缺#3 降级為文件說明——用戶已明確選 A。
+**B. Keep both surfaces + document the boundary (rejected)**: Document MCP as spec-store-only, with the pipeline driven by the pi CLI. Zero refactoring, but W-9-class costs remain and missing #3 is downgraded to a documentation note — the user has explicitly chosen A.
 
-**C. spec-mcp 直接 import orchestration Pipeline（否決）**：造成 spec-mcp→orchestration 耦合、CLI 實作仍雙份、多餘#2 未解。
+**C. spec-mcp directly imports the orchestration Pipeline (rejected)**: Creates spec-mcp→orchestration coupling, the CLI implementation is still duplicated, and excess #2 remains unresolved.
 
 ## Workstreams
 
-### WS0 — Pre-refactor cleanup（純刪除，先做：搬移表面變小）
+### WS0 — Pre-refactor cleanup (pure deletions, done first: the moved surface gets smaller)
 
-**多餘#4 fastpath removal**
-- 移除：`sw fastpath` CLI 命令、`packages/skills/sw-fast-path/`、session ctx `fastPaths` 欄位處理、相关 gates 分支、測試
-- 舊 session.json 含 `fastPaths` → 容忍（忽略），不報錯
-- 依據：壓力測試全程零使用；criteria 實務上「just do it」；維護成本高於價值
+**Excess #4 — fastpath removal**
+- Remove: the `sw fastpath` CLI command, `packages/skills/sw-fast-path/`, session ctx `fastPaths` field handling, related gate branches, tests
+- Old session.json files containing `fastPaths` → tolerated (ignored), no error
+- Rationale: Zero usage throughout the stress test; the criteria are in practice "just do it"; maintenance cost outweighs the value
 
-**多餘#1 legacy facts path retirement**
-- 移除 doctor 的 `facts/facts.json` fallback；scan/coverage/verify 只認 `.superwagui/facts.json`
-- legacy 檔存在且新路徑不存在 → 提示「run `sw scan` to migrate」（不自動讀取、不自動搬移）
-- 依據：W-8/W-9 已建立新路徑一個 release cycle；雙來源是 doctor/coverage 不對稱的根因
+**Excess #1 — legacy facts path retirement**
+- Remove doctor's `facts/facts.json` fallback; scan/coverage/verify only recognize `.superwagui/facts.json`
+- If the legacy file exists and the new path does not → prompt "run `sw scan` to migrate" (do not read automatically, do not move automatically)
+- Rationale: W-8/W-9 established the new path one release cycle ago; the dual source is the root cause of doctor/coverage asymmetry
 
-**多餘#5 skill pruning（22→15）— 我的判斷，gate 可修正**
-- 移除 6 個與 harness／sw-* 重疊的 inherited skills：
-  - `executing-plans`、`writing-plans`（職責由 `sw-plan-with-specs` 覆蓋）
-  - `subagent-driven-development`、`dispatching-parallel-agents`（harness 的 acp_delegate 覆蓋）
-  - `using-superpowers`（bootstrap 已注入 `sw-using-superwagui`）
-  - `verification-before-completion`（職責由 `sw-verify-before-finish` 覆蓋）
-- 保留：`brainstorming`、`test-driven-development`、`systematic-debugging`、`writing-skills`、`using-git-worktrees`、`finishing-a-development-branch`、`receiving-code-review`、`requesting-code-review`、`diagnosing-superpowers` ＋ 7 個 sw-*
-- 移除後 grep 全部剩餘 skills/docs/bootstrap 的 references 並更新
+**Excess #5 — skill pruning (22→15) — my judgment, the gate can correct it**
+- Remove the 6 inherited skills that overlap with the harness / sw-*:
+  - `executing-plans`, `writing-plans` (responsibilities covered by `sw-plan-with-specs`)
+  - `subagent-driven-development`, `dispatching-parallel-agents` (covered by the harness's acp_delegate)
+  - `using-superpowers` (the bootstrap already injects `sw-using-superwagui`)
+  - `verification-before-completion` (responsibilities covered by `sw-verify-before-finish`)
+- Keep: `brainstorming`, `test-driven-development`, `systematic-debugging`, `writing-skills`, `using-git-worktrees`, `finishing-a-development-branch`, `receiving-code-review`, `requesting-code-review`, `diagnosing-superpowers` + the 7 sw-*
+- After removal, grep all remaining skills/docs/bootstrap references and update them
 
-### WS1 — Shared service layer（多餘#2；WS2–WS4 的地基）
+### WS1 — Shared service layer (excess #2; the foundation for WS2–WS4)
 
-- 新套件 `packages/app-service`（依赖 @superwagui/core 型別＋spec-core）：
-  - **PipelineService**：session 讀寫、advance、record design|specs|plan|review、override、status/legalNext——自 `packages/orchestration` 移入（Pipeline、session store、gates、state-machine）
-  - **SpecService**：store 操作（get/query/search/upsert/confirm/reject/transition/link/note、bulk）、facts resolution（W-9 規則：`--out` 位置優先、`.superwagui/facts.json` 預設）、scan、factsAreStale auto-rescan、verify 三 gate（tests/citations/drift）
-  - **PlanCoverage**（WS4 用）
-- `orchestration/cli.ts`：argument parsing、flags、exit codes、stdout 格式——全部保留，實作改為 service 呼叫
-- `spec-mcp/server.ts`：zod schema、MCP 回應格式——保留，handler 改為 service 呼叫
-- **行為等價**：現有測試（除 WS0 移除項）必须不改即過；任何输出变化都是 bug
-- 交给 builder：確切檔案搬移清單、re-export shims、套件命名細節（约束：無 import cycle）
+- New package `packages/app-service` (depends on @superwagui/core types + spec-core):
+  - **PipelineService**: session read/write, advance, record design|specs|plan|review, override, status/legalNext — moved in from `packages/orchestration` (Pipeline, session store, gates, state-machine)
+  - **SpecService**: store operations (get/query/search/upsert/confirm/reject/transition/link/note, bulk), facts resolution (W-9 rules: `--out` location takes priority, `.superwagui/facts.json` as default), scan, factsAreStale auto-rescan, verify's three gates (tests/citations/drift)
+  - **PlanCoverage** (used by WS4)
+- `orchestration/cli.ts`: argument parsing, flags, exit codes, stdout formatting — all kept, the implementation changes to service calls
+- `spec-mcp/server.ts`: zod schemas, MCP response formats — kept, handlers change to service calls
+- **Behavior equivalence**: Existing tests (except those removed by WS0) must pass unchanged; any output change is a bug
+- Left to the builder: the exact file-move list, re-export shims, package naming details (constraint: no import cycles)
 
-### WS2 — Review 可逆（缺#1、#2）
+### WS2 — Reversible review (missing #1, #2)
 
-技術事實（已驗證）：spec-core `LEGAL_TRANSITIONS` 中 `confirmed→under_review` 与 `unknown→under_review` 都是合法 edge；reject 的實作是 transition 到 `unknown`（`cli.ts` review reject）；`canTransition` 對 to=under_review 無額外 gate。superseded/deleted 為終態。
+Technical facts (verified): In spec-core's `LEGAL_TRANSITIONS`, both `confirmed→under_review` and `unknown→under_review` are legal edges; the reject implementation is a transition to `unknown` (cli.ts review reject); `canTransition` has no additional gate for to=under_review. superseded/deleted are terminal states.
 
-**`sw review rework <id> --by <who> [--note <reason>]`**（`--by` 必填——audit trail 哲学）
-- confirmed|unknown → under_review（走既有 `store.transition()`，audit event 自動記錄）
-- 覆盖情境：bulk confirm 錯頭、reject 後反悔
-- superseded 不可 rework（終態）——補救路径是 supersede 反向操作或新 spec，文件说明
-- MCP 對應：`swg_review_rework`（命名交给 builder，守 swg_ 前綴慣例）
+**`sw review rework <id> --by <who> [--note <reason>]`** (`--by` required — audit trail philosophy)
+- confirmed|unknown → under_review (via the existing `store.transition()`, the audit event is recorded automatically)
+- Covered scenarios: a mistaken bulk confirm, a change of heart after reject
+- superseded cannot be reworked (terminal state) — the remedy path is a reverse supersede operation or a new spec, explained in the docs
+- MCP counterpart: `swg_review_rework` (naming left to the builder, keeping the swg_ prefix convention)
 
-**`sw review supersede <old-id> --from <new.md> --by <who> [--note <reason>]`**（`--by` 必填，與 rework 一致——supersede 同样改動治理狀態）
-- 引導式流程（一次命令完成、gate 全满足）：
-  1. 自 `<new.md>` 建立新 spec（status: generated）
-  2. `store.link(oldId, { type: "supersedes", to: newId })`——successor edge 挂在 old 上，欄位名 `to`（spec-core `SpecEdgeSchema`，spec.ts:56；fixture：store.test.ts:127）；满足 `canTransition` 的 `missing_successor_edge` gate
-  3. `store.transition(oldId, "superseded", { by, note })`——gate 要求 supersedes edge＋review event，guided flow 全部满足
-  4. 新 spec 自動 transition `generated→under_review`（合法 edge、無額外 gate），进入队列
-- `--from` 檔案格式＝現有 spec markdown（frontmatter＋body）；inline 快速修订（--title/--statement）交给 builder 决定是否加
-- MCP 對應：`swg_review_supersede`
+**`sw review supersede <old-id> --from <new.md> --by <who> [--note <reason>]`** (`--by` required, consistent with rework — supersede also changes governed state)
+- Guided flow (completed in one command, all gates satisfied):
+  1. Create the new spec from `<new.md>` (status: generated)
+  2. `store.link(oldId, { type: "supersedes", to: newId })` — the successor edge hangs on old, field name `to` (spec-core `SpecEdgeSchema`, spec.ts:56; fixture: store.test.ts:127); satisfies `canTransition`'s `missing_successor_edge` gate
+  3. `store.transition(oldId, "superseded", { by, note })` — the gate requires the supersedes edge + review event; the guided flow satisfies all of them
+  4. The new spec automatically transitions `generated→under_review` (legal edge, no additional gate), entering the queue
+- The `--from` file format = the existing spec markdown (frontmatter + body); inline quick revision (--title/--statement) is left to the builder to decide whether to add
+- MCP counterpart: `swg_review_supersede`
 
-### WS3 — Pipeline lifecycle via MCP（缺#3）
+### WS3 — Pipeline lifecycle via MCP (missing #3)
 
-- 新 MCP tools（經 PipelineService，gates 照强制）：
-  - `swg_pipeline_status`（state、legalNext、blocked）
-  - `swg_pipeline_advance`（to state）
-  - `swg_pipeline_record`（what: design|specs|plan|review；參數對齐 CLI flags）
-- **Session/store 解析規則**（消除 CLI/MCP 不对称——W-9 原则套用到 session）：三個 tool 均接受可選 `root` 參數（預設 cwd）；session 解析為 `<root>/.superwagui/session.json`、store 解析走 SpecService 的 W-9 規則（同一實作）。`swg_store_open` 保留為便利機制，但 pipeline tools 不依赖它——per-call 显式解析，避免 module-level state 与 harness 生命週期耦合
-- **刻意不暴露**：`override`（CLI-only，人為摩擦是設計）、fastpath（WS0 已移除）
-- 效果：MCP-only client（其他 harness）可驅動完整 lifecycle；pi CLI 行為不变
+- New MCP tools (via PipelineService, gates enforced as usual):
+  - `swg_pipeline_status` (state, legalNext, blocked)
+  - `swg_pipeline_advance` (to state)
+  - `swg_pipeline_record` (what: design|specs|plan|review; parameters aligned with the CLI flags)
+- **Session/store resolution rules** (eliminate CLI/MCP asymmetry — apply the W-9 principle to session): All three tools accept an optional `root` parameter (default cwd); session resolves to `<root>/.superwagui/session.json`, and store resolution goes through SpecService's W-9 rules (the same implementation). `swg_store_open` is kept as a convenience mechanism, but the pipeline tools do not depend on it — explicit per-call resolution, avoiding module-level state coupled to harness lifecycle
+- **Deliberately not exposed**: `override` (CLI-only, human friction is by design), fastpath (removed in WS0)
+- Effect: MCP-only clients (other harnesses) can drive the full lifecycle; pi CLI behavior is unchanged
 
-### WS4 — Plan↔spec coverage（缺#5）
+### WS4 — Plan↔spec coverage (missing #5)
 
-- `sw plan coverage [--store <root>]` ＋ MCP `swg_plan_coverage`
-- **Plan 来源**：session ctx 的 `tasks`（`record plan` 写入的 TaskBinding[]）
-- **無 session／無 plan**：大声報錯「no plan recorded — run `sw record plan` first」＋非零 exit code（MCP 回 isError）——不輸出空結果（loud-failure 哲學）
-- 輸出兩個方向：
-  - **unbound**：store 中未被任何 plan task `spec_ids` 引用的 specs（可能漏綁）。排除 `deleted`／`superseded`（終態不要求 binding）；其余状态全计入，但**按 status 分組标注**（generated 未綁＝可能正常；confirmed 未綁＝真缺口）
-  - **orphaned**：plan task 引用但 store 中不存在的 spec ids（以 id 不在 store 為準，任何状态）
-- 唯讀視圖；補完 code↔spec（既有 coverage）之外的 plan↔spec traceability
+- `sw plan coverage [--store <root>]` + MCP `swg_plan_coverage`
+- **Plan source**: session ctx's `tasks` (the TaskBinding[] written by `record plan`)
+- **No session / no plan**: fail loudly with "no plan recorded — run `sw record plan` first" + non-zero exit code (MCP returns isError) — do not output an empty result (loud-failure philosophy)
+- Output in two directions:
+  - **unbound**: specs in the store not referenced by any plan task's `spec_ids` (possibly missed bindings). Exclude `deleted`/`superseded` (terminal states do not require binding); all other statuses are counted, but **grouped and labeled by status** (generated unbound = possibly normal; confirmed unbound = a real gap)
+  - **orphaned**: spec ids referenced by plan tasks but not present in the store (criterion: the id is not in the store, any status)
+- Read-only view; completes plan↔spec traceability in addition to code↔spec (the existing coverage)
 
-### WS5 — Tool surface 澄清（多餘#3）
+### WS5 — Tool surface clarification (excess #3)
 
-調查结论（已驗證 `server.ts`）：`swg_spec_query`＝結構化过滤（status/type/nature/missingEvidence）；`swg_spec_search`＝全文/子字串搜索。**兩者語意不同，不是重疊**。
-- 決定（我的判斷）：**不合并**（合并会让 schema 变复杂而無收益）；改寫兩個 description 讓区别明確（structured filter vs full-text search），並在 sw-using-superwagui skill 文件中补一句选择指引
-- `swg_spec_note`／`swg_spec_link` 維持獨立（不同操作：annotation vs edge）
+Investigation conclusion (verified in `server.ts`): `swg_spec_query` = structured filtering (status/type/nature/missingEvidence); `swg_spec_search` = full-text/substring search. **The two have different semantics; they are not overlapping**.
+- Decision (my judgment): **Do not merge** (merging would make the schema more complex with no benefit); rewrite the two descriptions to make the difference explicit (structured filter vs full-text search), and add a sentence of selection guidance to the sw-using-superwagui skill doc
+- `swg_spec_note`/`swg_spec_link` stay separate (different operations: annotation vs edge)
 
-### WS6 — Bootstrap state snapshot（建議書§四）
+### WS6 — Bootstrap state snapshot (proposal §4)
 
-- `extensions/pi/index.ts`：偵測 workspace 有 `.superwagui/`（session.json 或 store）時，注入 context 加一行：
+- `extensions/pi/index.ts`: when the workspace has `.superwagui/` (session.json or store) detected, add one line to the injected context:
   `superwagui: pipeline <STATE>, store: <path> (<N> specs)`
-- **不含 legalNext**：session.json 只存 `{state, ctx}`，extension 無法 import workspace 套件、也不 spawn CLI——若在 extension 重復 state table 就是第三份 transition 邏輯（正是本設計要根除的 W-9 類 drift）。legalNext 由 `sw status`／`swg_pipeline_status` 提供；snapshot 是 pointer 不是完整 status
-- **cheap＋gated**：直接讀 session.json（不 spawn CLI）；spec 計數＝目錄檔案计数（不解析 store）；非 superwagui repo 零額外输出
-- Zero-dep、QuickJS 相容维持；session_start/session_compact re-arm 机制不变
+- **No legalNext included**: session.json only stores `{state, ctx}`, and the extension cannot import workspace packages or spawn the CLI — duplicating the state table in the extension would be a third copy of the transition logic (exactly the W-9-class drift this design aims to eradicate). legalNext is provided by `sw status`/`swg_pipeline_status`; the snapshot is a pointer, not a full status
+- **Cheap + gated**: read session.json directly (no CLI spawn); spec count = directory file count (no store parsing); zero extra output for non-superwagui repos
+- Zero-dep and QuickJS compatibility maintained; the session_start/session_compact re-arm mechanism unchanged
 
-## Phasing（建議順序）
+## Phasing (suggested order)
 
-| Phase | 內容 | 理由 |
+| Phase | Content | Rationale |
 |-------|------|------|
-| 0 | WS0（fastpath removal、legacy path、skill pruning） | 純刪除——搬移表面變小 |
-| 1 | WS1（service layer） | 地基；之後每個新表面 build once expose twice |
-| 2 | WS2（rework/supersede＋MCP 對應） | 治理缺口最高頻 |
-| 3 | WS3（pipeline MCP）＋WS4（plan coverage） | 新表面，直接建在 service 上 |
-| 4 | WS5（descriptions）＋WS6（bootstrap snapshot）＋docs/release notes | 收尾 |
+| 0 | WS0 (fastpath removal, legacy path, skill pruning) | Pure deletions — the moved surface gets smaller |
+| 1 | WS1 (service layer) | The foundation; after this, every new surface is build once, expose twice |
+| 2 | WS2 (rework/supersede + MCP counterparts) | The highest-frequency governance gap |
+| 3 | WS3 (pipeline MCP) + WS4 (plan coverage) | New surfaces, built directly on the service |
+| 4 | WS5 (descriptions) + WS6 (bootstrap snapshot) + docs/release notes | Finishing |
 
-## Verification（Definition of Done）
+## Verification (Definition of Done)
 
-1. `pnpm test` 全綠（基準 430 扣除 WS0 移除測試、加上新測試）；typecheck clean
-2. Bundle 重建、zero-dep 驗證（bare clone smoke）
-3. **tshaipau re-stress**：seed → bulk confirm → `rework` 数笔 → `supersede` 一笔 → `plan coverage` → verify 全綠。tshaipau＝GitHub `Nowng/tshaipau`（外部 repo，可 re-clone 到 /tmp）；若不可达，替代＝以 repo 內 fixture corpus 或合成 stress corpus（generate 百级 specs＋facts）执行同一序列
-4. **Installed-clone drill**：`pi install git:...` → MCP tools 清单含新 pipeline/review tools；bootstrap snapshot 在 superwagui-managed session 出現、在无关 repo 不出現
-5. **W-9 regression probe**：任一行為修正（如 rework 的 gate）在 CLI 與 MCP 兩面同时生效——共享 service 的直接验证
+1. `pnpm test` fully green (baseline 430 minus WS0-removed tests, plus new tests); typecheck clean
+2. Bundle rebuild, zero-dep verification (bare clone smoke)
+3. **tshaipau re-stress**: seed → bulk confirm → `rework` a few entries → `supersede` one entry → `plan coverage` → verify fully green. tshaipau = GitHub `Nowng/tshaipau` (external repo, can be re-cloned to /tmp); if unreachable, the alternative = use the in-repo fixture corpus or a synthetic stress corpus (generate hundreds of specs + facts) to run the same sequence
+4. **Installed-clone drill**: `pi install git:...` → the MCP tools list includes the new pipeline/review tools; the bootstrap snapshot appears in superwagui-managed sessions and does not appear in unrelated repos
+5. **W-9 regression probe**: any behavior fix (e.g. the rework gate) takes effect on both the CLI and MCP sides at the same time — a direct verification of the shared service
 
 ## Left to the builder
 
-- app-service 的确切檔案布局（约束：無 cycle；shims 可）
-- supersede edge 方向细节（以 `canTransition` gate＋現有 fixtures 為準）
-- session schema 對移除後 `fastPaths` 欄位的容忍機制
-- rework/supersede 的确切 flag 名（本文件已给提案）
-- MCP tool 命名細節（守 `swg_` 前綴）
-- bootstrap snapshot 的計數實作方式
+- The exact file layout for app-service (constraint: no cycles; shims allowed)
+- Supersede edge direction details (defer to the `canTransition` gate + existing fixtures)
+- The session schema's tolerance mechanism for the removed `fastPaths` field
+- The exact flag names for rework/supersede (this doc gives a proposal)
+- MCP tool naming details (keep the `swg_` prefix)
+- The counting implementation for the bootstrap snapshot
 
-## Open judgment calls（DESIGN_REVIEW 时請用户確認）
+## Open judgment calls (please confirm with the user at DESIGN_REVIEW)
 
-1. **fastpath 裁掉**（多餘#4）——採納清單含它，但這是移除既有功能，明確確認
-2. **skill pruning 的 6 個清单**（多餘#5）——我的具體建議，可增删
-3. **缺#4 延 v1.2**——確認
-4. **WS5 改 description 而不合并 tools**——我的判断
+1. **Cut fastpath** (excess #4) — the adoption list includes it, but this removes existing functionality, so explicit confirmation is needed
+2. **The list of 6 skills for pruning** (excess #5) — my specific suggestion; can be adjusted
+3. **Defer missing #4 to v1.2** — confirm
+4. **WS5: change descriptions instead of merging tools** — my judgment

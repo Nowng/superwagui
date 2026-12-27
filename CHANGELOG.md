@@ -76,7 +76,7 @@ MCP server, eliminating per-surface duplication (the OBS-9 drift class).
 Highlights: retired the fastpath spec-source path; guided supersede;
 pipeline lifecycle tools (`swg_pipeline_status`, `swg_pipeline_advance`,
 `swg_pipeline_record`); per-call store root pinning; plan coverage
-reporting (`spwg plan coverage` + `swg_plan_coverage`); clarified
+reporting (`sw plan coverage` + `swg_plan_coverage`); clarified
 `swg_spec_query` vs `swg_spec_search`; the bootstrap now injects the
 pipeline-state pointer only inside superwagui workspaces. Validated
 end-to-end by a full stress run against a 1038-fact repository.
