@@ -34,7 +34,8 @@ in `docs/specs/11-REVERSE-PATH.md`.
 sw scan <repo>                          # → <repo>/facts/facts.json
 
 # 2. Mining (the model's job): write candidates.json from facts
-#    Each entry: id / type:"requirement" / ears / statement / sources[{path,startLine,endLine,digest}]
+#    Each entry: id / type:"requirement" / ears (pattern name: ubiquitous|event|state|unwanted|optional —
+#    NOT the full sentence) / statement (the full EARS sentence) / sources[{path,startLine,endLine,digest}]
 #    Compute the digest with computeDigest against the actual code — do not guess
 
 # 3. Seed: verified → under_review; unverified → unknown (rework pool)
@@ -50,6 +51,10 @@ sw record plan --file plan.json --store <root>
 sw validate-plan plan.json
 # → after this, advance/verify behave exactly as in a forward project
 ```
+
+> **Performance**: `sw review confirm` spawns a process per call (~0.4 s each).
+> For large batches (100+ specs) prefer the MCP tool `swg_review_submit`
+> (in-process), or expect the loop to take several minutes.
 
 ## Outputs
 

@@ -370,7 +370,7 @@ describe("wagui MCP server", () => {
       expect(res.isError).toBe(true);
     });
 
-    it("warns when every source is missing due to a path-prefix mismatch", async () => {
+    it("verifies citations by digest fallback when facts use bare paths (B-1)", async () => {
       const root = mkdtempSync(join(tmpdir(), "wagui-driftpfx-"));
       mkdirSync(join(root, "prefix"), { recursive: true });
       writeFileSync(join(root, "prefix", "a.c"), SRC);
@@ -392,6 +392,37 @@ describe("wagui MCP server", () => {
         node: { ...NODE, id: "impl.add.pfx", status: "under_review", sources: [{ path: "prefix/a.c", startLine: 1, endLine: 1, digest, certainty: "static" as const }] },
         by: "agent",
       });
+      const res = await callJson("swg_check_drift", { root, factsPath });
+      // B-1: the cited file exists and its digest matches, so the citation
+      // verifies even though no fact covers the range (constants/config are
+      // not fact-indexed).
+      expect(res).toEqual({ clean: 1, unverifiableIds: [], drift: [] });
+    });
+
+    it("warns on prefix mismatch when every cited file is truly missing", async () => {
+      const root = mkdtempSync(join(tmpdir(), "wagui-driftmiss-"));
+      mkdirSync(join(root, "prefix"), { recursive: true });
+      const gone = join(root, "prefix", "gone.c");
+      writeFileSync(gone, SRC);
+      const digest = computeDigest(gone, 1, 1);
+      const factsPath = join(root, "facts.json");
+      // Facts recorded with bare paths; specs cite prefixed paths.
+      writeFileSync(
+        factsPath,
+        JSON.stringify({
+          generatedAt: "2026-12-06T00:00:00.000Z",
+          fileCount: 1,
+          facts: [
+            { id: "fact:add:1", kind: "function", name: "add", file: "a.c", startLine: 1, endLine: 1, digest: "sha256:0000" },
+          ],
+        }),
+      );
+      await call("swg_store_open", { root, create: true });
+      await call("swg_spec_upsert", {
+        node: { ...NODE, id: "impl.add.gone", status: "under_review", sources: [{ path: "prefix/gone.c", startLine: 1, endLine: 1, digest, certainty: "static" as const }] },
+        by: "agent",
+      });
+      rmSync(gone); // the cited file disappears after seeding
       const res = await callJson("swg_check_drift", { root, factsPath });
       expect(res.drift.every((d: { kind: string }) => d.kind === "missing")).toBe(true);
       expect(res.warning).toMatch(/prefix|mismatch/i);

@@ -54,6 +54,22 @@ describe("checkDrift", () => {
     );
     expect(r.drift).toEqual([expect.objectContaining({ specId: "n1", kind: "missing", oldRange: [100, 110] })]);
   });
+  it("clean when no fact covers the cited range but the digest still matches (B-1)", () => {
+    // Constants/config lines are not indexed as facts; an unchanged citation
+    // must not be reported as drift.
+    const d = computeDigest(fileAbs, 5, 5);
+    const r = checkDrift([{ id: "n1", sources: [src(5, 5, d)] }], [fact("f", 1, 3, "sha256:other")], FIX);
+    expect(r).toEqual({ clean: 1, unverifiableIds: [], drift: [] });
+  });
+  it("changed when no fact covers the cited range and the digest differs (B-1)", () => {
+    const r = checkDrift(
+      [{ id: "n1", sources: [src(5, 5, "sha256:stale")] }],
+      [fact("f", 1, 3, computeDigest(fileAbs, 1, 3))],
+      FIX,
+    );
+    expect(r.drift).toHaveLength(1);
+    expect(r.drift[0]).toMatchObject({ specId: "n1", kind: "changed", oldRange: [5, 5], newDigest: computeDigest(fileAbs, 5, 5) });
+  });
   it("missing when the file is gone", () => {
     const r = checkDrift(
       [{ id: "n1", sources: [{ path: "nope.c", startLine: 1, endLine: 3, digest: "sha256:x", certainty: "static" }] }],

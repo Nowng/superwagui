@@ -12,8 +12,6 @@ import {
   type Status,
 } from '@superwagui/spec-core';
 
-const EARS_VALUES = ['ubiquitous', 'event', 'state', 'unwanted', 'optional'] as const;
-
 export type SeededSpec = {
   candidate: SpecCandidate;
   verified: boolean;
@@ -39,16 +37,16 @@ function firstSentence(statement: string): string {
 }
 
 /** Map a mined candidate to a SpecNode. Mined specs are technical/inferred
- *  by nature; the EARS sentence becomes the markdown body (caller's job),
- *  the title is its first sentence. */
+ *  by nature; the EARS sentence (the candidate's `statement`) becomes the
+ *  markdown body (caller's job), the title is its first sentence. */
 export function candidateToNode(candidate: SpecCandidate, verified: boolean): SpecNode {
-  const ears = (EARS_VALUES as readonly string[]).includes(candidate.ears)
-    ? (candidate.ears as SpecNode['ears'])
-    : null;
   return {
     id: candidate.id,
     type: candidate.type,
-    ears,
+    // SpecCandidateSchema validates `ears` against the EARS enum at parse
+    // time, so an invalid pattern name fails the seed loudly instead of
+    // being silently nulled here (W-1).
+    ears: candidate.ears,
     status: verified ? 'under_review' : 'unknown',
     nature: 'technical',
     origin: 'inferred',

@@ -13,8 +13,8 @@ const fact = {
 const cand = {
   id: "c1",
   type: "requirement",
-  ears: "When X, the system shall Y",
-  statement: "…",
+  ears: "event",
+  statement: "WHEN X, THE SYSTEM SHALL Y.",
   sources: [{ path: "sed.c", startLine: 10, endLine: 20, digest: "sha256:abc" }],
 };
 

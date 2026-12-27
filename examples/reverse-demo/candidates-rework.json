@@ -2,7 +2,8 @@
   {
     "id": "req.retry.backoff",
     "type": "requirement",
-    "ears": "WHEN a function is run with withRetries, THE SYSTEM SHALL re-invoke it while shouldRetry holds.",
+    "ears": "event",
+    "statement": "WHEN a function is run with withRetries, THE SYSTEM SHALL re-invoke it while shouldRetry holds.",
     "statement": "withRetries runs fn and retries on error while shouldRetry permits; the final error is rethrown.",
     "sources": [
       {

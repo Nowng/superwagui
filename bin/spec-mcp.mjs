@@ -28973,15 +28973,6 @@ var CitationSchema = external_exports.object({
   message: "startLine must be <= endLine"
 });
 
-// packages/spec-core/src/models/candidate.ts
-var SpecCandidateSchema = external_exports.object({
-  id: external_exports.string(),
-  type: external_exports.literal("requirement"),
-  ears: external_exports.string(),
-  statement: external_exports.string(),
-  sources: external_exports.array(CitationSchema)
-});
-
 // packages/spec-core/src/models/spec.ts
 var SpecTypeSchema = external_exports.enum([
   "requirement",
@@ -29054,6 +29045,15 @@ function parseSpecNode(json) {
   }
   return result.data;
 }
+
+// packages/spec-core/src/models/candidate.ts
+var SpecCandidateSchema = external_exports.object({
+  id: external_exports.string(),
+  type: external_exports.literal("requirement"),
+  ears: EarsSchema,
+  statement: external_exports.string(),
+  sources: external_exports.array(CitationSchema)
+});
 
 // packages/spec-core/src/models/index.ts
 function parseFacts(json) {
@@ -29254,7 +29254,28 @@ function checkDrift(nodes, facts, repoRoot) {
         });
         continue;
       }
-      drift.push({ specId: node.id, path: s.path, kind: "missing", oldRange: [s.startLine, s.endLine], oldDigest: s.digest });
+      let actual;
+      try {
+        actual = computeDigest(abs, s.startLine, s.endLine);
+      } catch (err) {
+        if (err instanceof RangeError) {
+          drift.push({ specId: node.id, path: s.path, kind: "missing", oldRange: [s.startLine, s.endLine], oldDigest: s.digest });
+          continue;
+        }
+        throw err;
+      }
+      if (actual === s.digest) {
+        clean++;
+      } else {
+        drift.push({
+          specId: node.id,
+          path: s.path,
+          kind: "changed",
+          oldRange: [s.startLine, s.endLine],
+          newDigest: actual,
+          oldDigest: s.digest
+        });
+      }
     }
   }
   return { clean, unverifiableIds, drift };

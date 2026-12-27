@@ -11442,15 +11442,6 @@ var CitationSchema = external_exports.object({
   message: "startLine must be <= endLine"
 });
 
-// packages/spec-core/src/models/candidate.ts
-var SpecCandidateSchema = external_exports.object({
-  id: external_exports.string(),
-  type: external_exports.literal("requirement"),
-  ears: external_exports.string(),
-  statement: external_exports.string(),
-  sources: external_exports.array(CitationSchema)
-});
-
 // packages/spec-core/src/models/spec.ts
 var SpecTypeSchema = external_exports.enum([
   "requirement",
@@ -11523,6 +11514,15 @@ function parseSpecNode(json) {
   }
   return result.data;
 }
+
+// packages/spec-core/src/models/candidate.ts
+var SpecCandidateSchema = external_exports.object({
+  id: external_exports.string(),
+  type: external_exports.literal("requirement"),
+  ears: EarsSchema,
+  statement: external_exports.string(),
+  sources: external_exports.array(CitationSchema)
+});
 
 // packages/spec-core/src/models/index.ts
 function parseCandidates(json) {
@@ -11723,7 +11723,28 @@ function checkDrift(nodes, facts, repoRoot) {
         });
         continue;
       }
-      drift.push({ specId: node.id, path: s.path, kind: "missing", oldRange: [s.startLine, s.endLine], oldDigest: s.digest });
+      let actual;
+      try {
+        actual = computeDigest(abs, s.startLine, s.endLine);
+      } catch (err) {
+        if (err instanceof RangeError) {
+          drift.push({ specId: node.id, path: s.path, kind: "missing", oldRange: [s.startLine, s.endLine], oldDigest: s.digest });
+          continue;
+        }
+        throw err;
+      }
+      if (actual === s.digest) {
+        clean++;
+      } else {
+        drift.push({
+          specId: node.id,
+          path: s.path,
+          kind: "changed",
+          oldRange: [s.startLine, s.endLine],
+          newDigest: actual,
+          oldDigest: s.digest
+        });
+      }
     }
   }
   return { clean, unverifiableIds, drift };
@@ -13444,7 +13465,6 @@ var Pipeline = class _Pipeline {
 };
 
 // packages/orchestration/src/reverse-seed.ts
-var EARS_VALUES = ["ubiquitous", "event", "state", "unwanted", "optional"];
 function firstSentence(statement) {
   const trimmed = statement.trim();
   if (!trimmed) return "";
@@ -13453,11 +13473,13 @@ function firstSentence(statement) {
   return sentence.length > 100 ? `${sentence.slice(0, 97)}...` : sentence;
 }
 function candidateToNode(candidate, verified) {
-  const ears = EARS_VALUES.includes(candidate.ears) ? candidate.ears : null;
   return {
     id: candidate.id,
     type: candidate.type,
-    ears,
+    // SpecCandidateSchema validates `ears` against the EARS enum at parse
+    // time, so an invalid pattern name fails the seed loudly instead of
+    // being silently nulled here (W-1).
+    ears: candidate.ears,
     status: verified ? "under_review" : "unknown",
     nature: "technical",
     origin: "inferred",
@@ -13508,7 +13530,9 @@ usage: sw <subcommand> [args]
 
   status                             report pipeline state, legal next, blocked gates
   validate-specs <drafts.json>       validate spec drafts JSON
-  validate-plan <plan.json>          validate plan task bindings
+  validate-plan <plan.json>          validate plan task bindings (structure
+                                     only; spec ids are cross-checked at
+                                     record plan / gate time)
   verify [--store <r>] [--repo <r>] [--test-cmd <cmd>]
                                      run tests + citations + drift gates
   override <gate> --by <who> --reason <text>

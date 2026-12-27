@@ -58,7 +58,9 @@ usage: sw <subcommand> [args]
 
   status                             report pipeline state, legal next, blocked gates
   validate-specs <drafts.json>       validate spec drafts JSON
-  validate-plan <plan.json>          validate plan task bindings
+  validate-plan <plan.json>          validate plan task bindings (structure
+                                     only; spec ids are cross-checked at
+                                     record plan / gate time)
   verify [--store <r>] [--repo <r>] [--test-cmd <cmd>]
                                      run tests + citations + drift gates
   override <gate> --by <who> --reason <text>

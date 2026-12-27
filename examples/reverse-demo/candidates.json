@@ -2,8 +2,8 @@
   {
     "id": "req.slugify.ascii",
     "type": "requirement",
-    "ears": "WHEN the user invokes slugify WITH text, THE SYSTEM SHALL produce a lowercase ASCII kebab-case string.",
-    "statement": "The system converts text into a lowercase ASCII kebab-case slug, stripping diacritics and collapsing non-alphanumeric runs into single hyphens.",
+    "ears": "event",
+    "statement": "WHEN the user invokes slugify WITH text, THE SYSTEM SHALL produce a lowercase ASCII kebab-case string.",
     "sources": [
       {
         "path": "slugify.js",
@@ -16,8 +16,8 @@
   {
     "id": "req.clamp.bounds",
     "type": "requirement",
-    "ears": "WHEN clamp is called with a value outside [min, max], THE SYSTEM SHALL return the nearest bound.",
-    "statement": "Clamp restricts a number into an inclusive range; min > max is rejected with a RangeError.",
+    "ears": "event",
+    "statement": "WHEN clamp is called with a value outside [min, max], THE SYSTEM SHALL return the nearest bound.",
     "sources": [
       {
         "path": "clamp.js",
@@ -30,8 +30,8 @@
   {
     "id": "req.retry.predicate",
     "type": "requirement",
-    "ears": "WHEN an attempt fails, THE SYSTEM SHALL decide retry from attempt count and the error retryable flag.",
-    "statement": "shouldRetry returns true while attempts remain and the error is not marked retryable:false.",
+    "ears": "event",
+    "statement": "WHEN an attempt fails, THE SYSTEM SHALL decide retry from attempt count and the error retryable flag.",
     "sources": [
       {
         "path": "retry.js",
@@ -44,8 +44,8 @@
   {
     "id": "req.retry.backoff",
     "type": "requirement",
-    "ears": "WHEN a function is run with withRetries, THE SYSTEM SHALL re-invoke it while shouldRetry holds.",
-    "statement": "withRetries runs fn and retries on error while shouldRetry permits; the final error is rethrown.",
+    "ears": "event",
+    "statement": "WHEN a function is run with withRetries, THE SYSTEM SHALL re-invoke it while shouldRetry holds.",
     "sources": [
       {
         "path": "retry.js",

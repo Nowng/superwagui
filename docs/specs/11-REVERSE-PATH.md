@@ -44,9 +44,11 @@ an empty repo or docs-only).
 ### mining (the host model's job, not the CLI)
 
 Mining is the process where the agent/model writes EARS candidates from facts: each candidate
-includes `id`, `type: "requirement"`, `ears`, `statement`, `sources[]` (pointing to actual code line
-ranges + the digest computed by `computeDigest`). `examples/reverse-demo/` bakes in a demonstration
-of this step's output.
+includes `id`, `type: "requirement"`, `ears` (one of the five EARS pattern names — `ubiquitous`,
+`event`, `state`, `unwanted`, `optional`; the full sentence goes in `statement`), `statement`
+(the full EARS sentence — it becomes the spec markdown body), and `sources[]` (pointing to actual
+code line ranges + the digest computed by `computeDigest`). `examples/reverse-demo/` bakes in a
+demonstration of this step's output.
 
 ### `sw seed <candidates.json> --store <root> [--repo <repoRoot>] [--by <who>]`
 

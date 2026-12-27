@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { computeDigest } from "./digest.js";
 import type { FactNode, Source } from "../models/index.js";
 
 export type DriftItem = {
@@ -86,7 +87,31 @@ export function checkDrift(
         });
         continue;
       }
-      drift.push({ specId: node.id, path: s.path, kind: "missing", oldRange: [s.startLine, s.endLine], oldDigest: s.digest });
+      // B-1: no fact covers this range (e.g. constants/config lines are not
+      // indexed as facts). Fall back to the citations-gate logic: re-read the
+      // cited range and recompute its digest.
+      //   match         -> clean (content intact, just not fact-indexed)
+      //   mismatch      -> changed (content at the range differs)
+      //   out of bounds -> missing (the cited range no longer exists)
+      // A file that does not exist is already reported missing above.
+      let actual: string;
+      try {
+        actual = computeDigest(abs, s.startLine, s.endLine);
+      } catch (err) {
+        if (err instanceof RangeError) {
+          drift.push({ specId: node.id, path: s.path, kind: "missing", oldRange: [s.startLine, s.endLine], oldDigest: s.digest });
+          continue;
+        }
+        throw err;
+      }
+      if (actual === s.digest) {
+        clean++;
+      } else {
+        drift.push({
+          specId: node.id, path: s.path, kind: "changed",
+          oldRange: [s.startLine, s.endLine], newDigest: actual, oldDigest: s.digest,
+        });
+      }
     }
   }
 

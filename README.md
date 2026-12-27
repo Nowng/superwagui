@@ -126,6 +126,11 @@ extras (tree-sitter grammars for `sw scan`, better-sqlite3 for the index) are
 optional: without them the affected subcommands fail with a descriptive hint
 instead of crashing.
 
+`sw scan` is the one subcommand that needs those natives: after installing,
+run `pnpm install` once in the installed package directory
+(`~/.pi/agent/git/github.com/Nowng/superwagui/`) to enable fact extraction.
+The CLI prints this hint itself when the grammars are missing.
+
 The MCP server is the committed bundle `bin/spec-mcp.mjs` (zero npm
 dependencies, same `pnpm build:bundle` build). The root `mcp.json` is declared
 through the package manifest (`pi.mcp`), so **pi-mcp-adapter** starts it
