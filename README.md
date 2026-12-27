@@ -120,6 +120,37 @@ pi install /path/to/superwagui
 cd /path/to/superwagui && pi
 ```
 
+##### Removing the upstream packages (recommended)
+
+superwagui supersedes both upstream tools — it ships the merged workflow
+(superpowers' skills discipline + wagui's spec pipeline) as a single package,
+and users install **only** superwagui. If you previously installed `superpowers`
+or `wagui` into pi, remove them so exactly one workflow package remains:
+
+```sh
+pi list                            # see which packages are registered
+pi uninstall <superpowers-source>  # the source string as originally installed,
+pi uninstall <wagui-source>        # e.g. git:github.com/obra/superpowers
+```
+
+`pi uninstall` is an alias for `pi remove`; alternatively delete the entries
+from `packages[]` in `~/.pi/agent/settings.json` by hand.
+
+Keeping the upstream packages installed alongside superwagui causes real
+conflicts, not just clutter:
+
+- **Competing skills** — upstream `superpowers` skills (`brainstorming`,
+  `writing-plans`, `executing-plans`, …) overlap the `sw-*` pipeline skills;
+  the model may pick an upstream variant and skip the spec gates.
+- **Two pipeline state machines** — superwagui drives one `.wagui/` state per
+  repository; a leftover wagui installation can read or write competing state.
+- **LLM confusion** — overlapping instructions and tool surfaces make the model
+  mix workflows from different packages mid-task.
+
+After removal, start a fresh pi session and confirm only `superwagui` remains
+in `pi list` (and the `superwagui:using-superwagui bootstrap` marker is
+injected at session start).
+
 The CLI shipped with the package is the committed bundle `bin/sw.mjs` (zero npm
 dependencies; rebuild with `pnpm build:bundle` — see `CONTRIBUTING.md`). Native
 extras (tree-sitter grammars for `sw scan`, better-sqlite3 for the index) are
