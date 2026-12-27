@@ -32,6 +32,7 @@ import {
   factsMigrationHint,
   loadFacts,
   looksLikeCodeRoot,
+  markdownToSpec,
   newestSourceMtime,
   parseCandidates,
 } from '@superwagui/spec-core';
@@ -69,7 +70,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   record: ['by', 'ids', 'store', 'file'],
   scan: ['out'],
   seed: ['store', 'repo', 'by', 'force'],
-  review: ['store', 'repo', 'status', 'limit', 'by', 'note'],
+  review: ['store', 'repo', 'status', 'limit', 'by', 'note', 'from'],
   coverage: ['store', 'repo', 'facts', 'kind', 'module'],
   dossier: ['store', 'out', 'format'],
   doctor: ['store', 'repo', 'facts'],
@@ -818,8 +819,10 @@ function runSeed(args: string[]): void {
 function runReview(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.review, 'review');
   const action = positionals[0];
-  if (!action || !['list', 'confirm', 'reject', 'rework'].includes(action)) {
-    process.stderr.write('review requires an action: "list", "confirm <id>", "reject <id>", or "rework <id>"\n');
+  if (!action || !['list', 'confirm', 'reject', 'rework', 'supersede'].includes(action)) {
+    process.stderr.write(
+      'review requires an action: "list", "confirm <id>", "reject <id>", "rework <id>", or "supersede <old-id> --from <new-spec.md>"\n',
+    );
     process.exit(2);
   }
   if (positionals.length > 2) {
@@ -844,6 +847,69 @@ function runReview(args: string[]): void {
   // v1.1 WS1/T6: business calls go through the shared service; this command
   // keeps parsing, exit codes, and stdout formatting.
   const service = new SpecService({ store });
+  // v1.1 WS2/T8: supersede creates a new spec from a markdown file and moves
+  // the old spec to superseded. Every existence check runs before the first
+  // write so a failing call never leaves half the work done.
+  if (action === 'supersede') {
+    const oldId = positionals[1];
+    if (!oldId) {
+      process.stderr.write('review supersede requires <old-id>\n');
+      process.exit(2);
+    }
+    const fromPath = flags['from'];
+    if (!fromPath) {
+      process.stderr.write('review supersede requires --from <new-spec.md>\n');
+      process.exit(2);
+    }
+    const by = (flags['by'] ?? '').trim();
+    if (!by) {
+      process.stderr.write('review requires --by <who>\n');
+      process.exit(2);
+    }
+    const note = (flags['note'] ?? '').trim();
+    // Function declaration (not a const arrow): TypeScript's never-call
+    // control-flow analysis only kicks in for declarations / explicitly
+    // annotated consts, which is what makes the try/catch below typecheck.
+    function fail(message: string): never {
+      process.stderr.write(`${message}\n`);
+      process.exit(1);
+    }
+    if (!service.get(oldId)) {
+      // Matches the confirm/reject/rework convention: unknown ids go to stdout.
+      process.stdout.write(`unknown spec: ${oldId}\n`);
+      process.exit(1);
+    }
+    let fileText: string;
+    try {
+      fileText = readFileSync(fromPath, 'utf8');
+    } catch {
+      fail(`supersede failed: cannot read ${fromPath}`);
+    }
+    let parsed: ReturnType<typeof markdownToSpec>;
+    try {
+      parsed = markdownToSpec(fileText);
+    } catch (error) {
+      fail(`supersede failed: invalid spec file: ${(error as Error).message}`);
+    }
+    const newId = parsed.node.id;
+    if (newId === oldId) fail(`supersede failed: ${newId} cannot supersede itself`);
+    if (service.get(newId)) fail(`supersede failed: spec already exists: ${newId}`);
+    try {
+      // The new spec always enters the queue as under_review, whatever the
+      // file's frontmatter claims — review is a human decision, not file data.
+      service.upsert({ ...parsed.node, status: 'under_review' }, { body: parsed.body, by });
+      service.link(oldId, { type: 'supersedes', to: newId });
+      service.transition(oldId, 'superseded', { by, note: note || `superseded by ${newId}` });
+    } catch (error) {
+      if (error instanceof SpecStoreError && error.code === 'transition_rejected') {
+        process.stdout.write(`supersede rejected: ${(error as Error).message}\n`);
+        process.exit(1);
+      }
+      throw error;
+    }
+    process.stdout.write(`superseded: ${oldId} → ${newId} by=${by}\n`);
+    return;
+  }
   if (action === 'list') {
     const status = flags['status'] ?? 'under_review';
     if (!StatusSchema.safeParse(status).success) {

@@ -13761,7 +13761,7 @@ var COMMAND_FLAGS = {
   record: ["by", "ids", "store", "file"],
   scan: ["out"],
   seed: ["store", "repo", "by", "force"],
-  review: ["store", "repo", "status", "limit", "by", "note"],
+  review: ["store", "repo", "status", "limit", "by", "note", "from"],
   coverage: ["store", "repo", "facts", "kind", "module"],
   dossier: ["store", "out", "format"],
   doctor: ["store", "repo", "facts"]
@@ -14450,8 +14450,10 @@ function runSeed(args) {
 function runReview(args) {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.review, "review");
   const action = positionals[0];
-  if (!action || !["list", "confirm", "reject", "rework"].includes(action)) {
-    process.stderr.write('review requires an action: "list", "confirm <id>", "reject <id>", or "rework <id>"\n');
+  if (!action || !["list", "confirm", "reject", "rework", "supersede"].includes(action)) {
+    process.stderr.write(
+      'review requires an action: "list", "confirm <id>", "reject <id>", "rework <id>", or "supersede <old-id> --from <new-spec.md>"\n'
+    );
     process.exit(2);
   }
   if (positionals.length > 2) {
@@ -14474,6 +14476,65 @@ function runReview(args) {
     process.exit(1);
   }
   const service = new SpecService({ store });
+  if (action === "supersede") {
+    let fail2 = function(message) {
+      process.stderr.write(`${message}
+`);
+      process.exit(1);
+    };
+    var fail = fail2;
+    const oldId = positionals[1];
+    if (!oldId) {
+      process.stderr.write("review supersede requires <old-id>\n");
+      process.exit(2);
+    }
+    const fromPath = flags["from"];
+    if (!fromPath) {
+      process.stderr.write("review supersede requires --from <new-spec.md>\n");
+      process.exit(2);
+    }
+    const by2 = (flags["by"] ?? "").trim();
+    if (!by2) {
+      process.stderr.write("review requires --by <who>\n");
+      process.exit(2);
+    }
+    const note2 = (flags["note"] ?? "").trim();
+    if (!service.get(oldId)) {
+      process.stdout.write(`unknown spec: ${oldId}
+`);
+      process.exit(1);
+    }
+    let fileText;
+    try {
+      fileText = readFileSync8(fromPath, "utf8");
+    } catch {
+      fail2(`supersede failed: cannot read ${fromPath}`);
+    }
+    let parsed;
+    try {
+      parsed = markdownToSpec(fileText);
+    } catch (error) {
+      fail2(`supersede failed: invalid spec file: ${error.message}`);
+    }
+    const newId = parsed.node.id;
+    if (newId === oldId) fail2(`supersede failed: ${newId} cannot supersede itself`);
+    if (service.get(newId)) fail2(`supersede failed: spec already exists: ${newId}`);
+    try {
+      service.upsert({ ...parsed.node, status: "under_review" }, { body: parsed.body, by: by2 });
+      service.link(oldId, { type: "supersedes", to: newId });
+      service.transition(oldId, "superseded", { by: by2, note: note2 || `superseded by ${newId}` });
+    } catch (error) {
+      if (error instanceof SpecStoreError && error.code === "transition_rejected") {
+        process.stdout.write(`supersede rejected: ${error.message}
+`);
+        process.exit(1);
+      }
+      throw error;
+    }
+    process.stdout.write(`superseded: ${oldId} \u2192 ${newId} by=${by2}
+`);
+    return;
+  }
   if (action === "list") {
     const status = flags["status"] ?? "under_review";
     if (!StatusSchema.safeParse(status).success) {

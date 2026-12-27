@@ -61,7 +61,7 @@ const callJson = async (name: string, args: Record<string, unknown> = {}) => {
 };
 
 describe("wagui MCP server", () => {
-  it("lists exactly the 17 swg_ tools", async () => {
+  it("lists exactly the 18 swg_ tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -72,6 +72,7 @@ describe("wagui MCP server", () => {
         "swg_review_queue",
         "swg_review_rework",
         "swg_review_submit",
+        "swg_review_supersede",
         "swg_scan",
         "swg_spec_get",
         "swg_spec_link",
@@ -946,5 +947,188 @@ describe("swg_review_rework (v1.1 WS2)", () => {
     });
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("not found");
+  });
+});
+
+describe("swg_review_supersede (v1.1 WS2)", () => {
+  const supRoot = mkdtempSync(join(tmpdir(), "wagui-mcp-supersede-"));
+  writeFileSync(join(supRoot, "sup.c"), "int sup_func(void) { return 1; }\n");
+  const supSource = () => ({
+    path: "sup.c",
+    startLine: 1,
+    endLine: 1,
+    digest: computeDigest(join(supRoot, "sup.c"), 1, 1),
+    certainty: "static" as const,
+  });
+
+  const fixture = (id: string, status: SpecNode["status"]): SpecNode => ({
+    id,
+    type: "requirement",
+    ears: "event",
+    status,
+    nature: "technical",
+    origin: "explicit",
+    confidence: 0.9,
+    title: `supersede fixture ${id}`,
+    sources: [supSource()],
+    edges: [],
+    review: [],
+  });
+
+  function writeReplacement(id: string, status = "generated"): string {
+    const file = join(supRoot, `replacement-${id}.md`);
+    writeFileSync(
+      file,
+      [
+        "---",
+        `id: ${id}`,
+        "type: requirement",
+        "ears: event",
+        `status: ${status}`,
+        "nature: business",
+        "origin: explicit",
+        "confidence: 0.9",
+        "title: The calculator shall sum two numbers",
+        "sources: []",
+        "edges: []",
+        "review: []",
+        "---",
+        "",
+        "WHEN sum is called WITH two numbers THE SYSTEM SHALL return their total.",
+        "",
+      ].join("\n"),
+    );
+    return file;
+  }
+
+  beforeAll(async () => {
+    await call("swg_store_open", { root: supRoot, create: true });
+    for (const [id, status] of [
+      ["sup.confirmed", "confirmed"],
+      ["sup.note", "confirmed"],
+      ["sup.force", "confirmed"],
+      ["sup.target", "confirmed"],
+      ["sup.self", "confirmed"],
+      ["sup.review", "under_review"],
+      ["sup.old", "superseded"],
+    ] as const) {
+      await call("swg_spec_upsert", { node: fixture(id, status), by: "test-agent" });
+    }
+  });
+
+  it("supersedes a confirmed spec: new spec under_review, edge linked, old retired", async () => {
+    const res = await callJson("swg_review_supersede", {
+      root: supRoot,
+      specId: "sup.confirmed",
+      fromPath: writeReplacement("sup.new"),
+      reviewer: "alice",
+    });
+    expect(res.ok).toBe(true);
+    expect(res.supersededId).toBe("sup.confirmed");
+    expect(res.newId).toBe("sup.new");
+    expect(res.newStatus).toBe("under_review");
+
+    const old = (await callJson("swg_spec_get", { id: "sup.confirmed" })) as SpecNode;
+    expect(old.status).toBe("superseded");
+    expect(old.edges).toContainEqual({ type: "supersedes", to: "sup.new" });
+    const evt = old.review[old.review.length - 1];
+    expect(evt.action).toBe("transition");
+    expect(evt.by).toBe("alice");
+    expect(evt.note).toBe("superseded by sup.new");
+
+    const neo = (await callJson("swg_spec_get", { id: "sup.new" })) as SpecNode;
+    expect(neo.status).toBe("under_review");
+    expect(neo.review.some((e) => e.action === "create" && e.by === "alice")).toBe(true);
+  });
+
+  it("records an explicit note on the supersede event", async () => {
+    const res = await callJson("swg_review_supersede", {
+      root: supRoot,
+      specId: "sup.note",
+      fromPath: writeReplacement("sup.note-new"),
+      reviewer: "bob",
+      note: "replaced by v2 wording",
+    });
+    expect(res.ok).toBe(true);
+    const node = (await callJson("swg_spec_get", { id: "sup.note" })) as SpecNode;
+    expect(node.review[node.review.length - 1].note).toBe("replaced by v2 wording");
+  });
+
+  it("forces the new spec to under_review even when the file says confirmed", async () => {
+    const res = await callJson("swg_review_supersede", {
+      root: supRoot,
+      specId: "sup.force",
+      fromPath: writeReplacement("sup.forced", "confirmed"),
+      reviewer: "alice",
+    });
+    expect(res.ok).toBe(true);
+    const neo = (await callJson("swg_spec_get", { id: "sup.forced" })) as SpecNode;
+    expect(neo.status).toBe("under_review");
+  });
+
+  it("refuses supersede of a spec that is not confirmed", async () => {
+    const res = await call("swg_review_supersede", {
+      root: supRoot,
+      specId: "sup.review",
+      fromPath: writeReplacement("sup.review-new"),
+      reviewer: "bob",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("rejected");
+  });
+
+  it("refuses supersede of an already-superseded spec (terminal)", async () => {
+    const res = await call("swg_review_supersede", {
+      root: supRoot,
+      specId: "sup.old",
+      fromPath: writeReplacement("sup.old-new"),
+      reviewer: "bob",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("rejected");
+  });
+
+  it("fails on unknown spec id", async () => {
+    const res = await call("swg_review_supersede", {
+      root: supRoot,
+      specId: "sup.nope",
+      fromPath: writeReplacement("sup.nope-new"),
+      reviewer: "bob",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("spec not found");
+  });
+
+  it("refuses to supersede a spec with itself", async () => {
+    const res = await call("swg_review_supersede", {
+      root: supRoot,
+      specId: "sup.self",
+      fromPath: writeReplacement("sup.self"),
+      reviewer: "bob",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("cannot supersede itself");
+  });
+
+  it("fails when the target spec id already exists", async () => {
+    const res = await call("swg_review_supersede", {
+      root: supRoot,
+      specId: "sup.target",
+      fromPath: writeReplacement("sup.old"), // exists in the store
+      reviewer: "bob",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("already exists");
+  });
+
+  it("fails when the from file does not exist", async () => {
+    const res = await call("swg_review_supersede", {
+      root: supRoot,
+      specId: "sup.target", // untouched by earlier tests (its target check failed first)
+      fromPath: join(supRoot, "nope.md"),
+      reviewer: "bob",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("cannot read");
   });
 });

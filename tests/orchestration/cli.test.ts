@@ -1850,3 +1850,256 @@ describe('review rework (v1.1 WS2)', () => {
     }
   });
 });
+
+describe('review supersede (v1.1 WS2)', () => {
+  function writeReplacement(dir: string, id: string, status = 'generated'): string {
+    const file = join(dir, 'replacement.md');
+    writeFileSync(
+      file,
+      [
+        '---',
+        `id: ${id}`,
+        'type: requirement',
+        'ears: event',
+        `status: ${status}`,
+        'nature: business',
+        'origin: explicit',
+        'confidence: 0.9',
+        'title: The calculator shall sum two numbers',
+        'sources: []',
+        'edges: []',
+        'review: []',
+        '---',
+        '',
+        'WHEN sum is called WITH two numbers THE SYSTEM SHALL return their total.',
+        '',
+      ].join('\n'),
+    );
+    return file;
+  }
+
+  function confirmAdd(repo: string, storeRoot: string): void {
+    const res = runCli(
+      ['review', 'confirm', 'req.calc.add', '--store', storeRoot, '--repo', repo, '--by', 'alice'],
+      process.cwd(),
+    );
+    if (res.status !== 0) throw new Error(`confirm failed: ${res.stdout}`);
+  }
+
+  it('supersedes a confirmed spec: new spec under_review, supersedes edge, old retired', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const file = writeReplacement(repo, 'req.calc.add2');
+      const { stdout, status } = runCli(
+        ['review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      expect(stdout).toContain('superseded: req.calc.add → req.calc.add2 by=alice');
+      const store = SpecStore.open(storeRoot);
+      const old = store.list().find((f) => f.node.id === 'req.calc.add')!.node;
+      expect(old.status).toBe('superseded');
+      expect(old.edges).toContainEqual({ type: 'supersedes', to: 'req.calc.add2' });
+      const evt = old.review[old.review.length - 1];
+      expect(evt.action).toBe('transition');
+      expect(evt.by).toBe('alice');
+      expect(evt.note).toBe('superseded by req.calc.add2');
+      const neo = store.list().find((f) => f.node.id === 'req.calc.add2')!;
+      expect(neo.node.status).toBe('under_review');
+      expect(neo.body).toContain('WHEN sum is called');
+      expect(neo.node.review.some((e) => e.action === 'create' && e.by === 'alice')).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('records an explicit --note on the supersede event', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const file = writeReplacement(repo, 'req.calc.add2');
+      const { status } = runCli(
+        [
+          'review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot,
+          '--by', 'alice', '--note', 'replaces add with add-v2',
+        ],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      const store = SpecStore.open(storeRoot);
+      const old = store.list().find((f) => f.node.id === 'req.calc.add')!.node;
+      expect(old.review[old.review.length - 1].note).toBe('replaces add with add-v2');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('forces the new spec to under_review even when the file says confirmed', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const file = writeReplacement(repo, 'req.calc.add2', 'confirmed');
+      const { status } = runCli(
+        ['review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      const store = SpecStore.open(storeRoot);
+      const neo = store.list().find((f) => f.node.id === 'req.calc.add2')!.node;
+      expect(neo.status).toBe('under_review');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('rejects supersede of a spec that is not confirmed', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      // req.calc.add is still under_review (seed default) — only confirmed specs may be superseded.
+      const file = writeReplacement(repo, 'req.calc.add2');
+      const { stdout, status } = runCli(
+        ['review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stdout).toContain('supersede rejected:');
+      expect(stdout).toContain('illegal_transition');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('rejects supersede of an already-superseded spec (terminal)', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const file = writeReplacement(repo, 'req.calc.add2');
+      runCli(
+        ['review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      const file2 = writeReplacement(repo, 'req.calc.add3');
+      const { stdout, status } = runCli(
+        ['review', 'supersede', 'req.calc.add', '--from', file2, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stdout).toContain('supersede rejected:');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('fails when --from is missing', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const { stderr, status } = runCliFull(
+        ['review', 'supersede', 'req.calc.add', '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(2);
+      expect(stderr).toContain('review supersede requires --from <new-spec.md>');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('fails when the --from file does not exist', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const { stderr, status } = runCliFull(
+        ['review', 'supersede', 'req.calc.add', '--from', join(repo, 'nope.md'), '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stderr).toContain('cannot read');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('fails when the file has invalid frontmatter', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const file = join(repo, 'broken.md');
+      writeFileSync(file, 'this is not a spec file\n');
+      const { stderr, status } = runCliFull(
+        ['review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stderr).toContain('invalid spec file');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('fails when the new spec would supersede itself', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const file = writeReplacement(repo, 'req.calc.add');
+      const { stderr, status } = runCliFull(
+        ['review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stderr).toContain('cannot supersede itself');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('fails when the target spec id already exists', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const file = writeReplacement(repo, 'req.calc.bad'); // exists in the unknown pool
+      const { stderr, status } = runCliFull(
+        ['review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stderr).toContain('spec already exists: req.calc.bad');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('fails on an unknown old spec id without creating the new spec', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      const file = writeReplacement(repo, 'req.calc.add2');
+      const { stdout, status } = runCli(
+        ['review', 'supersede', 'req.nope', '--from', file, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stdout).toContain('unknown spec: req.nope');
+      const store = SpecStore.open(storeRoot);
+      expect(store.list().some((f) => f.node.id === 'req.calc.add2')).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('fails when --by is missing', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      confirmAdd(repo, storeRoot);
+      const file = writeReplacement(repo, 'req.calc.add2');
+      const { stderr, status } = runCliFull(
+        ['review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot],
+        process.cwd(),
+      );
+      expect(status).toBe(2);
+      expect(stderr).toContain('review requires --by <who>');
+    } finally {
+      cleanup();
+    }
+  });
+});

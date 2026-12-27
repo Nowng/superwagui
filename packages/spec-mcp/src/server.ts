@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
@@ -8,6 +9,7 @@ import {
   checkSourcePathPrefix,
   computeCoverage,
   exportDossier,
+  markdownToSpec,
   parseSpecNode,
   sampleForReview,
   scanWithExtractor,
@@ -642,6 +644,77 @@ export function createWaguiServer(): McpServer {
         return text({
           ok: true,
           specId: args.specId,
+          newStatus: "under_review",
+        });
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "swg_review_supersede",
+    {
+      description:
+        "Supersede a spec with a new one (v1.1 WS2): create a new spec from a " +
+        "markdown file (YAML frontmatter), attach an old→new 'supersedes' edge, " +
+        "move the old spec to 'superseded', and put the new spec in the review " +
+        "queue as 'under_review' regardless of the status its file claims. All " +
+        "existence checks run before the first write. The old spec must be " +
+        "confirmed — the core state machine is the single source of legality.",
+      inputSchema: {
+        root: z.string().min(1),
+        specId: z.string().min(1),
+        fromPath: z.string().min(1),
+        reviewer: z.string().min(1),
+        note: z.string().optional(),
+      },
+    },
+    (args) => {
+      try {
+        const service = new SpecService({ store: openStore(args.root) });
+        const old = service.get(args.specId);
+        if (!old) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
+
+        let fileText: string;
+        try {
+          fileText = readFileSync(args.fromPath, "utf8");
+        } catch {
+          throw new SpecStoreError(`cannot read spec file: ${args.fromPath}`, "invalid");
+        }
+        let parsed: ReturnType<typeof markdownToSpec>;
+        try {
+          parsed = markdownToSpec(fileText);
+        } catch (error) {
+          throw new SpecStoreError(
+            `invalid spec file: ${(error as Error).message}`,
+            "invalid",
+          );
+        }
+        const newId = parsed.node.id;
+        if (newId === args.specId) {
+          throw new SpecStoreError(`${newId} cannot supersede itself`, "invalid");
+        }
+        if (service.get(newId)) {
+          throw new SpecStoreError(`spec already exists: ${newId}`, "invalid");
+        }
+
+        // The new spec always enters the queue as under_review — review is a
+        // human decision, not file data.
+        service.upsert(
+          { ...parsed.node, status: "under_review" },
+          { body: parsed.body, by: args.reviewer },
+        );
+        service.link(args.specId, { type: "supersedes", to: newId });
+        service.transition(args.specId, "superseded", {
+          by: args.reviewer,
+          note: args.note ?? `superseded by ${newId}`,
+        });
+
+        return text({
+          ok: true,
+          supersededId: args.specId,
+          newId,
           newStatus: "under_review",
         });
       } catch (error) {

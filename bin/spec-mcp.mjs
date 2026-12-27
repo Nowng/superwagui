@@ -20776,6 +20776,9 @@ var StdioServerTransport = class {
   }
 };
 
+// packages/spec-mcp/src/server.ts
+import { readFileSync as readFileSync7 } from "node:fs";
+
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
 __export(external_exports, {
@@ -31446,6 +31449,65 @@ function createWaguiServer() {
         return text({
           ok: true,
           specId: args.specId,
+          newStatus: "under_review"
+        });
+      } catch (error2) {
+        return fail(error2);
+      }
+    }
+  );
+  server2.registerTool(
+    "swg_review_supersede",
+    {
+      description: "Supersede a spec with a new one (v1.1 WS2): create a new spec from a markdown file (YAML frontmatter), attach an old\u2192new 'supersedes' edge, move the old spec to 'superseded', and put the new spec in the review queue as 'under_review' regardless of the status its file claims. All existence checks run before the first write. The old spec must be confirmed \u2014 the core state machine is the single source of legality.",
+      inputSchema: {
+        root: external_exports.string().min(1),
+        specId: external_exports.string().min(1),
+        fromPath: external_exports.string().min(1),
+        reviewer: external_exports.string().min(1),
+        note: external_exports.string().optional()
+      }
+    },
+    (args) => {
+      try {
+        const service = new SpecService({ store: openStore(args.root) });
+        const old = service.get(args.specId);
+        if (!old) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
+        let fileText;
+        try {
+          fileText = readFileSync7(args.fromPath, "utf8");
+        } catch {
+          throw new SpecStoreError(`cannot read spec file: ${args.fromPath}`, "invalid");
+        }
+        let parsed;
+        try {
+          parsed = markdownToSpec(fileText);
+        } catch (error2) {
+          throw new SpecStoreError(
+            `invalid spec file: ${error2.message}`,
+            "invalid"
+          );
+        }
+        const newId = parsed.node.id;
+        if (newId === args.specId) {
+          throw new SpecStoreError(`${newId} cannot supersede itself`, "invalid");
+        }
+        if (service.get(newId)) {
+          throw new SpecStoreError(`spec already exists: ${newId}`, "invalid");
+        }
+        service.upsert(
+          { ...parsed.node, status: "under_review" },
+          { body: parsed.body, by: args.reviewer }
+        );
+        service.link(args.specId, { type: "supersedes", to: newId });
+        service.transition(args.specId, "superseded", {
+          by: args.reviewer,
+          note: args.note ?? `superseded by ${newId}`
+        });
+        return text({
+          ok: true,
+          supersededId: args.specId,
+          newId,
           newStatus: "under_review"
         });
       } catch (error2) {
