@@ -1,9 +1,9 @@
 ---
-name: sw-bind-design-to-specs
+name: spwg-bind-design-to-specs
 description: Create spec nodes from an approved Design document and produce spec_ids[]. Use when the pipeline enters SPEC_BINDING, or when the user asks to bind a design into the wagui spec store.
 ---
 
-# sw-bind-design-to-specs
+# spwg-bind-design-to-specs
 
 Map approved Design content into wagui spec nodes, write them into the Spec Store
 through the MCP `swg_*` tools, and produce the `spec_ids[]` that the subsequent
@@ -18,7 +18,7 @@ check that can reject.
 ## When to trigger
 - The pipeline enters `SPEC_BINDING` (the `has_approved_design` gate has passed).
 - The user asks to bind a design document into the spec store.
-- `sw-plan-with-specs` needs `spec_ids[]` but none has been produced yet.
+- `spwg-plan-with-specs` needs `spec_ids[]` but none has been produced yet.
 
 ## Inputs
 - An approved Design Document (content or path).
@@ -32,10 +32,10 @@ check that can reject.
    match `/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/` (all lowercase, segments of
    letters/digits/hyphens).
 2. **Hard-track validation (do not skip)**: write all drafts as a single JSON
-   array file (e.g. `/tmp/sw-drafts.json`), each element carrying `id`, `title`,
+   array file (e.g. `/tmp/spwg-drafts.json`), each element carrying `id`, `title`,
    and optionally `type`/`nature`/`origin`/`confidence`/`ears`/`body`, then run:
    ```bash
-   pi sw validate-specs /tmp/sw-drafts.json
+   pi spwg validate-specs /tmp/spwg-drafts.json
    ```
    Only continue on exit 0; on exit 1 you must fix the errors first (printed one
    per line) — **do not continue**.
@@ -79,6 +79,6 @@ check that can reject.
   completion.
 
 ## Hand-off
-Hand `spec_ids[]` to `sw-plan-with-specs`; gate semantics in
+Hand `spec_ids[]` to `spwg-plan-with-specs`; gate semantics in
 `docs/specs/06-AUTOMATION-AND-HOOKS.md`; store lifecycle in
 `docs/specs/05-SPEC-STORE-INTEGRATION.md`.

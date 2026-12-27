@@ -30,10 +30,10 @@ The repo is a pnpm workspace:
 | Path | Role |
 |------|------|
 | `packages/core` | Pipeline types (states, gates, context) |
-| `packages/orchestration` | `sw` CLI, state machine drivers, gates, reverse-seed |
+| `packages/orchestration` | `spwg` CLI, state machine drivers, gates, reverse-seed |
 | `packages/spec-core` | Vendored wagui spec store (immutable core) |
 | `packages/spec-mcp` | Vendored wagui MCP server, tools renamed `wg_*` → `swg_*` |
-| `packages/skills` | Vendored + superwagui process skills (`sw-*`) |
+| `packages/skills` | Vendored + superwagui process skills (`spwg-*`) |
 | `extensions/` | Harness integrations (pi extension, Claude Code / Cursor templates) |
 | `docs/specs/` | The specification document set (start at `00-README.md`) |
 | `docs/plans/` | Per-phase implementation plans |
@@ -47,16 +47,16 @@ pnpm test                          # full vitest suite
 npx vitest run tests/orchestration # one suite
 npx vitest run tests/orchestration/cli.test.ts -t 'doctor'   # one test
 pnpm typecheck                     # all projects, strict
-pnpm build:bundle                  # rebuild bin/sw.mjs + bin/spec-mcp.mjs + bin/queries (see note below)
-npx tsx packages/orchestration/src/cli.ts <args>               # run the sw CLI from source
+pnpm build:bundle                  # rebuild bin/spwg.mjs + bin/spec-mcp.mjs + bin/queries (see note below)
+npx tsx packages/orchestration/src/cli.ts <args>               # run the spwg CLI from source
 ```
 
-Note: the bundled CLI (`bin/sw.mjs`) and MCP server (`bin/spec-mcp.mjs`, built
+Note: the bundled CLI (`bin/spwg.mjs`) and MCP server (`bin/spec-mcp.mjs`, built
 by `scripts/build-bundle.mjs`) are **committed on purpose** — `pi install git:...`
 clones the repo and runs them without `npm install`. After any change to the CLI,
 the MCP server, or `packages/spec-core` source, run `pnpm build:bundle` and
 commit the regenerated `bin/`. Native dependencies (tree-sitter grammars,
-better-sqlite3) are optional at runtime: `sw scan` and the SQLite index degrade
+better-sqlite3) are optional at runtime: `spwg scan` and the SQLite index degrade
 with descriptive errors when absent.
 
 Note: tests import `@superwagui/spec-core` through the workspace symlink,

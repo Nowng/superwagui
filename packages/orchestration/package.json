@@ -6,7 +6,7 @@
     ".": "./src/index.ts"
   },
   "bin": {
-    "sw-status": "./src/cli.ts"
+    "spwg-status": "./src/cli.ts"
   },
   "dependencies": {
     "@superwagui/app-service": "workspace:*",

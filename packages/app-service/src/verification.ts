@@ -63,7 +63,7 @@ export function runVerification(deps: VerificationDeps): VerificationReport {
           citations.failingIds?.length
             ? `Failing spec ids: ${citations.failingIds.join(', ')}.`
             : undefined,
-          `If citations cannot be fixed now, a human must record an override: sw override ${CHECK_GATE.citations} --by <who> --reason "<why>".`,
+          `If citations cannot be fixed now, a human must record an override: spwg override ${CHECK_GATE.citations} --by <who> --reason "<why>".`,
         ].filter((s): s is string => s !== undefined),
   });
 
@@ -80,7 +80,7 @@ export function runVerification(deps: VerificationDeps): VerificationReport {
           drift.driftKinds?.length
             ? `Drift kinds seen: ${drift.driftKinds.join(', ')} (changed = code edited under the citation, moved = citation shifted, missing = cited file gone).`
             : undefined,
-          `If drift is accepted risk, a human must record an override: sw override ${CHECK_GATE.drift} --by <who> --reason "<why>".`,
+          `If drift is accepted risk, a human must record an override: spwg override ${CHECK_GATE.drift} --by <who> --reason "<why>".`,
         ].filter((s): s is string => s !== undefined),
   });
 

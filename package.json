@@ -19,15 +19,15 @@
     ],
     "cli": [
       {
-        "name": "sw",
-        "command": "bin/sw.mjs",
+        "name": "spwg",
+        "command": "bin/spwg.mjs",
         "usage": "<subcommand> [args]",
         "description": "superwagui pipeline CLI (status/advance/verify/override/...)"
       }
     ]
   },
   "bin": {
-    "sw": "./bin/sw.mjs"
+    "spwg": "./bin/spwg.mjs"
   },
   "files": [
     "bin/",

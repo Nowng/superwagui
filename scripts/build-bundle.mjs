@@ -1,6 +1,6 @@
 // Build the zero-dependency bundles that `pi install` users run without npm
 // install:
-// - bin/sw.mjs: the orchestration CLI
+// - bin/spwg.mjs: the orchestration CLI
 // - bin/spec-mcp.mjs: the MCP server declared by the root mcp.json (pi.mcp)
 //
 // Two details make the bundles work from a bare clone:
@@ -47,7 +47,7 @@ const shared = {
 await build({
   ...shared,
   entryPoints: [resolve(root, "packages/orchestration/src/cli.ts")],
-  outfile: resolve(root, "bin/sw.mjs"),
+  outfile: resolve(root, "bin/spwg.mjs"),
   external: ["better-sqlite3", "tree-sitter", "tree-sitter-*"],
 });
 
@@ -63,5 +63,5 @@ rmSync(queriesOut, { recursive: true, force: true });
 cpSync(resolve(root, "packages/spec-core/src/facts/queries"), queriesOut, {
   recursive: true,
 });
-chmodSync(resolve(root, "bin/sw.mjs"), 0o755);
+chmodSync(resolve(root, "bin/spwg.mjs"), 0o755);
 chmodSync(resolve(root, "bin/spec-mcp.mjs"), 0o755);

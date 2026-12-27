@@ -50,14 +50,14 @@ Checkboxes mirror `docs/specs/09-ACCEPTANCE-CRITERIA.md`.
 - [x] The state machine implements the main states defined in `03-CORE-WORKFLOW.md`
 - [x] Illegal state transitions are rejected with a clear error
 - [x] Gate logic interface and basic behavior (has_approved_design / specs_bound / plan_has_spec_ids / tests_pass / no_blocking_drift)
-- [x] `sw-pipeline-status` can report the current state and failing gates
+- [x] `spwg-pipeline-status` can report the current state and failing gates
 - [x] Unit tests cover state transitions and gates
 - [x] All tests pass
 
 ### Phase 2 — spec store integration (wagui)
 - [x] Can open / use the Spec Store (integrated wagui capabilities)
-- [x] `sw-bind-design-to-specs`: produces non-empty `spec_ids[]`; failures give clear error messages
-- [x] `sw-plan-with-specs`: every task includes `spec_ids`; validation fails when missing
+- [x] `spwg-bind-design-to-specs`: produces non-empty `spec_ids[]`; failures give clear error messages
+- [x] `spwg-plan-with-specs`: every task includes `spec_ids`; validation fails when missing
 - [x] The state machine uses the above capabilities during the SPEC_BINDING / PLANNING phases (`plan_has_spec_ids` gate now goes through `validatePlanBinding`)
 - [x] Automated tests + a repeatable script demoing "design → specs → plan" (vitest + `scripts/phase2-demo.mjs` real MCP round-trip)
 - [x] All tests pass
@@ -65,7 +65,7 @@ Checkboxes mirror `docs/specs/09-ACCEPTANCE-CRITERIA.md`.
 Phase 2 deliverables:
 - `packages/orchestration/src/spec-binding.ts` — design→spec draft validation layer (id/enum/confidence checks, `validatePlanBinding`)
 - `packages/orchestration/src/cli.ts` — `validate-specs` / `validate-plan` subcommands (hard-track validation entry)
-- `packages/skills/sw-bind-design-to-specs/`, `packages/skills/sw-plan-with-specs/` — two skill contracts
+- `packages/skills/spwg-bind-design-to-specs/`, `packages/skills/spwg-plan-with-specs/` — two skill contracts
 - `scripts/phase2-demo.mjs` — repeatable demo against the built-in spec-mcp server (open store → upsert → query → negative-case rejection)
 - Strategy note: the wagui core state machine and the `confirmed` citation-verified gate are unmodified (Approach C); demo negative cases confirm the store rejects illegal ids and `confirmed` without citations (hard track).
 
@@ -79,37 +79,37 @@ Phase 2 deliverables:
 - [x] `pnpm test` / `pnpm typecheck` / demo all pass
 
 ### Phase 3 — verification gates ✅
-- [x] `sw-verify-before-finish` runs tests + citation verification + drift check
+- [x] `spwg-verify-before-finish` runs tests + citation verification + drift check
 - [x] When drift/citation checks fail, the pipeline cannot enter DONE (`citations_ok`/`no_blocking_drift` gate)
-- [x] Human overrides are written to auditable records (`sw override <gate> --by --reason`; gate/by/reason/at persisted, blank records invalid)
+- [x] Human overrides are written to auditable records (`spwg override <gate> --by --reason`; gate/by/reason/at persisted, blank records invalid)
 - [x] Failures return actionable fix suggestions (each check includes detail + suggestions)
 - [x] Tests cover both the "failure blocks" and "success passes" paths
 - [x] Tests pass (37 files / 287 tests; typecheck all green)
 
 Phase 3 deliverables:
 - `packages/orchestration/src/verification.ts` — three-check backend (tests/citations/drift) + actionable suggestions
-- `packages/orchestration/src/cli.ts` — `sw verify` / `sw override` subcommands
+- `packages/orchestration/src/cli.ts` — `spwg verify` / `spwg override` subcommands
 - `packages/orchestration/src/gates.ts` — DONE gate (citations_ok / no_blocking_drift) and valid-override determination
-- `packages/skills/sw-verify-before-finish/` — "no completion claim without a passing report" skill contract
+- `packages/skills/spwg-verify-before-finish/` — "no completion claim without a passing report" skill contract
 
 ### Phase 4 — bootstrap & automated triggers ✅
-- [x] The `sw-using-superwagui` bootstrap skill exists, containing the mandatory process declaration (EXTREMELY_IMPORTANT style)
+- [x] The `spwg-using-superwagui` bootstrap skill exists, containing the mandatory process declaration (EXTREMELY_IMPORTANT style)
 - [x] At least one target harness (pi) can be installed and takes effect in a new session (repo-local extension + `pi install` steps below)
 - [x] New development requests are guided into CLARIFYING (reproducible with `node scripts/phase4-demo.mjs`)
 - [x] Installation steps are documented (this section + `packages/skills/README.md`)
-- [x] State can be observed with `sw-pipeline-status` / `sw status`
+- [x] State can be observed with `spwg-pipeline-status` / `spwg status`
 
 Phase 4 deliverables:
-- `packages/skills/sw-using-superwagui/SKILL.md` — bootstrap skill: the first step for any new development request is to check state; when IDLE, run `sw advance CLARIFYING` first instead of writing code directly; includes state machine summary, gate/override rules, state→skill routing table, red flags
+- `packages/skills/spwg-using-superwagui/SKILL.md` — bootstrap skill: the first step for any new development request is to check state; when IDLE, run `spwg advance CLARIFYING` first instead of writing code directly; includes state machine summary, gate/override rules, state→skill routing table, red flags
 - `extensions/pi/index.ts` — pi extension: after session_start/session_compact, injects the bootstrap into the context of every provider request (does not write back to history, does not inject repeatedly)
-- `packages/orchestration/src/cli.ts` — `sw advance <STATE>` subcommand: mechanical entry for IDLE→CLARIFYING; illegal jumps exit 1 + legalNext; when a gate is blocked, lists blocking gates
+- `packages/orchestration/src/cli.ts` — `spwg advance <STATE>` subcommand: mechanical entry for IDLE→CLARIFYING; illegal jumps exit 1 + legalNext; when a gate is blocked, lists blocking gates
 - `scripts/phase4-demo.mjs` — reproducible demo: IDLE → advance CLARIFYING → illegal jump rejected → prints the mandatory process declaration
 
 #### Installation (pi)
 
 ```sh
 # Option 1: install from GitHub (the supported way — clones the repo and registers
-# the pi-package manifest: extension + sw-* skills + the `pi sw` CLI entry +
+# the pi-package manifest: extension + spwg-* skills + the `pi spwg` CLI entry +
 # the swg_* MCP server)
 pi install git:github.com/Nowng/superwagui
 
@@ -140,7 +140,7 @@ Keeping the upstream packages installed alongside superwagui causes real
 conflicts, not just clutter:
 
 - **Competing skills** — upstream `superpowers` skills (`brainstorming`,
-  `writing-plans`, `executing-plans`, …) overlap the `sw-*` pipeline skills;
+  `writing-plans`, `executing-plans`, …) overlap the `spwg-*` pipeline skills;
   the model may pick an upstream variant and skip the spec gates.
 - **Two pipeline state machines** — superwagui drives one `.wagui/` state per
   repository; a leftover wagui installation can read or write competing state.
@@ -151,13 +151,13 @@ After removal, start a fresh pi session and confirm only `superwagui` remains
 in `pi list` (and the `superwagui:using-superwagui bootstrap` marker is
 injected at session start).
 
-The CLI shipped with the package is the committed bundle `bin/sw.mjs` (zero npm
+The CLI shipped with the package is the committed bundle `bin/spwg.mjs` (zero npm
 dependencies; rebuild with `pnpm build:bundle` — see `CONTRIBUTING.md`). Native
-extras (tree-sitter grammars for `sw scan`, better-sqlite3 for the index) are
+extras (tree-sitter grammars for `spwg scan`, better-sqlite3 for the index) are
 optional: without them the affected subcommands fail with a descriptive hint
 instead of crashing.
 
-`sw scan` is the one subcommand that needs those natives: after installing,
+`spwg scan` is the one subcommand that needs those natives: after installing,
 run `pnpm install` once in the installed package directory
 (`~/.pi/agent/git/github.com/Nowng/superwagui/`) to enable fact extraction.
 The CLI prints this hint itself when the grammars are missing.
@@ -175,21 +175,21 @@ appear as `mcp__superwagui__spec__swg_*`. Two caveats:
   MCP servers: add the server to `~/.pi/agent/mcp.json` manually instead
   (`pi mcp add spec -- ~/.pi/agent/git/github.com/Nowng/superwagui/bin/spec-mcp.mjs`).
 
-Verify: at the start of a new session you should see the `superwagui:using-superwagui bootstrap` marker injected; or run `node scripts/phase4-demo.mjs` to confirm the full flow; use `pi sw status` to observe state.
+Verify: at the start of a new session you should see the `superwagui:using-superwagui bootstrap` marker injected; or run `node scripts/phase4-demo.mjs` to confirm the full flow; use `pi spwg status` to observe state.
 
 ### Phase 5 — end-to-end example & decision recording ✅
 
 - `examples/counter-service/` — minimal reproducible demo project (in-memory counter): requirements (4 EARS types) → design → bind specs (4 spec ids) → plan (with spec_ids) → TDD implementation → verify → DONE. Includes `README.md` (manual walkthrough), `RUNLOG.md` (recorded real-run output), `build-store.ts` (store builder for the manual path)
-- `sw record design|specs|plan|review` — records upstream decisions as auditable decision events; gates (has_approved_design, specs_bound, plan_has_spec_ids, review_done) consume these. `--store` is optional: verifies spec ids / plan bindings against a real store
+- `spwg record design|specs|plan|review` — records upstream decisions as auditable decision events; gates (has_approved_design, specs_bound, plan_has_spec_ids, review_done) consume these. `--store` is optional: verifies spec ids / plan bindings against a real store
 - `node scripts/phase5-demo.mjs` — automated end-to-end demo: gate breakpoint, TDD red/green, store build, verify (tests + citations + drift), state machine reaches DONE; outputs `PHASE5 DEMO PASS`
 
 Known limitations:
-- The skills' MCP write path and the `sw record` CLI decision recording are two parallel tracks — when taking the MCP path, you must additionally run `sw record` yourself to satisfy the gates
+- The skills' MCP write path and the `spwg record` CLI decision recording are two parallel tracks — when taking the MCP path, you must additionally run `spwg record` yourself to satisfy the gates
 
 ### Phase 6 — reverse path (code → specs) ✅
 
 - `docs/specs/11-REVERSE-PATH.md` — full-picture document for the reverse path: scan → mine → seed → review → confirm → handoff to forward; unknown discipline and known limitations
-- `packages/skills/sw-reverse/SKILL.md` — reverse skill (trigger conditions/inputs/outputs/failure behavior)
+- `packages/skills/spwg-reverse/SKILL.md` — reverse skill (trigger conditions/inputs/outputs/failure behavior)
 - `examples/reverse-demo/` — reproducible demo: target codebase (4 functions), mined candidates (3 verified + 1 broken digest), rework payload, plan.json, README (manual walkthrough + handoff points + rework discipline)
 - `node scripts/phase6-demo.mjs` — automated demo: scan → seed (broken falls to unknown) → review confirm (gate rejects unknown→confirmed) → rework → lifecycle handoff → verify/coverage/dossier; outputs `PHASE6 DEMO PASS`
 
@@ -198,7 +198,7 @@ Known limitations:
 
 ### Phase 7 — multi-harness & polish ✅
 
-- `sw help` / `sw doctor` — subcommand listing + approximate suggestions for unknown subcommands; doctor diagnoses session/store/facts/gate/unknown pool and gives actionable hints; corrupted session files get actionable errors
+- `spwg help` / `spwg doctor` — subcommand listing + approximate suggestions for unknown subcommands; doctor diagnoses session/store/facts/gate/unknown pool and gives actionable hints; corrupted session files get actionable errors
 - Multi-harness templates: `extensions/claude-code/` (SessionStart hook template), `extensions/cursor/` (rules + MCP template); see `docs/specs/12-MULTI-HARNESS.md` for the support matrix and limitations
 - Performance: `scripts/perf-large-repo.mjs` (timing for scan/seed/verify/coverage/drift on a synthetic large repo); baseline `docs/perf/baseline.json` (non-enforcing gate)
 - `CONTRIBUTING.md` — development guide (iron rules, commands, workflow, testing conventions)

@@ -18,4 +18,4 @@
 ## Limitations
 
 - Cursor has no hard hook points such as SessionStart; enforcement comes from the rules description + MCP tools +
-  the `sw` state machine gates (the "simulation" tier of 06 §6.5), and rules can be disabled by the user.
+  the `spwg` state machine gates (the "simulation" tier of 06 §6.5), and rules can be disabled by the user.

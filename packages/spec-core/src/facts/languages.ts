@@ -8,7 +8,7 @@ import { FactNodeSchema } from "../models/facts.js";
 import type { FactNode } from "../models/facts.js";
 
 const require_ = createRequire(import.meta.url);
-// The bundled CLI (bin/sw.mjs) lives outside packages/spec-core, so a plain
+// The bundled CLI (bin/spwg.mjs) lives outside packages/spec-core, so a plain
 // createRequire(import.meta.url) cannot see the grammar packages in a source
 // checkout. Probe that location too; the first base that resolves wins.
 // The base must end in a FILENAME (package.json): createRequire applies

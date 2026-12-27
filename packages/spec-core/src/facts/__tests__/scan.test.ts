@@ -105,19 +105,19 @@ describe("factsMigrationHint", () => {
     writeFileSync(defaultFactsPath(repo), "{}");
     mkdirSync(join(repo, "facts"), { recursive: true });
     writeFileSync(legacyFactsPath(repo), "{}");
-    expect(factsMigrationHint(repo, "sw scan")).toBeNull();
+    expect(factsMigrationHint(repo, "spwg scan")).toBeNull();
   });
 
   it("returns null when neither location exists", () => {
-    expect(factsMigrationHint(repo, "sw scan")).toBeNull();
+    expect(factsMigrationHint(repo, "spwg scan")).toBeNull();
   });
 
   it("recommends the scan command when only the legacy file exists, leaving it untouched", () => {
     mkdirSync(join(repo, "facts"), { recursive: true });
     writeFileSync(legacyFactsPath(repo), '{"legacy":true}');
-    const hint = factsMigrationHint(repo, "sw scan /repo");
+    const hint = factsMigrationHint(repo, "spwg scan /repo");
     expect(hint).toContain("legacy facts/facts.json found");
-    expect(hint).toContain("sw scan /repo");
+    expect(hint).toContain("spwg scan /repo");
     expect(hint).toContain(".superwagui/facts.json");
     // not read, not moved: the legacy file is exactly as it was
     expect(readFileSync(legacyFactsPath(repo), "utf8")).toBe('{"legacy":true}');

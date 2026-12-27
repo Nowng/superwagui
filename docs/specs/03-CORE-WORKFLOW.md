@@ -18,7 +18,7 @@ User Request
 [3] SPEC_BINDING        ← Write into / link to the Spec Store (mandatory)
     │
     ▼
-[4] PLANNING            ← sw-plan-with-specs skill (mandatory)
+[4] PLANNING            ← spwg-plan-with-specs skill (mandatory)
     │                     every task must have spec_ids
     ▼
 [5] READY_TO_IMPLEMENT  ← plan approved + all tasks have a verified spec
@@ -106,7 +106,7 @@ User Request
 ### Stage 4: PLANNING
 
 **Must execute**:
-- sw-plan-with-specs skill.
+- spwg-plan-with-specs skill.
 - Break the work into small tasks.
 - **Every task must include a `spec_ids` field** (at least one).
 

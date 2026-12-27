@@ -7,7 +7,7 @@
 | File | Purpose |
 |------|------|
 | `settings.template.json` | SessionStart hook configuration template (`${CLAUDE_PROJECT_DIR}` = project root) |
-| `session-start.mjs` | hook script: prints the `sw-using-superwagui` bootstrap to stdout; zero dependencies, never exits non-zero |
+| `session-start.mjs` | hook script: prints the `spwg-using-superwagui` bootstrap to stdout; zero dependencies, never exits non-zero |
 
 ## Installation
 
@@ -28,4 +28,4 @@ Automated tests: `tests/extensions/templates.test.ts` (valid JSON, valid script 
 ## Limitations
 
 - Only the single SessionStart hook point; Claude Code has no hard `before_write` / `before_finish` hooks,
-  so enforcement relies on the bootstrap rules + the `sw` CLI state machine gates (06 §6.5).
+  so enforcement relies on the bootstrap rules + the `spwg` CLI state machine gates (06 §6.5).

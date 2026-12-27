@@ -10,27 +10,27 @@ alwaysApply: true
 > Installation: place into the target project's `.cursor/rules/`.
 
 You are working in a repository that uses **superwagui**: a spec-driven
-orchestration pipeline (`sw` CLI) with a spec store and hard gates.
+orchestration pipeline (`spwg` CLI) with a spec store and hard gates.
 
 ## Mandatory workflow
 
 1. **Specs before code.** New development requests go through the pipeline:
    clarify → design → spec binding → plan → implement → verify → review → finish.
-   Run `sw status` to see the current state and legal next steps.
+   Run `spwg status` to see the current state and legal next steps.
 2. **Plans bind specs.** Every task in a plan must reference `spec_ids`;
-   validate with `sw validate-plan <plan.json>` before implementing.
+   validate with `spwg validate-plan <plan.json>` before implementing.
 3. **Verify before finishing.** Never claim work is done without running
-   `sw verify` (tests + citations + drift gates) and seeing it pass.
+   `spwg verify` (tests + citations + drift gates) and seeing it pass.
 4. **Spec store is the source of truth.** Requirements live in the store, not in
-   chat. Cited sources must exist and match digests (`sw review`, `sw coverage`).
+   chat. Cited sources must exist and match digests (`spwg review`, `spwg coverage`).
 
 ## Tools
 
 - MCP server `superwagui` (see `mcp.template.json`) exposes the spec store tools.
-- The `sw` CLI (packages/orchestration) drives the state machine and gates.
-- Bootstrap skill: `packages/skills/sw-using-superwagui/SKILL.md`.
+- The `spwg` CLI (packages/orchestration) drives the state machine and gates.
+- Bootstrap skill: `packages/skills/spwg-using-superwagui/SKILL.md`.
 
 ## When in doubt
 
-Run `sw status` and follow the printed legal-next states. If a gate blocks you,
+Run `spwg status` and follow the printed legal-next states. If a gate blocks you,
 read the reason — do not bypass it.

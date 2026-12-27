@@ -28,44 +28,44 @@ citation paths resolve the same way in `scan`, `seed`, and `verify`.
 W=$(mktemp -d); cp target/*.js target/package.json "$W"/
 
 # 1. Extract facts from the code.
-sw scan "$W"                                  # scan: 3 file(s), 4 fact(s)
+spwg scan "$W"                                  # scan: 3 file(s), 4 fact(s)
 
 # 2. Mine candidates into a store. Verified → under_review,
 #    broken digest → unknown (the rework pool).
-sw seed candidates.json --store "$W" --repo "$W" --by demo
+spwg seed candidates.json --store "$W" --repo "$W" --by demo
 #    seed: 3/4 citation-verified; 3 under_review, 1 unknown  ← broken one
 
 # 3. Review queue: only the verified specs are confirmable.
-sw review list --store "$W"                   # 3 spec(s) in review queue
-sw review confirm req.retry.backoff --store "$W" --by alice
+spwg review list --store "$W"                   # 3 spec(s) in review queue
+spwg review confirm req.retry.backoff --store "$W" --by alice
 #    exit 1: confirm rejected: transition rejected: illegal_transition
 #            (unknown -> confirmed)           ← the lifecycle gate bites
 
 # 4. Confirm the verified specs (a human reviewer signs off).
-sw review confirm req.slugify.ascii    --store "$W" --repo "$W" --by alice
-sw review confirm req.clamp.bounds     --store "$W" --repo "$W" --by alice
-sw review confirm req.retry.predicate  --store "$W" --repo "$W" --by alice
+spwg review confirm req.slugify.ascii    --store "$W" --repo "$W" --by alice
+spwg review confirm req.clamp.bounds     --store "$W" --repo "$W" --by alice
+spwg review confirm req.retry.predicate  --store "$W" --repo "$W" --by alice
 
 # 5. Rework the broken candidate: a corrected seed re-enters review
 #    (unknown → under_review is a legal transition), then confirm it.
-sw seed candidates-rework.json --store "$W" --repo "$W" --by demo
-sw review confirm req.retry.backoff --store "$W" --repo "$W" --by alice
+spwg seed candidates-rework.json --store "$W" --repo "$W" --by demo
+spwg review confirm req.retry.backoff --store "$W" --repo "$W" --by alice
 
 # 6. Junction into the normal lifecycle (cwd = workspace):
 cd "$W"
-sw advance CLARIFYING && sw advance DESIGN_REVIEW
-sw record design --by alice
-sw advance SPEC_BINDING
-sw record specs --ids req.slugify.ascii,req.clamp.bounds,req.retry.predicate,req.retry.backoff --store "$W"
-sw advance PLANNING
-sw record plan --file <repo>/examples/reverse-demo/plan.json --store "$W"
-sw validate-plan <repo>/examples/reverse-demo/plan.json     # validation passed
-sw advance READY_TO_IMPLEMENT && sw advance IMPLEMENTING
+spwg advance CLARIFYING && spwg advance DESIGN_REVIEW
+spwg record design --by alice
+spwg advance SPEC_BINDING
+spwg record specs --ids req.slugify.ascii,req.clamp.bounds,req.retry.predicate,req.retry.backoff --store "$W"
+spwg advance PLANNING
+spwg record plan --file <repo>/examples/reverse-demo/plan.json --store "$W"
+spwg validate-plan <repo>/examples/reverse-demo/plan.json     # validation passed
+spwg advance READY_TO_IMPLEMENT && spwg advance IMPLEMENTING
 
 # 7. Verify + report.
-sw verify --test-cmd true --store "$W"       # citations 4/4, drift clean
-sw coverage --store "$W" --facts "$W/facts/facts.json"   # covered 4 / 4
-sw dossier --store "$W" --out "$W/dossier"               # index.html
+spwg verify --test-cmd true --store "$W"       # citations 4/4, drift clean
+spwg coverage --store "$W" --facts "$W/facts/facts.json"   # covered 4 / 4
+spwg dossier --store "$W" --out "$W/dossier"               # index.html
 ```
 
 ## The junction point
@@ -88,5 +88,5 @@ A candidate whose citations fail verification never becomes `under_review`;
 it lands in `unknown` and stays there until someone fixes the citation. The
 only legal way out of `unknown` is rework (`unknown → under_review`) followed
 by a human `confirm` — there is no shortcut that deletes or confirms an
-unverified spec, and `sw verify` keeps every `unknown` node in its citation
+unverified spec, and `spwg verify` keeps every `unknown` node in its citation
 sweep until it is resolved.

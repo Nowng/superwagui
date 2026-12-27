@@ -27,8 +27,8 @@ describe('claude-code templates', () => {
       env: { ...process.env, SUPERWAGUI_ROOT: repoRoot },
     });
     expect(out).toContain('superwagui:using-superwagui bootstrap');
-    // The bootstrap body is the sw-using-superwagui skill content.
-    expect(out).toContain('sw');
+    // The bootstrap body is the spwg-using-superwagui skill content.
+    expect(out).toContain('spwg');
   });
 
   it('session-start.mjs never blocks on a missing bootstrap', () => {

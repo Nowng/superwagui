@@ -1,9 +1,9 @@
 ---
-name: sw-pipeline-status
+name: spwg-pipeline-status
 description: Report the superwagui pipeline state, legal next states, and why transitions are blocked. Use when the user asks where the pipeline is, or when the agent is unsure why it cannot advance to the next stage.
 ---
 
-# sw-pipeline-status
+# spwg-pipeline-status
 
 ## When to trigger
 - The user asks about the current pipeline state or what stage the work is at.
@@ -15,7 +15,7 @@ description: Report the superwagui pipeline state, legal next states, and why tr
 
 ## How to run
 ```bash
-pi sw status
+pi spwg status
 ```
 (In a source checkout without `pi install`, run the same command via
 `npx tsx packages/orchestration/src/cli.ts status` instead.)

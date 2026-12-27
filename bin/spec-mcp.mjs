@@ -31365,7 +31365,7 @@ var TERMINAL_STATUSES = ["deleted", "superseded"];
 var STATUS_ORDER = ["generated", "under_review", "confirmed", "unknown"];
 var NoPlanError = class extends Error {
   constructor() {
-    super("no plan recorded \u2014 run `sw record plan` first");
+    super("no plan recorded \u2014 run `spwg record plan` first");
     this.name = "NoPlanError";
   }
 };
@@ -31448,7 +31448,7 @@ function pipelineFail(error2) {
     return {
       content: [{
         type: "text",
-        text: `session file corrupt: ${error2.path} \u2014 ${error2.message}. Fix or delete the file to start a fresh session; run \`sw doctor\` for diagnostics.`
+        text: `session file corrupt: ${error2.path} \u2014 ${error2.message}. Fix or delete the file to start a fresh session; run \`spwg doctor\` for diagnostics.`
       }],
       isError: true
     };
@@ -32043,7 +32043,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_pipeline_advance",
     {
-      description: "Advance the pipeline to the next state, enforcing the same gates as the CLI (`sw advance <STATE>`). The session is persisted only on success; illegal transitions and gate-blocked attempts return the CLI's diagnostic (blocking gates with reasons). Override is deliberately not exposed here \u2014 use the CLI's `sw override` (human friction is the design).",
+      description: "Advance the pipeline to the next state, enforcing the same gates as the CLI (`spwg advance <STATE>`). The session is persisted only on success; illegal transitions and gate-blocked attempts return the CLI's diagnostic (blocking gates with reasons). Override is deliberately not exposed here \u2014 use the CLI's `spwg override` (human friction is the design).",
       inputSchema: {
         to: external_exports.string().min(1),
         root: external_exports.string().min(1).optional()
@@ -32077,7 +32077,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_pipeline_record",
     {
-      description: "Record an upstream decision into the session (design | specs | plan | review), mirroring `sw record` \u2014 parameters align with the CLI flags. `store` optionally validates spec ids (specs/plan) against a spec store; without it, ids bind unvalidated and the response says so loudly. design/review require a non-empty `by`.",
+      description: "Record an upstream decision into the session (design | specs | plan | review), mirroring `spwg record` \u2014 parameters align with the CLI flags. `store` optionally validates spec ids (specs/plan) against a spec store; without it, ids bind unvalidated and the response says so loudly. design/review require a non-empty `by`.",
       inputSchema: {
         what: external_exports.enum(["design", "specs", "plan", "review"]),
         root: external_exports.string().min(1).optional(),
@@ -32152,7 +32152,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_plan_coverage",
     {
-      description: "Plan\u2194spec traceability report (mirrors `sw plan coverage`): unbound specs \u2014 in the store, referenced by no recorded plan task, grouped by status (deleted/superseded excluded) \u2014 plus plan-referenced spec ids absent from the store. `root` is the session root (default: cwd); `store` is the spec store root (default: <root>/.superwagui/specs). Fails loudly (isError) when no plan is recorded.",
+      description: "Plan\u2194spec traceability report (mirrors `spwg plan coverage`): unbound specs \u2014 in the store, referenced by no recorded plan task, grouped by status (deleted/superseded excluded) \u2014 plus plan-referenced spec ids absent from the store. `root` is the session root (default: cwd); `store` is the spec store root (default: <root>/.superwagui/specs). Fails loudly (isError) when no plan is recorded.",
       inputSchema: {
         root: external_exports.string().min(1).optional(),
         store: external_exports.string().min(1).optional()

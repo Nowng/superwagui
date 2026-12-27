@@ -5,7 +5,7 @@
 //
 // <workspace> must already contain specs-drafts.json and src/counter.js
 // (the demo copies them there). The store root IS the workspace — wagui
-// convention — so `sw verify --store <workspace>` resolves citations and
+// convention — so `spwg verify --store <workspace>` resolves citations and
 // drift against the code. Every draft spec cites the extracted
 // `createCounter` fact, so citation + drift verification pass honestly.
 import { readFileSync } from 'node:fs';

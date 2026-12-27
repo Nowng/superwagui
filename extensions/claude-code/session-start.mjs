@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // superwagui SessionStart hook for Claude Code (template — see
 // docs/specs/12-MULTI-HARNESS.md §12.2). Prints the superwagui bootstrap
-// (sw-using-superwagui SKILL.md, frontmatter stripped) to stdout; Claude Code
+// (spwg-using-superwagui SKILL.md, frontmatter stripped) to stdout; Claude Code
 // injects SessionStart stdout into the session context.
 //
 // Repo root resolution: SUPERWAGUI_ROOT env override, else derived from this
@@ -16,7 +16,7 @@ const repoRoot = process.env.SUPERWAGUI_ROOT
   ? resolve(process.env.SUPERWAGUI_ROOT)
   : resolve(scriptDir, '../..');
 
-const skillPath = resolve(repoRoot, 'packages/skills/sw-using-superwagui/SKILL.md');
+const skillPath = resolve(repoRoot, 'packages/skills/spwg-using-superwagui/SKILL.md');
 const MARKER = 'superwagui:using-superwagui bootstrap';
 
 function stripFrontmatter(text) {

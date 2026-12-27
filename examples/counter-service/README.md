@@ -23,8 +23,8 @@ requirements → design → bind specs → plan → TDD implement → verify →
 
 Requires `pnpm install` done once in the superwagui repo. Note the two
 cwd-sensitive pieces: the pipeline session lives in `<cwd>/.superwagui/session.json`
-and `sw verify` runs its test command in the CLI process's cwd — so every
-`sw` command below runs **from the workspace**, with absolute paths into
+and `spwg verify` runs its test command in the CLI process's cwd — so every
+`spwg` command below runs **from the workspace**, with absolute paths into
 the repo.
 
 ```sh

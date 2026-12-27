@@ -79,9 +79,9 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   doctor: ['store', 'repo', 'facts'],
 };
 
-const USAGE = `sw — superwagui orchestration CLI
+const USAGE = `spwg — superwagui orchestration CLI
 
-usage: sw <subcommand> [args]
+usage: spwg <subcommand> [args]
 
   status                             report pipeline state, legal next, blocked gates
   validate-specs <drafts.json>       validate spec drafts JSON
@@ -275,7 +275,7 @@ function parseFlags(
   if (known) {
     const unknown = Object.keys(flags).filter((k) => !known.includes(k));
     if (unknown.length > 0) {
-      const label = cmd ?? 'sw';
+      const label = cmd ?? 'spwg';
       process.stderr.write(
         `${label}: unknown flag${unknown.length > 1 ? 's' : ''} ${unknown.map((u) => `--${u}`).join(', ')}` +
           ` — known flags: ${known.map((k) => `--${k}`).join(', ') || '(none)'}\n`,
@@ -294,7 +294,7 @@ function loadSession(): { pipeline: Pipeline; sessionPath: string } {
   } catch (error) {
     process.stderr.write(
       `session file corrupt: ${sessionPath} — ${(error as Error).message}. ` +
-      'Fix or delete the file to start a fresh session; run `sw doctor` for diagnostics.\n',
+      'Fix or delete the file to start a fresh session; run `spwg doctor` for diagnostics.\n',
     );
     process.exit(1);
   }
@@ -313,7 +313,7 @@ function openStoreOrExit(root: string): SpecStore {
   }
 }
 
-// ── sw doctor ──────────────────────────────────────────────────────────
+// ── spwg doctor ──────────────────────────────────────────────────────────
 
 function runDoctor(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.doctor, 'doctor');
@@ -326,10 +326,10 @@ function runDoctor(args: string[]): void {
   // facts/facts.json fallback is retired (a migration hint is printed instead).
   // F5/W-2: once the store section below opens, a bare open honors the
   // persisted sourceRoot — repoRoot/factsPath are re-resolved against it so
-  // `sw doctor --store X` checks the code root the store actually references
+  // `spwg doctor --store X` checks the code root the store actually references
   // instead of silently falling back to cwd.
   let factsPath = flags.facts ?? defaultFactsPath(repoRoot);
-  const lines: string[] = ['sw doctor — pipeline diagnostics'];
+  const lines: string[] = ['spwg doctor — pipeline diagnostics'];
   let failures = 0;
   let warnings = 0;
   const ok = (message: string): void => { lines.push(`OK   ${message}`); };
@@ -339,7 +339,7 @@ function runDoctor(args: string[]): void {
   // session + gates
   const sessionPath = join(process.cwd(), SESSION_RELATIVE);
   if (!existsSync(sessionPath)) {
-    warn('session: no session file in cwd — a fresh IDLE pipeline is assumed; run `sw advance <STATE>` to start work here');
+    warn('session: no session file in cwd — a fresh IDLE pipeline is assumed; run `spwg advance <STATE>` to start work here');
   } else {
     try {
       const status = Pipeline.load(sessionPath).status();
@@ -387,19 +387,19 @@ function runDoctor(args: string[]): void {
 
   // facts
   // v1.1 WS0: when only the legacy facts file exists, print a migration
-  // hint (recommending `sw scan`) without reading or moving the legacy file.
-  const migrationHint = flags.facts ? null : factsMigrationHint(repoRoot, `\`sw scan ${repoRoot}\``);
+  // hint (recommending `spwg scan`) without reading or moving the legacy file.
+  const migrationHint = flags.facts ? null : factsMigrationHint(repoRoot, `\`spwg scan ${repoRoot}\``);
   if (migrationHint) {
     warn(`facts: ${migrationHint}`);
   } else if (!existsSync(factsPath)) {
-    warn(`facts: ${factsPath} missing — run \`sw scan ${repoRoot}\` if you need coverage/drift`);
+    warn(`facts: ${factsPath} missing — run \`spwg scan ${repoRoot}\` if you need coverage/drift`);
   } else {
     try {
       const facts = loadFacts(factsPath);
       ok(`facts: ${facts.fileCount} file(s), ${facts.facts.length} fact(s), generated ${facts.generatedAt}`);
       const newestSource = newestSourceMtime(repoRoot);
       if (newestSource > statSync(factsPath).mtimeMs) {
-        warn(`facts: source files under ${repoRoot} are newer than ${factsPath} — facts may be stale; re-run \`sw scan\``);
+        warn(`facts: source files under ${repoRoot} are newer than ${factsPath} — facts may be stale; re-run \`spwg scan\``);
       }
     } catch (error) {
       fail(`facts: cannot read ${factsPath} — ${(error as Error).message}`);
@@ -475,7 +475,7 @@ function runVerify(args: string[]): void {
       // exists — warn before any auto-rescan side effect (order preserved).
       const hint = flags['facts']
         ? null
-        : service.migrationHint(store.sourceRoot, `\`sw scan ${store.sourceRoot}\``);
+        : service.migrationHint(store.sourceRoot, `\`spwg scan ${store.sourceRoot}\``);
       if (hint) process.stderr.write(`warning: ${hint}\n`);
       // v1.1 WS1/T5: W-9 path resolution + the B-3 stale auto-rescan live in
       // SpecService.driftGate; this gate only formats the outcome.
@@ -700,7 +700,7 @@ function runRecord(args: string[]): void {
   process.stdout.write(`review recorded: done by=${by}\n`);
 }
 
-// ── sw plan ────────────────────────────────────────────────────────────
+// ── spwg plan ────────────────────────────────────────────────────────────
 
 // v1.1 WS4/T11: plan↔spec traceability. Formatting lives here; the report
 // itself comes from the shared PlanCoverage service (v1-1.ws4.plan-coverage).
@@ -725,7 +725,7 @@ function runPlan(args: string[]): void {
   try {
     const report = new PlanCoverage({ tasks, store }).coverage();
     const lines: string[] = [
-      `sw plan coverage — ${report.totals.planTasks} plan task(s), ${report.totals.specs} store spec(s)`,
+      `spwg plan coverage — ${report.totals.planTasks} plan task(s), ${report.totals.specs} store spec(s)`,
       '',
       'unbound by status (in store, referenced by no plan task):',
     ];
@@ -1090,7 +1090,7 @@ function runCoverage(args: string[]): void {
     const resolution = service.resolveFacts({
       sourceRoot: factsRoot,
       ...(flags['facts'] ? { factsPath: flags['facts'] } : {}),
-      scanSuggestion: `\`sw scan ${factsRoot}\``,
+      scanSuggestion: `\`spwg scan ${factsRoot}\``,
     });
     // v1.1 WS0: surface a migration hint when only the legacy facts file exists.
     if (resolution.migrationHint) process.stderr.write(`warning: ${resolution.migrationHint}\n`);

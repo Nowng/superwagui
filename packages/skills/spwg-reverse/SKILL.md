@@ -1,9 +1,9 @@
 ---
-name: sw-reverse
+name: spwg-reverse
 description: Use when the user has an existing codebase and wants to reverse-engineer requirements out of it — scan facts, mine EARS candidates, seed them into a spec store, and drive the review queue until confirmed specs bridge into the normal lifecycle.
 ---
 
-# sw-reverse
+# spwg-reverse
 
 Reverse-extract an existing codebase into specs: scan → mine → seed → review →
 confirm, then hand off back to the normal forward lifecycle. Full documentation
@@ -14,16 +14,16 @@ in `docs/specs/11-REVERSE-PATH.md`.
 - The user says "reverse this repo / turn the existing code into specs /
   reverse-engineer the requirements out of this code"
 - The pipeline has not started (IDLE) and the working directory contains
-  scannable code (the `looksLikeCodeRoot` check of `sw scan` passes)
+  scannable code (the `looksLikeCodeRoot` check of `spwg scan` passes)
 - Not applicable: a brand-new project should take the forward path
-  (`sw-using-superwagui`)
+  (`spwg-using-superwagui`)
 
 ## Inputs
 
 | Input | Required | Description |
 | --- | --- | --- |
-| `<repo>` | yes | The code root to reverse (the scan target of `sw scan`) |
-| `--store <root>` | yes | Spec Store path; `sw seed` creates it automatically when missing (sourceRoot=repo) |
+| `<repo>` | yes | The code root to reverse (the scan target of `spwg scan`) |
+| `--store <root>` | yes | Spec Store path; `spwg seed` creates it automatically when missing (sourceRoot=repo) |
 | `--repo <repoRoot>` | recommended | The base for resolving citation paths; required when separated from the store |
 | candidates.json | mining output | A `SpecCandidateSchema` array; mining is the host model's job (write EARS + citation + digest from facts) |
 
@@ -31,7 +31,7 @@ in `docs/specs/11-REVERSE-PATH.md`.
 
 ```bash
 # 1. Extract facts
-sw scan <repo>                          # → <repo>/.superwagui/facts.json
+spwg scan <repo>                          # → <repo>/.superwagui/facts.json
 
 # 2. Mining (the model's job): write candidates.json from facts
 #    Each entry: id / type:"requirement" / ears (pattern name: ubiquitous|event|state|unwanted|optional —
@@ -39,20 +39,20 @@ sw scan <repo>                          # → <repo>/.superwagui/facts.json
 #    Compute the digest with computeDigest against the actual code — do not guess
 
 # 3. Seed: verified → under_review; unverified → unknown (rework pool)
-sw seed candidates.json --store <root> --repo <repo> --by <who>
+spwg seed candidates.json --store <root> --repo <repo> --by <who>
 
 # 4. Review queue: human confirmation
-sw review list --store <root>
-sw review confirm <id> --store <root> --repo <repo> --by <reviewer>
+spwg review list --store <root>
+spwg review confirm <id> --store <root> --repo <repo> --by <reviewer>
 
 # 5. Hand off forward (cwd = workspace)
-sw record specs --ids <confirmed-ids> --store <root>
-sw record plan --file plan.json --store <root>
-sw validate-plan plan.json
+spwg record specs --ids <confirmed-ids> --store <root>
+spwg record plan --file plan.json --store <root>
+spwg validate-plan plan.json
 # → after this, advance/verify behave exactly as in a forward project
 ```
 
-> **Performance**: `sw review confirm` spawns a process per call (~0.4 s each).
+> **Performance**: `spwg review confirm` spawns a process per call (~0.4 s each).
 > For large batches (100+ specs) prefer the MCP tool `swg_review_submit`
 > (in-process), or expect the loop to take several minutes.
 >
@@ -65,7 +65,7 @@ sw validate-plan plan.json
 
 - `<repo>/.superwagui/facts.json` (scan output)
 - Spec nodes in the store: verified → `under_review`, unverified → `unknown`
-- The `sw seed` summary: `seed: P/T citation-verified; U under_review, K unknown`
+- The `spwg seed` summary: `seed: P/T citation-verified; U under_review, K unknown`
 - After hand-off: specIds/tasks bindings in the pipeline session + auditable
   decision events
 
@@ -73,12 +73,12 @@ sw validate-plan plan.json
 
 | Situation | Behavior |
 | --- | --- |
-| candidates.json does not match the schema | `sw seed` exit 1 with details; nothing is written to the store |
+| candidates.json does not match the schema | `spwg seed` exit 1 with details; nothing is written to the store |
 | A citation digest does not match | The entry lands in `unknown` (never silently dropped); counted in the summary |
 | Confirming an `unknown` spec | exit 1: `confirm rejected: transition rejected: illegal_transition (unknown -> confirmed)` |
 | Reject without `--note` | exit 2 (reason is required) |
 | `record specs --ids` includes an id the store does not have | exit 1, listing the unknown ids |
-| The repo does not look like a code root | `sw scan` warns but does not abort |
+| The repo does not look like a code root | `spwg scan` warns but does not abort |
 
 ## Core discipline
 
@@ -87,6 +87,6 @@ sw validate-plan plan.json
    `unknown → under_review` → human confirm).
 2. **Confirm needs a human**: `--by <who>` is required; the agent does not sign
    off on behalf of a human.
-3. **Verify covers everything**: `sw verify --store` verifies `unknown` nodes
+3. **Verify covers everything**: `spwg verify --store` verifies `unknown` nodes
    too — the rework pool is never forgotten; if you cannot clear it, you cannot
    pass verify.

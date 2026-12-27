@@ -20,7 +20,7 @@ The minimum success line for superwagui is stably reaching **L2 + L3**.
 
 Every new session (or after compaction, if the harness supports it) should:
 
-1. Load `sw-using-superwagui`.
+1. Load `spwg-using-superwagui`.
 2. Announce:
    - This session uses the superwagui mandatory process.
    - Key checkpoints check the pipeline state.
@@ -67,8 +67,8 @@ Orchestration must implement the following gates (block if not passed):
 1. `on_user_message` → judged as a new development request
 2. Enter CLARIFYING (brainstorming) mandatorily
 3. After Design approval, automatically enter SPEC_BINDING
-4. Automatically require `sw-plan-with-specs` (with spec_ids)
-5. After entering implementation, automatically run `sw-verify-before-finish` before finishing
+4. Automatically require `spwg-plan-with-specs` (with spec_ids)
+5. After entering implementation, automatically run `spwg-verify-before-finish` before finishing
 
 ### Scenario B: The user says "fix this bug"
 
@@ -95,14 +95,14 @@ When a gate fails, the system should:
 
 To let small-model agents and humans both understand the current state, the following must be provided:
 
-- `sw-pipeline-status`: current state, gates passed, reasons for not passing, associated spec_ids
+- `spwg-pipeline-status`: current state, gates passed, reasons for not passing, associated spec_ids
 - A simple session log or state file (optional, but strongly recommended)
 
 ## 6.9 Implementation Priority
 
 1. First build a working state machine + main gates (even if triggering is still mostly hint-based).
 2. Then strengthen the SessionStart bootstrap.
-3. Then implement `sw-verify-before-finish` and wire it in front of FINISHING.
+3. Then implement `spwg-verify-before-finish` and wire it in front of FINISHING.
 4. Finally, add stronger hooks according to each harness's capabilities.
 
 ## 6.10 Success Metrics (automation-related)

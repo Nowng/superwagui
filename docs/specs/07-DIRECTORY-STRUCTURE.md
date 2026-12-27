@@ -20,9 +20,9 @@ superwagui/
 │   ├── core/                        # Shared types (TaskBinding, etc.)
 │   ├── app-service/                 # Application service layer: pipeline semantics (v1.1 WS1)
 │   ├── spec-core/                   # wagui core vendored: spec store, EARS, citations
-│   ├── orchestration/               # sw CLI thin shell: parsing, exit codes, output
+│   ├── orchestration/               # spwg CLI thin shell: parsing, exit codes, output
 │   ├── spec-mcp/                    # wagui mcp vendored: swg_* tools
-│   └── skills/                      # sw-* wrapper skills + vendored superpowers skills
+│   └── skills/                      # spwg-* wrapper skills + vendored superpowers skills
 │
 ├── extensions/                      # Extensions for each harness
 │   ├── pi/                          # index.ts (session_start injection)
@@ -80,7 +80,7 @@ superpowers and wagui". Execution approach:
 | `packages/app-service/src/state-machine.ts` | Defines the pipeline states and legal transitions |
 | `packages/app-service/src/gates.ts` | Implements all mandatory gates |
 | `packages/app-service/src/pipeline-service.ts` | PipelineService: shared session/advance/override/status semantics (v1.1 WS1) |
-| `packages/skills/sw-*/SKILL.md` | Complete instructions for each wrapper skill |
+| `packages/skills/spwg-*/SKILL.md` | Complete instructions for each wrapper skill |
 | `extensions/pi/` | pi registration and MCP mounting |
 | `extensions/pi/index.ts` | pi's SessionStart injection (session_start hook) |
 | `tests/orchestration/` | Unit tests for the state machine and gates |
@@ -90,7 +90,7 @@ superpowers and wagui". Execution approach:
 Each skill directory contains at least:
 
 ```
-sw-bind-design-to-specs/
+spwg-bind-design-to-specs/
 ├── SKILL.md              # Main instructions (read by the model)
 └── references/           # Optional reference material
 ```
@@ -119,7 +119,7 @@ Provide project-level configuration (for example, `superwagui.config.json`):
 When `strictMode: true`, all mandatory gates are in effect.
 
 > Decision (review N2): the actual runtime config is `.superwagui/session.json`
-> (PipelineSnapshot, maintained by `sw record` / `sw advance` / `sw verify`);
+> (PipelineSnapshot, maintained by `spwg record` / `spwg advance` / `spwg verify`);
 > `superwagui.config.json` was not adopted, and the JSON above is only the initial proposal.
 
 ## 7.6 Structural constraints for coding agents

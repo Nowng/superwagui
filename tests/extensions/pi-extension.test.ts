@@ -46,15 +46,15 @@ beforeEach(() => {
   resetBootstrapCache();
 });
 
-describe('sw-using-superwagui bootstrap skill', () => {
+describe('spwg-using-superwagui bootstrap skill', () => {
   it('exists at the documented path', () => {
     expect(existsSync(DEFAULT_SKILL_PATH)).toBe(true);
     expect(DEFAULT_SKILL_PATH).toBe(
-      resolve(repoRoot, 'packages/skills/sw-using-superwagui/SKILL.md'),
+      resolve(repoRoot, 'packages/skills/spwg-using-superwagui/SKILL.md'),
     );
     // The committed bundle must ship with the package (pi install = bare clone).
     expect(existsSync(DEFAULT_CLI_PATH)).toBe(true);
-    expect(DEFAULT_CLI_PATH).toBe(resolve(repoRoot, 'bin/sw.mjs'));
+    expect(DEFAULT_CLI_PATH).toBe(resolve(repoRoot, 'bin/spwg.mjs'));
   });
 
   it('declares the forced pipeline flow and override policy', () => {
@@ -113,7 +113,7 @@ describe('getBootstrapContent', () => {
 describe('getBootstrapSnapshot (WS6 bootstrap state snapshot)', () => {
   let ws: string;
   beforeEach(() => {
-    ws = mkdtempSync(join(tmpdir(), 'sw-ws6-'));
+    ws = mkdtempSync(join(tmpdir(), 'spwg-ws6-'));
   });
   afterEach(() => {
     rmSync(ws, { recursive: true, force: true });

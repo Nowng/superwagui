@@ -13,18 +13,18 @@ reverse only differs in how a spec is "born"; after confirmation, everything is 
 
 ```
 Existing code
-  │  sw scan <repo>                    # tree-sitter extracts facts (functions/macros/classes + line ranges + digest)
+  │  spwg scan <repo>                    # tree-sitter extracts facts (functions/macros/classes + line ranges + digest)
   ▼
 .superwagui/facts.json
   │  (host model mining: write EARS candidates from facts, with citation + digest)
   ▼
 candidates.json                        # array of SpecCandidateSchema
-  │  sw seed <candidates.json> --store <root> [--repo <repoRoot>]
+  │  spwg seed <candidates.json> --store <root> [--repo <repoRoot>]
   ▼
 Spec Store
   ├─ citation verification passes → status: under_review   # enters review queue
   └─ citation verification fails → status: unknown        # enters rework pool (never silently dropped)
-  │  sw review list / confirm / reject          # human review
+  │  spwg review list / confirm / reject          # human review
   ▼
 confirmed specs
   │  ── hand-off point (see 11.5) ──
@@ -34,7 +34,7 @@ normal forward lifecycle (SPEC_BINDING → PLANNING → IMPLEMENTING → … →
 
 ## 11.3 Semantics of each step
 
-### `sw scan <repo> [--out <facts.json>]`
+### `spwg scan <repo> [--out <facts.json>]`
 
 Scans the repo with tree-sitter, extracts function/macro/class facts (file names, line ranges,
 digest), and writes them to `<repo>/.superwagui/facts.json` (override with `--out`). Prints a fileCount/factCount/byLanguage/
@@ -50,7 +50,7 @@ includes `id`, `type: "requirement"`, `ears` (one of the five EARS pattern names
 code line ranges + the digest computed by `computeDigest`). `examples/reverse-demo/` bakes in a
 demonstration of this step's output.
 
-### `sw seed <candidates.json> --store <root> [--repo <repoRoot>] [--by <who>]`
+### `spwg seed <candidates.json> --store <root> [--repo <repoRoot>] [--by <who>]`
 
 Reads in candidates (validated by `SpecCandidateSchema`; invalid → exit 1 with details listed), and uses
 `verifyCandidates(candidates, repoRoot)` to verify each citation's digest:
@@ -59,10 +59,10 @@ Reads in candidates (validated by `SpecCandidateSchema`; invalid → exit 1 with
 - **unverified** → `upsert` as `unknown` (enters rework pool)
 
 If the store doesn't exist, it is created with `create:true, sourceRoot:repoRoot` — sourceRoot lets subsequent
-`sw verify --store` verify against the same citation path space. Prints a per-item verdict +
+`spwg verify --store` verify against the same citation path space. Prints a per-item verdict +
 `seed: P/T citation-verified; U under_review, K unknown` summary.
 
-### `sw review`
+### `spwg review`
 
 - `list [--store <root>] [--status <s>] [--limit <n>]`: by default lists the `under_review`
   queue (id/status/title).
@@ -79,25 +79,25 @@ If the store doesn't exist, it is created with `create:true, sourceRoot:repoRoot
    the rework pool with `unknown` status, until it is fixed or dispositioned.
 2. **unknown cannot be confirmed**: the lifecycle forbids `unknown → confirmed` (the gate directly
    rejects it, exit 1). The only legal way out is rework.
-3. **rework**: after fixing the candidate (correct citation/digest), run `sw seed` again —
+3. **rework**: after fixing the candidate (correct citation/digest), run `spwg seed` again —
    upsert with the same id moves the status `unknown → under_review` (a legal transition), then go through human
    confirm.
-4. **verify covers everything**: `sw verify --store` verifies the citations of **all** nodes in the store (including
+4. **verify covers everything**: `spwg verify --store` verifies the citations of **all** nodes in the store (including
    unknown) — a broken citation in the rework pool will make verify fail,
    unless it is rejected or fixed first. This guarantees the rework pool won't be forgotten.
 
 ## 11.5 Hand-off point with the forward flow
 
 The Reverse path's output is **confirmed specs**. The hand-off requires three decisions, all recorded
-as auditable decision events via `sw record` (see Phase 5):
+as auditable decision events via `spwg record` (see Phase 5):
 
-1. `sw record specs --ids <confirmed-ids> --store <root>`
+1. `spwg record specs --ids <confirmed-ids> --store <root>`
    —binds the confirmed ids into the pipeline session (ids are validated against the store; unknown id
    → exit 1). The gate `specs_bound` is consumed from here.
-2. `sw record plan --file <plan.json> --store <root>`
+2. `spwg record plan --file <plan.json> --store <root>`
    —the `spec_ids` in the task plan must all be ids that exist in the store (validatePlanBinding).
    The gate `plan_has_spec_ids` is consumed from here.
-3. `sw validate-plan <plan.json>` —structural check; runs before advance leaves PLANNING.
+3. `spwg validate-plan <plan.json>` —structural check; runs before advance leaves PLANNING.
 
 After that, the behavior of `advance`/`verify` is exactly the same as for a forward project: citations and drift
 checks verify mined specs against the same code they were mined from.
@@ -109,5 +109,5 @@ rework discipline) and `node scripts/phase6-demo.mjs`.
 
 - Mining itself (facts → EARS candidates) is the host model's job; this repo provides
   the schema, validation, and baked-in demo artifacts, but does not include an LLM mining pipeline.
-- `sw review list` only lists id/status/title; for the full EARS body, look at the store directly.
+- `spwg review list` only lists id/status/title; for the full EARS body, look at the store directly.
 - reject does not delete the spec — it returns to the unknown pool, requiring subsequent rework or manual disposition.

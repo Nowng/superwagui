@@ -13332,7 +13332,7 @@ function runVerification(deps) {
       "Identify failing specs: call the `swg_verify_citations` MCP tool (or `swg_verify_citations` with `ids`) against the store root.",
       "For each failing spec: repair its sources (file exists, line range correct, digest matches) via `swg_spec_upsert`, then re-run verification.",
       citations.failingIds?.length ? `Failing spec ids: ${citations.failingIds.join(", ")}.` : void 0,
-      `If citations cannot be fixed now, a human must record an override: sw override ${CHECK_GATE.citations} --by <who> --reason "<why>".`
+      `If citations cannot be fixed now, a human must record an override: spwg override ${CHECK_GATE.citations} --by <who> --reason "<why>".`
     ].filter((s) => s !== void 0)
   });
   const drift = deps.checkDrift();
@@ -13344,7 +13344,7 @@ function runVerification(deps) {
       "Inspect drift: call the `swg_check_drift` MCP tool (or re-run the drift backend) against the store root.",
       "For each drifted spec: update its source citations to the current code (path/lines/digest) via `swg_spec_upsert`, or supersede the spec if it no longer applies.",
       drift.driftKinds?.length ? `Drift kinds seen: ${drift.driftKinds.join(", ")} (changed = code edited under the citation, moved = citation shifted, missing = cited file gone).` : void 0,
-      `If drift is accepted risk, a human must record an override: sw override ${CHECK_GATE.drift} --by <who> --reason "<why>".`
+      `If drift is accepted risk, a human must record an override: spwg override ${CHECK_GATE.drift} --by <who> --reason "<why>".`
     ].filter((s) => s !== void 0)
   });
   return { ok: checks.every((c) => c.passed), checks };
@@ -13700,7 +13700,7 @@ var TERMINAL_STATUSES = ["deleted", "superseded"];
 var STATUS_ORDER = ["generated", "under_review", "confirmed", "unknown"];
 var NoPlanError = class extends Error {
   constructor() {
-    super("no plan recorded \u2014 run `sw record plan` first");
+    super("no plan recorded \u2014 run `spwg record plan` first");
     this.name = "NoPlanError";
   }
 };
@@ -13818,9 +13818,9 @@ var COMMAND_FLAGS = {
   dossier: ["store", "out", "format"],
   doctor: ["store", "repo", "facts"]
 };
-var USAGE = `sw \u2014 superwagui orchestration CLI
+var USAGE = `spwg \u2014 superwagui orchestration CLI
 
-usage: sw <subcommand> [args]
+usage: spwg <subcommand> [args]
 
   status                             report pipeline state, legal next, blocked gates
   validate-specs <drafts.json>       validate spec drafts JSON
@@ -14000,7 +14000,7 @@ function parseFlags(args, known, cmd) {
   if (known) {
     const unknown = Object.keys(flags).filter((k) => !known.includes(k));
     if (unknown.length > 0) {
-      const label = cmd ?? "sw";
+      const label = cmd ?? "spwg";
       process.stderr.write(
         `${label}: unknown flag${unknown.length > 1 ? "s" : ""} ${unknown.map((u) => `--${u}`).join(", ")} \u2014 known flags: ${known.map((k) => `--${k}`).join(", ") || "(none)"}
 `
@@ -14017,7 +14017,7 @@ function loadSession() {
     return { pipeline: Pipeline.load(sessionPath), sessionPath };
   } catch (error) {
     process.stderr.write(
-      `session file corrupt: ${sessionPath} \u2014 ${error.message}. Fix or delete the file to start a fresh session; run \`sw doctor\` for diagnostics.
+      `session file corrupt: ${sessionPath} \u2014 ${error.message}. Fix or delete the file to start a fresh session; run \`spwg doctor\` for diagnostics.
 `
     );
     process.exit(1);
@@ -14041,7 +14041,7 @@ function runDoctor(args) {
   }
   let repoRoot = flags.repo ?? process.cwd();
   let factsPath = flags.facts ?? defaultFactsPath(repoRoot);
-  const lines = ["sw doctor \u2014 pipeline diagnostics"];
+  const lines = ["spwg doctor \u2014 pipeline diagnostics"];
   let failures = 0;
   let warnings = 0;
   const ok = (message) => {
@@ -14057,7 +14057,7 @@ function runDoctor(args) {
   };
   const sessionPath = join7(process.cwd(), SESSION_RELATIVE2);
   if (!existsSync7(sessionPath)) {
-    warn("session: no session file in cwd \u2014 a fresh IDLE pipeline is assumed; run `sw advance <STATE>` to start work here");
+    warn("session: no session file in cwd \u2014 a fresh IDLE pipeline is assumed; run `spwg advance <STATE>` to start work here");
   } else {
     try {
       const status = Pipeline.load(sessionPath).status();
@@ -14098,18 +14098,18 @@ function runDoctor(args) {
       fail(`store: cannot open ${flags.store} \u2014 ${error.message}`);
     }
   }
-  const migrationHint = flags.facts ? null : factsMigrationHint(repoRoot, `\`sw scan ${repoRoot}\``);
+  const migrationHint = flags.facts ? null : factsMigrationHint(repoRoot, `\`spwg scan ${repoRoot}\``);
   if (migrationHint) {
     warn(`facts: ${migrationHint}`);
   } else if (!existsSync7(factsPath)) {
-    warn(`facts: ${factsPath} missing \u2014 run \`sw scan ${repoRoot}\` if you need coverage/drift`);
+    warn(`facts: ${factsPath} missing \u2014 run \`spwg scan ${repoRoot}\` if you need coverage/drift`);
   } else {
     try {
       const facts = loadFacts(factsPath);
       ok(`facts: ${facts.fileCount} file(s), ${facts.facts.length} fact(s), generated ${facts.generatedAt}`);
       const newestSource = newestSourceMtime(repoRoot);
       if (newestSource > statSync3(factsPath).mtimeMs) {
-        warn(`facts: source files under ${repoRoot} are newer than ${factsPath} \u2014 facts may be stale; re-run \`sw scan\``);
+        warn(`facts: source files under ${repoRoot} are newer than ${factsPath} \u2014 facts may be stale; re-run \`spwg scan\``);
       }
     } catch (error) {
       fail(`facts: cannot read ${factsPath} \u2014 ${error.message}`);
@@ -14166,7 +14166,7 @@ function runVerify(args) {
       if (!store) {
         return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
-      const hint = flags["facts"] ? null : service.migrationHint(store.sourceRoot, `\`sw scan ${store.sourceRoot}\``);
+      const hint = flags["facts"] ? null : service.migrationHint(store.sourceRoot, `\`spwg scan ${store.sourceRoot}\``);
       if (hint) process.stderr.write(`warning: ${hint}
 `);
       const { report: report2 } = service.driftGate({
@@ -14399,7 +14399,7 @@ function runPlan(args) {
   try {
     const report = new PlanCoverage({ tasks, store }).coverage();
     const lines = [
-      `sw plan coverage \u2014 ${report.totals.planTasks} plan task(s), ${report.totals.specs} store spec(s)`,
+      `spwg plan coverage \u2014 ${report.totals.planTasks} plan task(s), ${report.totals.specs} store spec(s)`,
       "",
       "unbound by status (in store, referenced by no plan task):"
     ];
@@ -14748,7 +14748,7 @@ function runCoverage(args) {
     const resolution = service.resolveFacts({
       sourceRoot: factsRoot,
       ...flags["facts"] ? { factsPath: flags["facts"] } : {},
-      scanSuggestion: `\`sw scan ${factsRoot}\``
+      scanSuggestion: `\`spwg scan ${factsRoot}\``
     });
     if (resolution.migrationHint) process.stderr.write(`warning: ${resolution.migrationHint}
 `);

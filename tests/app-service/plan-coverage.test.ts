@@ -29,7 +29,7 @@ function task(task_id: string, spec_ids: string[]): TaskBinding {
 }
 
 function withStore(fn: (store: SpecStore) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), 'sw-plan-cov-'));
+  const dir = mkdtempSync(join(tmpdir(), 'spwg-plan-cov-'));
   const store = SpecStore.open(dir, { create: true });
   try {
     fn(store);
@@ -45,7 +45,7 @@ describe('PlanCoverage (v1-1.ws4)', () => {
       store.upsert(specNode('req.a', 'generated'), { by: 'test' });
       const cov = new PlanCoverage({ tasks: [], store });
       expect(() => cov.coverage()).toThrow(NoPlanError);
-      expect(() => cov.coverage()).toThrow('no plan recorded — run `sw record plan` first');
+      expect(() => cov.coverage()).toThrow('no plan recorded — run `spwg record plan` first');
     });
   });
 

@@ -10,7 +10,7 @@ import { PipelineService, SessionCorruptError } from '@superwagui/app-service';
 import type { GateId, TaskBinding } from '@superwagui/core';
 
 function withTempDir(fn: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), 'sw-pipsvc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'spwg-pipsvc-'));
   try {
     fn(dir);
   } finally {

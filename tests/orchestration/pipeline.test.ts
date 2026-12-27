@@ -126,7 +126,7 @@ describe('Pipeline', () => {
   });
 
   it('save/load round trip', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-session-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-session-'));
     try {
       const path = join(dir, 'session.json');
       const p = new Pipeline();
@@ -141,11 +141,11 @@ describe('Pipeline', () => {
   });
 
   it('load throws on missing file', () => {
-    expect(() => Pipeline.load(join(tmpdir(), 'definitely-missing-sw.json'))).toThrow();
+    expect(() => Pipeline.load(join(tmpdir(), 'definitely-missing-spwg.json'))).toThrow();
   });
 
   it('load rejects a session file whose state is not a pipeline state (M4)', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-session-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-session-'));
     try {
       const path = join(dir, 'session.json');
       writeFileSync(path, JSON.stringify({ state: 'FOO', ctx: {} }), 'utf8');
@@ -224,7 +224,7 @@ describe('Pipeline decision recording (Phase 5)', () => {
   });
 
   it('decision fields survive a save/load round trip', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-session-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-session-'));
     try {
       const path = join(dir, 'session.json');
       const p = new Pipeline();
@@ -246,7 +246,7 @@ describe('Pipeline decision recording (Phase 5)', () => {
 
 describe('legacy session tolerance (v1.1 WS0: fastpath removed)', () => {
   it('ignores a removed fastPaths field when loading a legacy session file', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-session-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-session-'));
     try {
       const path = join(dir, 'session.json');
       writeFileSync(

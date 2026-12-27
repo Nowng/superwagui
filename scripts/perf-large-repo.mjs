@@ -34,7 +34,7 @@ const fnsPerFile = Number(arg('fns', 10));
 const outPath = resolve(arg('out', join(repoRoot, 'docs/perf/baseline.local.json')));
 
 // 1. Generate the synthetic repo.
-const workDir = mkdtempSync(join(tmpdir(), 'sw-perf-'));
+const workDir = mkdtempSync(join(tmpdir(), 'spwg-perf-'));
 const targetDir = join(workDir, 'target');
 mkdirSync(join(targetDir, 'src'), { recursive: true });
 for (let i = 0; i < files; i++) {

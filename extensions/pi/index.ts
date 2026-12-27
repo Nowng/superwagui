@@ -19,11 +19,11 @@ const extensionDir = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(extensionDir, '../..');
 export const DEFAULT_SKILL_PATH = resolve(
   packageRoot,
-  'packages/skills/sw-using-superwagui/SKILL.md',
+  'packages/skills/spwg-using-superwagui/SKILL.md',
 );
-// The bundled CLI (bin/sw.mjs, committed) runs with zero npm dependencies,
+// The bundled CLI (bin/spwg.mjs, committed) runs with zero npm dependencies,
 // so it works in a bare `pi install` clone where node_modules does not exist.
-export const DEFAULT_CLI_PATH = resolve(packageRoot, 'bin/sw.mjs');
+export const DEFAULT_CLI_PATH = resolve(packageRoot, 'bin/spwg.mjs');
 
 export interface ContextMessage {
   role?: string;
@@ -116,9 +116,9 @@ checks pass. Only the evidence gates (citations_ok, no_blocking_drift)
 accept a recorded human override (audit-logged); every other blocked gate
 must be fixed.
 
-The sw-using-superwagui skill content is included below and is already
+The spwg-using-superwagui skill content is included below and is already
 loaded for this session. Follow it now. Do not try to load
-sw-using-superwagui again.
+spwg-using-superwagui again.
 
 ${body}
 
@@ -154,7 +154,7 @@ gates: \`docs/specs/06-AUTOMATION-AND-HOOKS.md\`.
  * the store files (recursive; a missing store dir counts 0). Returns null
  * when the workspace carries no valid session, so non-superwagui repos get
  * zero extra output. The pointer deliberately carries state + store path +
- * spec count only: legalNext is NOT surfaced here (sw-pipeline-status stays
+ * spec count only: legalNext is NOT surfaced here (spwg-pipeline-status stays
  * the authority), per spec v1-1.13.
  */
 export function getBootstrapSnapshot(workspaceRoot: string = process.cwd()): string | null {

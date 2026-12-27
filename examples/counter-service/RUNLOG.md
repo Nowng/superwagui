@@ -14,13 +14,13 @@ failure):
 
 ```text
 step 1: fresh workspace + counter-service example docs
-  ok [1]: sw status reports IDLE
+  ok [1]: spwg status reports IDLE
 step 2: gate breakpoint — advance SPEC_BINDING before recording design is refused
   ok [2]: advance refused (gate has_approved_design blocking)
 step 3: ...
   ok [3]: names the blocking gate has_approved_design
   ok [3]: state did not move after refusal
-step 4: sw record design --by alice → advance SPEC_BINDING
+step 4: spwg record design --by alice → advance SPEC_BINDING
   ok [4]: design recorded
   ok [4]: advance SPEC_BINDING now succeeds
 step 5: TDD red/green with node --test
@@ -34,8 +34,8 @@ step 6: store build + record specs/plan + advance to IMPLEMENTING
   ok [6]: record plan validates against store ids
   ok [6]: advance READY_TO_IMPLEMENT succeeds (plan_has_spec_ids)
   ok [6]: advance IMPLEMENTING succeeds
-step 7: sw verify (tests + citations + drift) → VERIFYING → REVIEWING
-  ok [7]: sw verify exits 0 (all checks pass)
+step 7: spwg verify (tests + citations + drift) → VERIFYING → REVIEWING
+  ok [7]: spwg verify exits 0 (all checks pass)
   ok [7]: tests check passed
   ok [7]: citations check passed (citations verified 4/4)
   ok [7]: drift check passed (drift: 0 finding(s), 4 clean, 0 unverifiable)
@@ -44,7 +44,7 @@ step 7: sw verify (tests + citations + drift) → VERIFYING → REVIEWING
 step 8: record review → FINISHING → verify → DONE
   ok [8]: review recorded
   ok [8]: advance FINISHING succeeds (review_done)
-  ok [8]: final sw verify exits 0
+  ok [8]: final spwg verify exits 0
   ok [8]: advance DONE succeeds (citations_ok + no_blocking_drift)
   ok [8]: final state is DONE
 PHASE5 DEMO PASS
@@ -87,7 +87,7 @@ advanced: REVIEWING → FINISHING
 { "ok": true, ...                                       # final re-verify, all checks pass
 advanced: FINISHING → DONE
 legalNext: (terminal)
-{ "state": "DONE", "legalNext": [], "blocked": [] }     # sw status
+{ "state": "DONE", "legalNext": [], "blocked": [] }     # spwg status
 ```
 
 Both paths end in state `DONE` with every gate satisfied by real evidence

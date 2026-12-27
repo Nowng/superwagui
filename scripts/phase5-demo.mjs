@@ -5,19 +5,19 @@
 // Exit 0 = all steps passed (prints PHASE5 DEMO PASS), non-zero = a step failed.
 //
 // Story (mirrors docs/plans/2026-12-26-phase-5-examples.md Task 5):
-//  1. fresh workspace + example docs → `sw status` reports IDLE
-//  2. `sw advance CLARIFYING` then `sw advance DESIGN_REVIEW` (the bootstrap's
+//  1. fresh workspace + example docs → `spwg status` reports IDLE
+//  2. `spwg advance CLARIFYING` then `spwg advance DESIGN_REVIEW` (the bootstrap's
 //     forced first steps — never write code first)
-//  3. gate breakpoint: `sw advance SPEC_BINDING` is refused (exit 1) until
+//  3. gate breakpoint: `spwg advance SPEC_BINDING` is refused (exit 1) until
 //     the design approval is recorded — the hard track bites
-//  4. `sw record design` → advance SPEC_BINDING succeeds
+//  4. `spwg record design` → advance SPEC_BINDING succeeds
 //  5. TDD: tests land first and `node --test` is RED; src lands and it is GREEN
 //  6. specs are written into a real store (tsx imports spec-core src; every
 //     node cites the extracted `createCounter` fact so citations AND drift
-//     can pass honestly), then `sw record specs` / `sw record plan` and
+//     can pass honestly), then `spwg record specs` / `spwg record plan` and
 //     advance SPEC_BINDING → PLANNING → READY_TO_IMPLEMENT → IMPLEMENTING
-//  7. `sw verify --test-cmd "node --test" --store …` → VERIFYING → REVIEWING
-//  8. `sw record review` → FINISHING → verify again → `sw advance DONE`
+//  7. `spwg verify --test-cmd "node --test" --store …` → VERIFYING → REVIEWING
+//  8. `spwg record review` → FINISHING → verify again → `spwg advance DONE`
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -78,11 +78,11 @@ try {
     cpSync(join(exampleDir, f), join(workspace, f));
   }
   const idle = run(['status'], workspace);
-  assert(idle.status === 0, '1', 'sw status exits 0');
+  assert(idle.status === 0, '1', 'spwg status exits 0');
   assert(JSON.parse(idle.stdout).state === 'IDLE', '1', 'fresh workspace state is IDLE');
 
   // Step 2: the bootstrap's forced first steps — never write code first.
-  console.log('step 2: sw advance CLARIFYING → DESIGN_REVIEW');
+  console.log('step 2: spwg advance CLARIFYING → DESIGN_REVIEW');
   const adv = run(['advance', 'CLARIFYING'], workspace);
   assert(adv.status === 0, '2', 'advance CLARIFYING exits 0');
   assert(adv.stdout.includes('advanced: IDLE \u2192 CLARIFYING'), '2', 'prints advanced: IDLE \u2192 CLARIFYING');
@@ -98,7 +98,7 @@ try {
   assert(JSON.parse(run(['status'], workspace).stdout).state === 'DESIGN_REVIEW', '3', 'state did not move after refusal');
 
   // Step 4: record the design approval (auditable decision), then advance.
-  console.log('step 4: sw record design --by alice → advance SPEC_BINDING');
+  console.log('step 4: spwg record design --by alice → advance SPEC_BINDING');
   const design = run(['record', 'design', '--by', 'alice'], workspace);
   assert(design.status === 0 && design.stdout.includes('design recorded: approved by=alice'), '4', 'design recorded');
   const toBinding = run(['advance', 'SPEC_BINDING'], workspace);
@@ -182,9 +182,9 @@ console.log('store built: ' + drafts.length + ' specs citing ' + CITED + ':' + f
   assert(toImpl.status === 0, '6', 'advance IMPLEMENTING succeeds');
 
   // Step 7: verification gate — tests + citations + drift all pass.
-  console.log('step 7: sw verify (tests + citations + drift) → VERIFYING → REVIEWING');
+  console.log('step 7: spwg verify (tests + citations + drift) → VERIFYING → REVIEWING');
   const verify1 = run(['verify', '--test-cmd', 'node --test', '--store', storeRoot], workspace);
-  assert(verify1.status === 0, '7', 'sw verify exits 0 (all checks pass)');
+  assert(verify1.status === 0, '7', 'spwg verify exits 0 (all checks pass)');
   const report1 = JSON.parse(verify1.stdout);
   const byId = Object.fromEntries(report1.checks.map((c) => [c.id, c]));
   assert(byId.tests?.passed === true, '7', 'tests check passed');
@@ -202,7 +202,7 @@ console.log('store built: ' + drafts.length + ' specs citing ' + CITED + ':' + f
   const toFinish = run(['advance', 'FINISHING'], workspace);
   assert(toFinish.status === 0 && toFinish.stdout.includes('advanced: REVIEWING → FINISHING'), '8', 'advance FINISHING succeeds (review_done)');
   const verify2 = run(['verify', '--test-cmd', 'node --test', '--store', storeRoot], workspace);
-  assert(verify2.status === 0, '8', 'final sw verify exits 0');
+  assert(verify2.status === 0, '8', 'final spwg verify exits 0');
   const toDone = run(['advance', 'DONE'], workspace);
   assert(toDone.status === 0 && toDone.stdout.includes('advanced: FINISHING → DONE'), '8', 'advance DONE succeeds (citations_ok + no_blocking_drift)');
   const finalState = JSON.parse(run(['status'], workspace).stdout);

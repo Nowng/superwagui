@@ -1,5 +1,5 @@
 ---
-name: sw-verify-before-finish
+name: spwg-verify-before-finish
 description: Use before claiming any work complete, fixed, or passing, or before committing/merging — run the superwagui verification pipeline (tests, citations, drift) and never assert success without a passing report.
 ---
 
@@ -8,7 +8,7 @@ description: Use before claiming any work complete, fixed, or passing, or before
 ## Overview
 
 Claiming "done" without evidence is the failure mode this skill exists to
-prevent. In superwagui, "done" has a mechanical definition: the `sw verify`
+prevent. In superwagui, "done" has a mechanical definition: the `spwg verify`
 report must pass. This skill wires that report into your completion habit —
 adapted from superpowers' verification skill (pruned from this package in
 v1.1), extended with the wagui citation/drift gates that superpowers does not have.
@@ -21,13 +21,13 @@ v1.1), extended with the wagui citation/drift gates that superpowers does not ha
    `.superwagui/session.json lives):
 
    ```bash
-   pi sw verify --store <store-root>
+   pi spwg verify --store <store-root>
    ```
 
    Or via the test-command override if the project's suite is not `pnpm test`:
 
    ```bash
-   pi sw verify --store <store-root> --test-cmd "<cmd>"
+   pi spwg verify --store <store-root> --test-cmd "<cmd>"
    ```
 
    The command runs three checks and prints a JSON report:
@@ -64,7 +64,7 @@ If a check genuinely cannot pass now (accepted risk, legacy citation, etc.),
 the **human** records an override — the agent must not self-serve one:
 
 ```bash
-pi sw override <gate> --by <who> --reason "<why>"
+pi spwg override <gate> --by <who> --reason "<why>"
 ```
 
 - `<gate>` must be an evidence gate — `citations_ok` or `no_blocking_drift`.
@@ -91,5 +91,5 @@ record an override; never silently override.
 - Superpowers teaches verify-before-completion; wagui teaches that specs are
   only as good as their citations. superwagui fuses both: a completion claim
   must survive tests, citations, and drift — or a recorded human override.
-- The report is machine-readable JSON so the pipeline (`sw verify` → gates →
+- The report is machine-readable JSON so the pipeline (`spwg verify` → gates →
   DONE) and the human conversation read the same evidence.

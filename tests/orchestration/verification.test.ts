@@ -37,7 +37,7 @@ describe('runVerification', () => {
     expect(tests.suggestions.join(' ')).toContain('pnpm test');
     // M1 fix: tests_pass is not overridable — no override suggestion here.
     expect(tests.suggestions.join(' ')).toContain('not overridable');
-    expect(tests.suggestions.join(' ')).not.toContain('sw override');
+    expect(tests.suggestions.join(' ')).not.toContain('spwg override');
     // Passing checks stay suggestion-free.
     expect(report.checks.find((c) => c.id === 'citations')!.suggestions).toEqual([]);
   });
@@ -58,7 +58,7 @@ describe('runVerification', () => {
     expect(text).toContain('swg_verify_citations');
     expect(text).toContain('swg_spec_upsert');
     expect(text).toContain('req.auth.session-timeout');
-    expect(text).toContain('sw override citations_ok');
+    expect(text).toContain('spwg override citations_ok');
   });
 
   it('failing drift → suggestions explain kinds and repair path', () => {
@@ -72,7 +72,7 @@ describe('runVerification', () => {
     const text = d.suggestions.join(' ');
     expect(text).toContain('swg_check_drift');
     expect(text).toContain('changed');
-    expect(text).toContain('sw override no_blocking_drift');
+    expect(text).toContain('spwg override no_blocking_drift');
   });
 
   it('all three failing → ok=false and every check carries suggestions', () => {

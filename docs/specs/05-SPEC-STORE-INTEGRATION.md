@@ -163,7 +163,7 @@ The following events must be written to the audit trail:
 
 1. Do not reinvent a store format incompatible with wagui; prefer compatibility with the existing SQLite + Markdown structure.
 2. Orchestration should treat `spec_ids[]` as first-class data and pass it through plans, tasks, and verification reports.
-3. When providing `sw-pipeline-status`, it should be able to report a summary of the currently related spec states.
+3. When providing `spwg-pipeline-status`, it should be able to report a summary of the currently related spec states.
 4. For changes with "no behavior change at all", marking `no-spec-needed` is allowed, but the reason must be stated explicitly and it must not be abused.
 
 ## 5.9 Phase 2.5 Fix Note (2026-12-26)

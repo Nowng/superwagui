@@ -23,9 +23,9 @@
 
 > v1.1 pruning: `writing-plans`, `executing-plans`, and
 > `subagent-driven-development` were removed (their roles are covered by
-> `sw-plan-with-specs` plus harness delegation); `verification-before-completion`
-> was removed (covered by `sw-verify-before-finish`); `using-superpowers` was
-> removed (the bootstrap injects `sw-using-superwagui`); and
+> `spwg-plan-with-specs` plus harness delegation); `verification-before-completion`
+> was removed (covered by `spwg-verify-before-finish`); `using-superpowers` was
+> removed (the bootstrap injects `spwg-using-superwagui`); and
 > `dispatching-parallel-agents` was removed (covered by harness delegation).
 
 ### B. Spec Skills / Tools (mainly from wagui; built into superwagui since Phase 2.5, tool names `wg_*` → `swg_*`)
@@ -58,33 +58,33 @@ These are the new skills or wrappers the integration layer must provide:
 
 | New Skill Name (suggested) | Responsibility |
 |-----------------------|------|
-| `sw-using-superwagui` | Loaded at session start; declares that the superwagui process is in use and injects mandatory check rules |
-| `sw-bind-design-to-specs` | Turns the approved Design into / links Spec Store nodes, outputting `spec_ids[]` |
-| `sw-plan-with-specs` | Forces every task to carry `spec_ids`, and verifies after output (owns the plan-format rules; docs/specs/03 Stage 4) |
-| `sw-verify-before-finish` | Uniformly runs tests + citation verify + drift check, as the gate for VERIFYING / FINISHING |
-| `sw-pipeline-status` | Reports the current pipeline status, gates passed, and blocking reasons |
-| `sw-reverse` | Runs reverse engineering on an existing codebase: scan → mine → seed → review, turning the current code into a managed spec |
+| `spwg-using-superwagui` | Loaded at session start; declares that the superwagui process is in use and injects mandatory check rules |
+| `spwg-bind-design-to-specs` | Turns the approved Design into / links Spec Store nodes, outputting `spec_ids[]` |
+| `spwg-plan-with-specs` | Forces every task to carry `spec_ids`, and verifies after output (owns the plan-format rules; docs/specs/03 Stage 4) |
+| `spwg-verify-before-finish` | Uniformly runs tests + citation verify + drift check, as the gate for VERIFYING / FINISHING |
+| `spwg-pipeline-status` | Reports the current pipeline status, gates passed, and blocking reasons |
+| `spwg-reverse` | Runs reverse engineering on an existing codebase: scan → mine → seed → review, turning the current code into a managed spec |
 
 ## 4.3 Trigger Rules (Triggers)
 
 ### SessionStart / at startup
 
 **Must**:
-1. Load `sw-using-superwagui` (or an equivalent bootstrap).
+1. Load `spwg-using-superwagui` (or an equivalent bootstrap).
 2. If a Spec Store is detected in the project, automatically `wg_store_open` or prompt to open it.
 
 ### When the user makes a new development request
 
 **Must**:
-1. Call `sw-pipeline-status` (or internal equivalent logic) to determine the current state.
+1. Call `spwg-pipeline-status` (or internal equivalent logic) to determine the current state.
 2. If the state is IDLE or there is no valid Design → force entry into brainstorming.
 3. Do not start writing large amounts of production code directly.
 
 ### After the Design is approved
 
 **Must**:
-1. Trigger `sw-bind-design-to-specs`.
-2. Only after successfully obtaining `spec_ids[]` may PLANNING (`sw-plan-with-specs`) be entered.
+1. Trigger `spwg-bind-design-to-specs`.
+2. Only after successfully obtaining `spec_ids[]` may PLANNING (`spwg-plan-with-specs`) be entered.
 
 ### After the Plan is generated
 
@@ -102,7 +102,7 @@ These are the new skills or wrappers the integration layer must provide:
 ### Before wrap-up / merge
 
 **Must**:
-1. Run `sw-verify-before-finish`.
+1. Run `spwg-verify-before-finish`.
 2. Only if it passes (or with a legitimate override) may the final completion action of finishing-a-development-branch be called.
 
 ## 4.4 Enforcement Level Definitions
@@ -114,7 +114,7 @@ These are the new skills or wrappers the integration layer must provide:
 
 ## 4.5 Skill Input/Output Contracts (the key ones)
 
-### sw-bind-design-to-specs
+### spwg-bind-design-to-specs
 
 **Inputs**:
 - The approved Design Document content or path
@@ -125,7 +125,7 @@ These are the new skills or wrappers the integration layer must provide:
 - A short summary and status of each spec
 - If it fails: an explicit error and a suggested fix
 
-### sw-plan-with-specs
+### spwg-plan-with-specs
 
 **Inputs**:
 - Design
@@ -136,7 +136,7 @@ These are the new skills or wrappers the integration layer must provide:
 - Every task includes `spec_ids`
 - A verification report (whether all tasks have valid spec_ids)
 
-### sw-verify-before-finish
+### spwg-verify-before-finish
 
 **Inputs**:
 - The current branch / worktree
@@ -149,7 +149,7 @@ These are the new skills or wrappers the integration layer must provide:
 - Overall pass / fail
 - If fail: an actionable fix list
 
-### sw-reverse
+### spwg-reverse
 
 **Inputs**:
 - Target codebase path (scan root)
@@ -168,6 +168,6 @@ These are the new skills or wrappers the integration layer must provide:
 ## 4.6 Instructions for Implementation
 
 1. First implement the pipeline states and gates that Orchestration can recognize.
-2. Then implement `sw-using-superwagui`, `sw-bind-design-to-specs`, `sw-plan-with-specs`, `sw-verify-before-finish`, and `sw-pipeline-status`.
+2. Then implement `spwg-using-superwagui`, `spwg-bind-design-to-specs`, `spwg-plan-with-specs`, `spwg-verify-before-finish`, and `spwg-pipeline-status`.
 3. Connect the existing superpowers and wagui skills/tools to these wrappers.
 4. Every mandatory trigger point must have a test or at least a reproducible verification method.

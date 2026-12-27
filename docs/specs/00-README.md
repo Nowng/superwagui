@@ -37,7 +37,7 @@ This project is built on the MIT-licensed superpowers and wagui, with integratio
 ## Naming
 
 - Project name: `superwagui`
-- Recommended skill prefix: `sw-` (superwagui), or keep the original `wg-` / superpowers skill names and add an integration layer
+- Recommended skill prefix: `spwg-` (superwagui), or keep the original `wg-` / superpowers skill names and add an integration layer
 - Recommended MCP server name: `superwagui`
 
 ---

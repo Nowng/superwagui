@@ -21,9 +21,9 @@ function runStatus(cwd: string): { stdout: string; status: number } {
   }
 }
 
-describe('sw-status CLI', () => {
+describe('spwg-status CLI', () => {
   it('reports IDLE with no session file', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stdout, status } = runStatus(dir);
       expect(status).toBe(0);
@@ -35,7 +35,7 @@ describe('sw-status CLI', () => {
   });
 
   it('reports saved session state', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const p = new Pipeline();
       p.advance('CLARIFYING');
@@ -49,7 +49,7 @@ describe('sw-status CLI', () => {
   });
 
   it('shows blocker reasons from a saved SPEC_BINDING session', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const p = new Pipeline({ state: 'SPEC_BINDING', designApproved: true, specIds: [] });
       p.save(join(dir, '.superwagui', 'session.json'));
@@ -63,7 +63,7 @@ describe('sw-status CLI', () => {
   });
 
   it('exits 2 with stderr message on unknown subcommand', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const err = (() => {
         try {
@@ -107,8 +107,8 @@ function runCliFull(args: string[], cwd: string): { stdout: string; stderr: stri
 
 // dir = CLI cwd (session lives here); storeRoot = the code repo that also hosts specs/.
 function makeWorkspace(): { dir: string; storeRoot: string; cleanup: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), 'sw-cli-verify-'));
-  const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-store-'));
+  const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-verify-'));
+  const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-store-'));
   return {
     dir,
     storeRoot,
@@ -155,7 +155,7 @@ function probeAddFact(storeRoot: string, probeOut: string): { startLine: number;
 
 describe('validate-specs CLI', () => {
   it('exits 0 for a valid draft batch', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const file = writeJson(dir, 'drafts.json', [{ id: 'auth.login', title: 't' }]);
       const { status } = runCli(['validate-specs', file], dir);
@@ -166,7 +166,7 @@ describe('validate-specs CLI', () => {
   });
 
   it('exits 1 and prints invalid spec id for a bad id', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const file = writeJson(dir, 'drafts.json', [{ id: 'Auth.Login', title: 't' }]);
       const { stdout, status } = runCli(['validate-specs', file], dir);
@@ -178,7 +178,7 @@ describe('validate-specs CLI', () => {
   });
 
   it('exits 2 for a missing file', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { status } = runCli(['validate-specs', join(dir, 'nope.json')], dir);
       expect(status).toBe(2);
@@ -188,7 +188,7 @@ describe('validate-specs CLI', () => {
   });
 
   it('exits 2 for invalid JSON', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const file = join(dir, 'bad.json');
       writeFileSync(file, '{not json');
@@ -203,7 +203,7 @@ describe('validate-specs CLI', () => {
 
 describe('validate-plan CLI', () => {
   it('exits 0 for a plan where every task binds specs', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const file = writeJson(dir, 'plan.json', [
         { task_id: 't1', title: 'a', files: ['x.ts'], spec_ids: ['s1'], verification: 'pnpm test' },
@@ -216,7 +216,7 @@ describe('validate-plan CLI', () => {
   });
 
   it('exits 1 and prints has no spec ids for an unbound task', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const file = writeJson(dir, 'plan.json', [
         { task_id: 't1', title: 'a', files: ['x.ts'], spec_ids: [], verification: 'pnpm test' },
@@ -230,7 +230,7 @@ describe('validate-plan CLI', () => {
   });
 
   it('exits 1 with a validation error for a malformed task (M3), not a crash', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       // docs/specs/03 lists "task without spec_ids" as a case the validator
       // must reject with an error — not a TypeError stack trace.
@@ -247,7 +247,7 @@ describe('validate-plan CLI', () => {
   });
 
   it('exits 1 when the plan file is not a JSON array (N1, matches record plan)', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const file = writeJson(dir, 'plan.json', { tasks: [] });
       const { stdout, status } = runCli(['validate-plan', file], dir);
@@ -274,8 +274,8 @@ describe('verify CLI', () => {
       expect(byId.drift.passed).toBe(false);
       expect(byId.drift.detail).toContain('no store root');
       // The report must tell a human exactly which override to record.
-      expect(byId.citations.suggestions.join(' ')).toContain('sw override citations_ok');
-      expect(byId.drift.suggestions.join(' ')).toContain('sw override no_blocking_drift');
+      expect(byId.citations.suggestions.join(' ')).toContain('spwg override citations_ok');
+      expect(byId.drift.suggestions.join(' ')).toContain('spwg override no_blocking_drift');
       // Results land in the session so gates consume them.
       const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
       expect(session.ctx.testsPassed).toBe(true);
@@ -295,9 +295,9 @@ describe('verify CLI', () => {
       expect(byId.tests.passed).toBe(false);
       expect(byId.tests.detail).toContain('exit 1');
       // M1 fix: tests_pass is not overridable — the suggestion must not
-      // point at `sw override tests_pass` (a silent no-op).
+      // point at `spwg override tests_pass` (a silent no-op).
       expect(byId.tests.suggestions.join(' ')).toContain('not overridable');
-      expect(byId.tests.suggestions.join(' ')).not.toContain('sw override tests_pass');
+      expect(byId.tests.suggestions.join(' ')).not.toContain('spwg override tests_pass');
     } finally {
       cleanup();
     }
@@ -570,7 +570,7 @@ describe('override CLI', () => {
 });
 describe('advance CLI', () => {
   it('advances IDLE → CLARIFYING on a fresh workspace and persists the state', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stdout, status } = runCli(['advance', 'CLARIFYING'], dir);
       expect(status).toBe(0);
@@ -584,7 +584,7 @@ describe('advance CLI', () => {
   });
 
   it('rejects an illegal jump IDLE → PLANNING with exit 1 and legalNext', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stdout, status } = runCli(['advance', 'PLANNING'], dir);
       expect(status).toBe(1);
@@ -600,7 +600,7 @@ describe('advance CLI', () => {
   });
 
   it('reports GATE_BLOCKED with exit 1 when FINISHING → DONE gates fail', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const p = new Pipeline({ state: 'FINISHING', citationsPassed: false, driftPassed: false });
       p.save(join(dir, '.superwagui', 'session.json'));
@@ -618,7 +618,7 @@ describe('advance CLI', () => {
   });
 
   it('exits 2 on an unknown target state, listing legal states', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stderr, status } = runCliFull(['advance', 'BOGUS'], dir);
       expect(status).toBe(2);
@@ -630,7 +630,7 @@ describe('advance CLI', () => {
   });
 
   it('exits 2 when the <STATE> argument is missing', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stderr, status } = runCliFull(['advance'], dir);
       expect(status).toBe(2);
@@ -648,7 +648,7 @@ describe('record CLI', () => {
   }
 
   it('records design approval, persists it, and unblocks the SPEC_BINDING gate', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stdout, status } = runCli(['record', 'design', '--by', 'alice'], dir);
       expect(status).toBe(0);
@@ -666,7 +666,7 @@ describe('record CLI', () => {
   });
 
   it('exits 2 when record design is missing --by', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stderr, status } = runCliFull(['record', 'design'], dir);
       expect(status).toBe(2);
@@ -677,7 +677,7 @@ describe('record CLI', () => {
   });
 
   it('binds specs, persists them, and unblocks the PLANNING gate', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       seedSession(dir, { state: 'SPEC_BINDING', designApproved: true });
       const { stdout, status } = runCli(['record', 'specs', '--ids', 'req.a,req.b'], dir);
@@ -711,7 +711,7 @@ describe('record CLI', () => {
   });
 
   it('exits 2 when record specs is missing --ids', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stderr, status } = runCliFull(['record', 'specs'], dir);
       expect(status).toBe(2);
@@ -722,7 +722,7 @@ describe('record CLI', () => {
   });
 
   it('record specs --store with a bad store gives a clean error, not a stack trace (m6)', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const res = runCliFull(
         ['record', 'specs', '--ids', 'req.a', '--store', join(dir, 'no-such-store')],
@@ -737,7 +737,7 @@ describe('record CLI', () => {
   });
 
   it('record specs without --store warns that ids are unvalidated (m7)', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const res = runCliFull(['record', 'specs', '--ids', 'req.a'], dir);
       expect(res.status).toBe(0);
@@ -748,7 +748,7 @@ describe('record CLI', () => {
   });
 
   it('records a valid plan and unblocks the READY_TO_IMPLEMENT gate', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       seedSession(dir, { state: 'PLANNING', designApproved: true, specIds: ['req.demo'] });
       const file = writeJson(dir, 'plan.json', [
@@ -766,7 +766,7 @@ describe('record CLI', () => {
   });
 
   it('exits 1 when the plan references an unknown spec id', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       seedSession(dir, { state: 'PLANNING', specIds: ['req.demo'] });
       const file = writeJson(dir, 'plan.json', [
@@ -781,7 +781,7 @@ describe('record CLI', () => {
   });
 
   it('exits 1 when the plan file is not a JSON array', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const file = writeJson(dir, 'plan.json', { tasks: [] });
       const { stdout, status } = runCli(['record', 'plan', '--file', file], dir);
@@ -793,7 +793,7 @@ describe('record CLI', () => {
   });
 
   it('record plan without --store warns that spec ids are unvalidated (m7)', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       seedSession(dir, { state: 'PLANNING', specIds: ['req.demo'] });
       const file = writeJson(dir, 'plan.json', [
@@ -808,7 +808,7 @@ describe('record CLI', () => {
   });
 
   it('exits 2 when record plan is missing --file', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stderr, status } = runCliFull(['record', 'plan'], dir);
       expect(status).toBe(2);
@@ -819,7 +819,7 @@ describe('record CLI', () => {
   });
 
   it('records review done and unblocks the FINISHING gate', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       seedSession(dir, { state: 'REVIEWING', testsPassed: true });
       const { stdout, status } = runCli(['record', 'review', '--by', 'alice'], dir);
@@ -834,7 +834,7 @@ describe('record CLI', () => {
   });
 
   it('exits 2 when record review is missing --by', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stderr, status } = runCliFull(['record', 'review'], dir);
       expect(status).toBe(2);
@@ -845,7 +845,7 @@ describe('record CLI', () => {
   });
 
   it('exits 2 on unknown target or extra positional arguments', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const unknown = runCliFull(['record', 'bogus'], dir);
       expect(unknown.status).toBe(2);
@@ -862,7 +862,7 @@ describe('record CLI', () => {
 // ── Phase 6: reverse path (scan + seed) ────────────────────────────────────
 
 function makeCodeRepo(): { dir: string; cleanup: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), 'sw-cli-repo-'));
+  const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-repo-'));
   writeFileSync(
     join(dir, 'calc.js'),
     [
@@ -904,7 +904,7 @@ describe('scan CLI', () => {
   });
 
   it('warns on a non-code root but still exits 0', () => {
-    const empty = mkdtempSync(join(tmpdir(), 'sw-cli-empty-'));
+    const empty = mkdtempSync(join(tmpdir(), 'spwg-cli-empty-'));
     try {
       // (runCliFull also captures stderr now; kept as spawnSync for parity.)
       const res = spawnSync(tsxBin, [cliPath, 'scan', empty], { cwd: process.cwd(), encoding: 'utf8' });
@@ -916,7 +916,7 @@ describe('scan CLI', () => {
   });
 
   it('exits 2 without a repo argument', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stderr, status } = runCliFull(['scan'], dir);
       expect(status).toBe(2);
@@ -927,7 +927,7 @@ describe('scan CLI', () => {
   });
 
   it('exits 1 for a missing repo directory', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stderr, status } = runCliFull(['scan', join(dir, 'nope')], dir);
       expect(status).toBe(1);
@@ -941,7 +941,7 @@ describe('scan CLI', () => {
 describe('seed CLI', () => {
   it('seeds a verified candidate as under_review into the store', () => {
     const { dir: repo, cleanup } = makeCodeRepo();
-    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-seed-'));
     try {
       const add = scanFactsFor(repo, 'add');
       const candidates = [
@@ -973,7 +973,7 @@ describe('seed CLI', () => {
 
   it('puts a candidate with a broken citation into the unknown pool', () => {
     const { dir: repo, cleanup } = makeCodeRepo();
-    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-seed-'));
     try {
       const add = scanFactsFor(repo, 'add');
       const candidates = [
@@ -1027,7 +1027,7 @@ describe('seed CLI', () => {
 
   it('rejects candidate ids SpecNodeSchema would refuse, before writing anything', () => {
     const { dir: repo, cleanup } = makeCodeRepo();
-    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-seed-'));
     try {
       const add = scanFactsFor(repo, 'add');
       const candidates = [
@@ -1052,7 +1052,7 @@ describe('seed CLI', () => {
 
   it('never silently reverts a confirmed spec on re-seed', () => {
     const { dir: repo, cleanup } = makeCodeRepo();
-    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-seed-'));
     try {
       const add = scanFactsFor(repo, 'add');
       const good = {
@@ -1095,7 +1095,7 @@ describe('seed CLI', () => {
 
   it('reports store open failures without a stack trace', () => {
     const { dir: repo, cleanup } = makeCodeRepo();
-    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-seed-'));
+    const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-seed-'));
     try {
       writeFileSync(join(storeRoot, 'specs'), 'x'); // a file where the store dir is needed
       const add = scanFactsFor(repo, 'add');
@@ -1124,7 +1124,7 @@ describe('seed CLI', () => {
 
 function seedDemoStore(): { repo: string; storeRoot: string; cleanup: () => void } {
   const { dir: repo, cleanup: cleanupRepo } = makeCodeRepo();
-  const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-review-'));
+  const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-review-'));
   const cleanup = () => {
     cleanupRepo();
     rmSync(storeRoot, { recursive: true, force: true });
@@ -1184,7 +1184,7 @@ describe('review CLI', () => {
   });
 
   it('reports an empty queue', () => {
-    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-review-'));
+    const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-review-'));
     try {
       SpecStore.open(storeRoot, { create: true }).close();
       const { stdout, status } = runCli(['review', 'list', '--store', storeRoot], process.cwd());
@@ -1196,7 +1196,7 @@ describe('review CLI', () => {
   });
 
   it('exits 1 when the store directory does not exist', () => {
-    const storeRoot = join(mkdtempSync(join(tmpdir(), 'sw-cli-review-')), 'no-specs-here');
+    const storeRoot = join(mkdtempSync(join(tmpdir(), 'spwg-cli-review-')), 'no-specs-here');
     try {
       const { stderr, status } = runCliFull(['review', 'list', '--store', storeRoot], process.cwd());
       expect(status).toBe(1);
@@ -1235,7 +1235,7 @@ describe('review CLI', () => {
 
   it('confirms from an unrelated cwd via the persisted sourceRoot, no --repo (F5)', () => {
     const { storeRoot, cleanup } = seedDemoStore();
-    const otherCwd = mkdtempSync(join(tmpdir(), 'sw-cli-cold-'));
+    const otherCwd = mkdtempSync(join(tmpdir(), 'spwg-cli-cold-'));
     try {
       // seedDemoStore seeds with --repo repo → sourceRoot persisted (W-2).
       // Confirming from an unrelated cwd without --repo must still resolve
@@ -1257,7 +1257,7 @@ describe('review CLI', () => {
 
   it('rejects confirm when citations do not resolve against the store root', () => {
     const { dir: repo, cleanup: cleanupRepo } = makeCodeRepo();
-    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-review-'));
+    const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-review-'));
     try {
       const add = scanFactsFor(repo, 'add');
       const candidates = [
@@ -1333,7 +1333,7 @@ describe('review CLI', () => {
   });
 
   it('exits 2 without an action or --store', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const noAction = runCliFull(['review'], dir);
       expect(noAction.status).toBe(2);
@@ -1381,7 +1381,7 @@ describe('coverage CLI', () => {
   });
 
   it('exits 2 when --store is missing or --kind is invalid', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const noStore = runCliFull(['coverage', '--facts', 'x.json'], dir);
       expect(noStore.status).toBe(2);
@@ -1412,7 +1412,7 @@ describe('coverage CLI', () => {
 
   it('honors --repo over the persisted sourceRoot for facts resolution', () => {
     const { repo, storeRoot, cleanup } = seedDemoStore();
-    const other = mkdtempSync(join(tmpdir(), 'sw-cli-cov-'));
+    const other = mkdtempSync(join(tmpdir(), 'spwg-cli-cov-'));
     try {
       // v1.1 WS0: facts resolve ONLY at the current default under the
       // persisted sourceRoot — the legacy fallback is retired.
@@ -1433,7 +1433,7 @@ describe('coverage CLI', () => {
 describe('dossier CLI', () => {
   it('writes markdown and html outputs for a seeded store', () => {
     const { storeRoot, cleanup } = seedDemoStore();
-    const outDir = mkdtempSync(join(tmpdir(), 'sw-cli-dossier-'));
+    const outDir = mkdtempSync(join(tmpdir(), 'spwg-cli-dossier-'));
     try {
       const { stdout, status } = runCli(
         ['dossier', '--store', storeRoot, '--out', outDir],
@@ -1464,34 +1464,34 @@ describe('dossier CLI', () => {
   });
 });
 
-describe('sw help / suggestions CLI', () => {
+describe('spwg help / suggestions CLI', () => {
   it('help lists all subcommands and exits 0', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stdout, status } = runCli(['help'], dir);
       expect(status).toBe(0);
       for (const cmd of ['status', 'validate-specs', 'validate-plan', 'verify', 'override', 'advance', 'record', 'plan', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'help']) {
         expect(stdout).toContain(cmd);
       }
-      expect(stdout).toContain('usage: sw');
+      expect(stdout).toContain('usage: spwg');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
   it('no arguments prints help and exits 2', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stdout, status } = runCli([], dir);
       expect(status).toBe(2);
-      expect(stdout).toContain('usage: sw');
+      expect(stdout).toContain('usage: spwg');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
   it('suggests the closest subcommand for a near miss', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const near = runCliFull(['stat'], dir);
       expect(near.status).toBe(2);
@@ -1505,21 +1505,21 @@ describe('sw help / suggestions CLI', () => {
   });
 
   it('corrupt session file gives an actionable error from status', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       mkdirSync(join(dir, '.superwagui'), { recursive: true });
       writeFileSync(join(dir, '.superwagui', 'session.json'), '{not json');
       const res = runCliFull(['status'], dir);
       expect(res.status).toBe(1);
       expect(res.stderr).toContain('session file corrupt');
-      expect(res.stderr).toContain('sw doctor');
+      expect(res.stderr).toContain('spwg doctor');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
   it('status reports an unknown pipeline state as a corrupt session, not a crash (M4)', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       mkdirSync(join(dir, '.superwagui'), { recursive: true });
       writeFileSync(
@@ -1536,7 +1536,7 @@ describe('sw help / suggestions CLI', () => {
   });
 
   it('invalid JSON reports the parse error detail', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const file = join(dir, 'broken.json');
       writeFileSync(file, '{oops');
@@ -1549,9 +1549,9 @@ describe('sw help / suggestions CLI', () => {
   });
 });
 
-describe('sw doctor CLI', () => {
+describe('spwg doctor CLI', () => {
   it('warns on missing session and facts, exits 0', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stdout, status } = runCli(['doctor'], dir);
       expect(status).toBe(0);
@@ -1564,7 +1564,7 @@ describe('sw doctor CLI', () => {
   });
 
   it('fails on corrupt session file', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       mkdirSync(join(dir, '.superwagui'), { recursive: true });
       writeFileSync(join(dir, '.superwagui', 'session.json'), '{not json');
@@ -1578,7 +1578,7 @@ describe('sw doctor CLI', () => {
 
   it('reports store counts and the unknown pool warning', () => {
     const { repo, storeRoot, cleanup } = seedDemoStore();
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stdout, status } = runCli(['doctor', '--store', storeRoot, '--repo', repo], dir);
       expect(status).toBe(0);
@@ -1594,7 +1594,7 @@ describe('sw doctor CLI', () => {
 
   it('resolves facts against the store persisted sourceRoot, not cwd (F5/W-2)', () => {
     const { repo, storeRoot, cleanup } = seedDemoStore();
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       scanRepo({ repoRoot: repo, outPath: join(repo, '.superwagui', 'facts.json') });
       // No --repo: doctor must check facts under the store's persisted
@@ -1612,7 +1612,7 @@ describe('sw doctor CLI', () => {
 
   it('warns when source files are newer than facts', () => {
     const { dir: repo, cleanup } = makeCodeRepo();
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       scanRepo({ repoRoot: repo, outPath: join(repo, '.superwagui', 'facts.json') });
       const fresh = runCli(['doctor', '--repo', repo], dir);
@@ -1630,14 +1630,14 @@ describe('sw doctor CLI', () => {
 
   it('prints a migration hint when only the legacy facts file exists (v1.1 WS0)', () => {
     const { dir: repo, cleanup } = makeCodeRepo();
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       mkdirSync(join(repo, 'facts'), { recursive: true });
       writeFileSync(join(repo, 'facts', 'facts.json'), '{"generatedAt":"2026-01-01T00:00:00.000Z","fileCount":0,"facts":[]}');
       const { stdout, status } = runCli(['doctor', '--repo', repo], dir);
       expect(status).toBe(0);
       expect(stdout).toContain('WARN facts: legacy facts/facts.json found');
-      expect(stdout).toContain('sw scan');
+      expect(stdout).toContain('spwg scan');
       // the legacy file is recommended-for-migration, never read or moved
       expect(readFileSync(join(repo, 'facts', 'facts.json'), 'utf8')).toContain('2026-01-01');
       expect(existsSync(join(repo, '.superwagui', 'facts.json'))).toBe(false);
@@ -1648,7 +1648,7 @@ describe('sw doctor CLI', () => {
   });
 
   it('fails when the store cannot be opened', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { stdout, status } = runCli(['doctor', '--store', join(dir, 'nope')], dir);
       expect(status).toBe(1);
@@ -1659,7 +1659,7 @@ describe('sw doctor CLI', () => {
   });
 
   it('rejects positional arguments', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const res = runCliFull(['doctor', 'extra'], dir);
       expect(res.status).toBe(2);
@@ -1673,7 +1673,7 @@ describe('sw doctor CLI', () => {
 
 describe('fastpath command removal (v1.1 WS0)', () => {
   it('rejects the removed fastpath subcommand as unknown', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const res = runCliFull(['fastpath', '--by', 'alice', '--reason', 'some durable reason here'], dir);
       expect(res.status).toBe(2);
@@ -2106,19 +2106,19 @@ describe('review supersede (v1.1 WS2)', () => {
 
 describe('plan coverage CLI (v1-1.ws4)', () => {
   it('exits 1 with a loud message when no plan is recorded', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { status, stderr } = runCliFull(['plan', 'coverage'], dir);
       expect(status).toBe(1);
-      expect(stderr).toContain('no plan recorded — run `sw record plan` first');
+      expect(stderr).toContain('no plan recorded — run `spwg record plan` first');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
   it('reports unbound and orphaned specs grouped by status', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
-    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-store-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
+    const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-store-'));
     try {
       const p = new Pipeline({
         state: 'IMPLEMENTING',
@@ -2160,7 +2160,7 @@ describe('plan coverage CLI (v1-1.ws4)', () => {
   });
 
   it('exits 2 on an unknown plan action', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { status, stderr } = runCliFull(['plan', 'bogus'], dir);
       expect(status).toBe(2);
@@ -2171,7 +2171,7 @@ describe('plan coverage CLI (v1-1.ws4)', () => {
   });
 
   it('exits 2 when plan is called without an action', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const { status, stderr } = runCliFull(['plan'], dir);
       expect(status).toBe(2);

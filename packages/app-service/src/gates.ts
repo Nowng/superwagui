@@ -1,5 +1,5 @@
 // Phase 3: gates consume real verification results (see verification.ts and
-// the `sw verify` CLI). GATE_BY_TARGET below is unchanged from Phase 1 —
+// the `spwg verify` CLI). GATE_BY_TARGET below is unchanged from Phase 1 —
 // what changed is that the flags are now produced by real backends instead
 // of hand-set placeholders.
 import type { GateId, GateOutcome, PipelineContext, PipelineState } from '@superwagui/core';

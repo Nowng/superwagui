@@ -35,12 +35,12 @@ The coding agent must proceed **in phase order**, and may move to the next phase
    - `plan_has_spec_ids`
    - `tests_pass` (interface may come first)
    - `no_blocking_drift` (interface may come first)
-3. Implement the `sw-pipeline-status` skill (able to report the current status and blocking reasons).
+3. Implement the `spwg-pipeline-status` skill (able to report the current status and blocking reasons).
 4. Unit tests covering state transitions and gate logic.
 
 **Deliverables**:
 - `packages/orchestration` is testable
-- `sw-pipeline-status` is usable
+- `spwg-pipeline-status` is usable
 - Tests pass
 
 **Acceptance**: See the Phase 1 acceptance criteria.
@@ -53,10 +53,10 @@ The coding agent must proceed **in phase order**, and may move to the next phase
 
 **Work items**:
 1. Integrate wagui's Spec Store opening and basic CRUD (at minimum upsert / get / query).
-2. Implement `sw-bind-design-to-specs`:
+2. Implement `spwg-bind-design-to-specs`:
    - Input: design
    - Output: `spec_ids[]`
-3. Implement `sw-plan-with-specs`:
+3. Implement `spwg-plan-with-specs`:
    - Enforce that every task contains `spec_ids`
    - Validate after generation
 4. Wire the above skills into the SPEC_BINDING and PLANNING phases of the state machine.
@@ -88,7 +88,7 @@ The coding agent must proceed **in phase order**, and may move to the next phase
 **Goal**: Enforce verification runs before completion, with failures able to block.
 
 **Work items**:
-1. Implement `sw-verify-before-finish`:
+1. Implement `spwg-verify-before-finish`:
    - Invoke tests
    - Invoke `swg_verify_citations`
    - Invoke `swg_check_drift`
@@ -110,7 +110,7 @@ The coding agent must proceed **in phase order**, and may move to the next phase
 **Goal**: Reduce manual reminders so new sessions and new requests automatically enter the correct flow.
 
 **Work items**:
-1. Implement the `sw-using-superwagui` bootstrap skill.
+1. Implement the `spwg-using-superwagui` bootstrap skill.
 2. Implement SessionStart / extension registration for at least one major harness (pi recommended first).
 3. When a "new development request is detected," automatically suggest or force entry into CLARIFYING.
 4. Document the installation method for each harness.

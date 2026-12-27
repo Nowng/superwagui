@@ -15,7 +15,7 @@ const STATUS_ORDER: readonly Status[] = ['generated', 'under_review', 'confirmed
 /** Thrown when coverage is requested but the session holds no plan (v1-1.ws4.coverage-loud-failure). */
 export class NoPlanError extends Error {
   constructor() {
-    super('no plan recorded — run `sw record plan` first');
+    super('no plan recorded — run `spwg record plan` first');
     this.name = 'NoPlanError';
   }
 }

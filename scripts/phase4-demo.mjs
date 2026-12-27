@@ -4,10 +4,10 @@
 // Exit 0 = all steps passed (prints PHASE4 DEMO PASS), non-zero = any step failed.
 //
 // Story (mirrors docs/plans/2026-12-26-phase-4-bootstrap.md Task 5):
-//  1. fresh workspace → `sw status` reports IDLE
+//  1. fresh workspace → `spwg status` reports IDLE
 //  2. a new development request arrives → the bootstrap declares the first
-//     mechanical step is `sw advance CLARIFYING` (never write code first)
-//  3. `sw advance CLARIFYING` succeeds and `sw status` shows CLARIFYING
+//     mechanical step is `spwg advance CLARIFYING` (never write code first)
+//  3. `spwg advance CLARIFYING` succeeds and `spwg status` shows CLARIFYING
 //  4. an illegal jump (CLARIFYING → PLANNING is legal only after gates, but
 //     IDLE → PLANNING was rejected earlier; here we demo IDLE → REVIEWING)
 //     is refused with exit 1 + legalNext
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = resolve(fileURLToPath(import.meta.url), '../..');
 const cliPath = join(repoRoot, 'packages/orchestration/src/cli.ts');
 const tsxBin = join(repoRoot, 'node_modules/.bin/tsx');
-const skillPath = join(repoRoot, 'packages/skills/sw-using-superwagui/SKILL.md');
+const skillPath = join(repoRoot, 'packages/skills/spwg-using-superwagui/SKILL.md');
 
 function fail(msg) {
   console.error(`DEMO FAIL: ${msg}`);
@@ -55,23 +55,23 @@ try {
   // Step 1: fresh workspace is IDLE.
   console.log('step 1: fresh workspace reports IDLE');
   const idle = run(['status'], workspace);
-  assert(idle.status === 0, 'sw status exits 0');
+  assert(idle.status === 0, 'spwg status exits 0');
   const idleReport = JSON.parse(idle.stdout);
   assert(idleReport.state === 'IDLE', 'fresh workspace state is IDLE');
 
   // Step 2: simulate a new development request. The bootstrap skill (injected
   // by the pi extension at session start) declares the mandatory first step.
   console.log('step 2: new development request → bootstrap declares forced flow');
-  assert(readFileSync(skillPath, 'utf8').includes('sw-using-superwagui'), 'bootstrap skill exists');
+  assert(readFileSync(skillPath, 'utf8').includes('spwg-using-superwagui'), 'bootstrap skill exists');
 
   // Step 3: the mechanical entry point — advance into CLARIFYING, not code.
-  console.log('step 3: sw advance CLARIFYING');
+  console.log('step 3: spwg advance CLARIFYING');
   const adv = run(['advance', 'CLARIFYING'], workspace);
   assert(adv.status === 0, 'advance CLARIFYING exits 0');
   assert(adv.stdout.includes('advanced: IDLE → CLARIFYING'), 'prints IDLE → CLARIFYING');
   assert(adv.stdout.includes('legalNext'), 'prints legalNext options');
   const clarifying = JSON.parse(run(['status'], workspace).stdout);
-  assert(clarifying.state === 'CLARIFYING', 'sw status now shows CLARIFYING');
+  assert(clarifying.state === 'CLARIFYING', 'spwg status now shows CLARIFYING');
 
   // Step 4: an illegal jump is refused mechanically (hard track).
   console.log('step 4: illegal jump CLARIFYING → REVIEWING is refused');
@@ -87,7 +87,7 @@ try {
   const skill = readFileSync(skillPath, 'utf8');
   const excerpt = skill
     .split('\n')
-    .filter((l) => /EXTREMELY|sw advance CLARIFYING|do NOT write code/.test(l))
+    .filter((l) => /EXTREMELY|spwg advance CLARIFYING|do NOT write code/.test(l))
     .slice(0, 6)
     .join('\n');
   console.log(excerpt ? excerpt : '(skill body has no marker lines — showing first lines)');

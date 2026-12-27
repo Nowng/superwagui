@@ -187,7 +187,7 @@ Different skill types need different test approaches:
 
 ### Discipline-Enforcing Skills (rules/requirements)
 
-**Examples:** TDD, sw-verify-before-finish, designing-before-coding
+**Examples:** TDD, spwg-verify-before-finish, designing-before-coding
 
 **Test with:**
 - Academic questions: Do they understand the rules?

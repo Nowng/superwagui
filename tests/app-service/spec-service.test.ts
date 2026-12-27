@@ -18,7 +18,7 @@ import { SpecService } from '@superwagui/app-service';
 import { describe, expect, it } from 'vitest';
 
 function withTempDir(fn: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), 'sw-specsvc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'spwg-specsvc-'));
   try {
     fn(dir);
   } finally {
