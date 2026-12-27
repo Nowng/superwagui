@@ -8,7 +8,7 @@
 // The ExtensionAPI shape is declared structurally here (no dependency on
 // @earendil-works/pi-coding-agent) so the extension stays testable with a
 // fake pi object.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -75,9 +75,15 @@ export default function superwaguiPiExtension(pi: PiExtensionAPI): void {
     const bootstrap = getBootstrapContent();
     if (!bootstrap) return;
 
+    // WS6: append the live pipeline-state pointer when the workspace carries
+    // state. Read per injection (state changes mid-session must show); the
+    // cached bootstrap content stays untouched.
+    const snapshot = getBootstrapSnapshot();
+    const text = snapshot ? `${bootstrap}\n\n${snapshot}` : bootstrap;
+
     const bootstrapMessage: ContextMessage = {
       role: 'user',
-      content: [{ type: 'text', text: bootstrap }],
+      content: [{ type: 'text', text }],
       timestamp: bootstrapTimestamp,
     };
 
@@ -140,6 +146,50 @@ gates: \`docs/specs/06-AUTOMATION-AND-HOOKS.md\`.
     cachedBootstrap = null;
     return null;
   }
+}
+
+/**
+ * One-line pipeline-state pointer for the bootstrap message (design 2026-12-27
+ * §WS6). Reads .superwagui/session.json directly — no CLI spawn — and counts
+ * the store files (recursive; a missing store dir counts 0). Returns null
+ * when the workspace carries no valid session, so non-superwagui repos get
+ * zero extra output. The pointer deliberately carries state + store path +
+ * spec count only: legalNext is NOT surfaced here (sw-pipeline-status stays
+ * the authority), per spec v1-1.13.
+ */
+export function getBootstrapSnapshot(workspaceRoot: string = process.cwd()): string | null {
+  try {
+    const stateDir = resolve(workspaceRoot, '.superwagui');
+    let state: unknown;
+    try {
+      const parsed = JSON.parse(readFileSync(resolve(stateDir, 'session.json'), 'utf8')) as {
+        state?: unknown;
+      };
+      state = parsed?.state;
+    } catch {
+      return null; // no session (or malformed) → no pointer
+    }
+    if (typeof state !== 'string' || state.length === 0) return null;
+    const storePath = resolve(stateDir, 'specs');
+    const count = countFiles(storePath);
+    return `superwagui: pipeline ${state}, store: ${storePath} (${count} spec${count === 1 ? '' : 's'})`;
+  } catch {
+    return null;
+  }
+}
+
+function countFiles(dir: string): number {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0; // store dir missing
+  }
+  let count = 0;
+  for (const entry of entries) {
+    count += entry.isDirectory() ? countFiles(resolve(dir, entry.name)) : 1;
+  }
+  return count;
 }
 
 export function stripFrontmatter(content: string): string {

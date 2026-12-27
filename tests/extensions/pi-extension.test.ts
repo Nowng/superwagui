@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import superwaguiPiExtension, {
   BOOTSTRAP_MARKER,
   DEFAULT_CLI_PATH,
   DEFAULT_SKILL_PATH,
   firstNonCompactionSummaryIndex,
   getBootstrapContent,
+  getBootstrapSnapshot,
   messageContainsBootstrap,
   resetBootstrapCache,
   stripFrontmatter,
@@ -12,8 +13,9 @@ import superwaguiPiExtension, {
   type ContextMessage,
   type PiExtensionAPI,
 } from '@superwagui/pi-extension';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -105,6 +107,96 @@ describe('getBootstrapContent', () => {
     resetBootstrapCache();
     // after reset, content is rebuilt (equal, cache cleared)
     expect(getBootstrapContent()).toBe(first);
+  });
+});
+
+describe('getBootstrapSnapshot (WS6 bootstrap state snapshot)', () => {
+  let ws: string;
+  beforeEach(() => {
+    ws = mkdtempSync(join(tmpdir(), 'sw-ws6-'));
+  });
+  afterEach(() => {
+    rmSync(ws, { recursive: true, force: true });
+  });
+
+  const writeSession = (state: string): void => {
+    mkdirSync(join(ws, '.superwagui'), { recursive: true });
+    writeFileSync(join(ws, '.superwagui', 'session.json'), JSON.stringify({ state, ctx: {} }));
+  };
+  const storeDir = (): string => join(ws, '.superwagui', 'specs');
+
+  it('builds the single-line pointer from session.json + store dir', () => {
+    writeSession('IMPLEMENTING');
+    mkdirSync(join(storeDir(), 'requirements'), { recursive: true });
+    writeFileSync(join(storeDir(), 'requirements', 'a.md'), 'x');
+    writeFileSync(join(storeDir(), 'requirements', 'b.md'), 'y');
+    const line = getBootstrapSnapshot(ws);
+    expect(line).toBe(`superwagui: pipeline IMPLEMENTING, store: ${storeDir()} (2 specs)`);
+  });
+
+  it('pluralizes a single spec correctly', () => {
+    writeSession('CLARIFYING');
+    mkdirSync(storeDir(), { recursive: true });
+    writeFileSync(join(storeDir(), 'only.md'), 'x');
+    expect(getBootstrapSnapshot(ws)).toBe(`superwagui: pipeline CLARIFYING, store: ${storeDir()} (1 spec)`);
+  });
+
+  it('pointer carries no legalNext information', () => {
+    writeSession('DONE');
+    const line = getBootstrapSnapshot(ws) as string;
+    expect(line).not.toMatch(/legal/i);
+  });
+
+  it('counts 0 specs when the store dir is missing', () => {
+    writeSession('CLARIFYING');
+    expect(getBootstrapSnapshot(ws)).toBe(`superwagui: pipeline CLARIFYING, store: ${storeDir()} (0 specs)`);
+  });
+
+  it('returns null when there is no session.json (zero extra output elsewhere)', () => {
+    expect(getBootstrapSnapshot(ws)).toBeNull();
+  });
+
+  it('returns null on malformed session.json without throwing', () => {
+    mkdirSync(join(ws, '.superwagui'), { recursive: true });
+    writeFileSync(join(ws, '.superwagui', 'session.json'), '{not json');
+    expect(getBootstrapSnapshot(ws)).toBeNull();
+  });
+
+  it('appends the pointer line to the injected bootstrap in a superwagui workspace', () => {
+    writeSession('VERIFYING');
+    const prev = process.cwd();
+    process.chdir(ws);
+    try {
+      const pi = makeFakePi();
+      superwaguiPiExtension(pi);
+      const event: ContextEvent = {
+        messages: [{ role: 'user', content: 'go' }] as ContextMessage[],
+      };
+      const result = pi.emit('context', event) as { messages: ContextMessage[] };
+      const text = (result.messages[0].content as Array<{ type: string; text: string }>)[0].text;
+      expect(text).toContain('superwagui: pipeline VERIFYING, store:');
+      // bootstrap content is still intact
+      expect(text).toContain(BOOTSTRAP_MARKER);
+    } finally {
+      process.chdir(prev);
+    }
+  });
+
+  it('injects the bootstrap unchanged outside a superwagui workspace', () => {
+    const prev = process.cwd();
+    process.chdir(ws); // no .superwagui here
+    try {
+      const pi = makeFakePi();
+      superwaguiPiExtension(pi);
+      const event: ContextEvent = {
+        messages: [{ role: 'user', content: 'go' }] as ContextMessage[],
+      };
+      const result = pi.emit('context', event) as { messages: ContextMessage[] };
+      const text = (result.messages[0].content as Array<{ type: string; text: string }>)[0].text;
+      expect(text).not.toContain('superwagui: pipeline');
+    } finally {
+      process.chdir(prev);
+    }
   });
 });
 
