@@ -14450,8 +14450,8 @@ function runSeed(args) {
 function runReview(args) {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.review, "review");
   const action = positionals[0];
-  if (!action || !["list", "confirm", "reject"].includes(action)) {
-    process.stderr.write('review requires an action: "list", "confirm <id>", or "reject <id>"\n');
+  if (!action || !["list", "confirm", "reject", "rework"].includes(action)) {
+    process.stderr.write('review requires an action: "list", "confirm <id>", "reject <id>", or "rework <id>"\n');
     process.exit(2);
   }
   if (positionals.length > 2) {
@@ -14516,7 +14516,7 @@ function runReview(args) {
     process.stderr.write("review reject requires --note <reason>\n");
     process.exit(2);
   }
-  const to = action === "confirm" ? "confirmed" : "unknown";
+  const to = action === "confirm" ? "confirmed" : action === "reject" ? "unknown" : "under_review";
   try {
     service.transition(id, to, { by, ...note ? { note } : {} });
   } catch (error) {
@@ -14534,7 +14534,8 @@ function runReview(args) {
   }
   process.stdout.write(
     action === "confirm" ? `confirmed: ${id} by=${by}
-` : `rejected: ${id} \u2192 unknown by=${by}
+` : action === "reject" ? `rejected: ${id} \u2192 unknown by=${by}
+` : `reworked: ${id} \u2192 under_review by=${by}
 `
   );
 }

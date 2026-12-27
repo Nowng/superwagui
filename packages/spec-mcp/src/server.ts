@@ -609,5 +609,46 @@ export function createWaguiServer(): McpServer {
     },
   );
 
+  server.registerTool(
+    "swg_review_rework",
+    {
+      description:
+        "Reverse a review decision (v1.1 WS2): transition a confirmed or unknown " +
+        "spec back to 'under_review' so it re-enters the review queue — e.g. undo " +
+        "a bulk confirm or a mistaken reject. superseded and deleted specs are " +
+        "terminal and refuse rework (the core state machine is the single source " +
+        "of legality). The rework is recorded as a review event in the audit log; " +
+        "'reviewer' is required so every rework is attributable.",
+      inputSchema: {
+        root: z.string().min(1),
+        specId: z.string().min(1),
+        reviewer: z.string().min(1),
+        note: z.string().optional(),
+      },
+    },
+    (args) => {
+      try {
+        const service = new SpecService({ store: openStore(args.root) });
+        const node = service.get(args.specId);
+        if (!node) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
+
+        // Thin shell over the core transition: legality (confirmed|unknown ->
+        // under_review; terminal states refuse) is enforced by the state machine.
+        service.transition(args.specId, "under_review", {
+          by: args.reviewer,
+          note: args.note ?? "review rework",
+        });
+
+        return text({
+          ok: true,
+          specId: args.specId,
+          newStatus: "under_review",
+        });
+      } catch (error) {
+        return fail(error);
+      }
+    },
+  );
+
   return server;
 }

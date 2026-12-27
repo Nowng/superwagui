@@ -31423,6 +31423,36 @@ function createWaguiServer() {
       }
     }
   );
+  server2.registerTool(
+    "swg_review_rework",
+    {
+      description: "Reverse a review decision (v1.1 WS2): transition a confirmed or unknown spec back to 'under_review' so it re-enters the review queue \u2014 e.g. undo a bulk confirm or a mistaken reject. superseded and deleted specs are terminal and refuse rework (the core state machine is the single source of legality). The rework is recorded as a review event in the audit log; 'reviewer' is required so every rework is attributable.",
+      inputSchema: {
+        root: external_exports.string().min(1),
+        specId: external_exports.string().min(1),
+        reviewer: external_exports.string().min(1),
+        note: external_exports.string().optional()
+      }
+    },
+    (args) => {
+      try {
+        const service = new SpecService({ store: openStore(args.root) });
+        const node = service.get(args.specId);
+        if (!node) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
+        service.transition(args.specId, "under_review", {
+          by: args.reviewer,
+          note: args.note ?? "review rework"
+        });
+        return text({
+          ok: true,
+          specId: args.specId,
+          newStatus: "under_review"
+        });
+      } catch (error2) {
+        return fail(error2);
+      }
+    }
+  );
   return server2;
 }
 

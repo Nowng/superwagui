@@ -818,8 +818,8 @@ function runSeed(args: string[]): void {
 function runReview(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.review, 'review');
   const action = positionals[0];
-  if (!action || !['list', 'confirm', 'reject'].includes(action)) {
-    process.stderr.write('review requires an action: "list", "confirm <id>", or "reject <id>"\n');
+  if (!action || !['list', 'confirm', 'reject', 'rework'].includes(action)) {
+    process.stderr.write('review requires an action: "list", "confirm <id>", "reject <id>", or "rework <id>"\n');
     process.exit(2);
   }
   if (positionals.length > 2) {
@@ -885,7 +885,14 @@ function runReview(args: string[]): void {
     process.stderr.write('review reject requires --note <reason>\n');
     process.exit(2);
   }
-  const to = action === 'confirm' ? ('confirmed' as const) : ('unknown' as const);
+  // v1.1 WS2/T7: rework reverses a review decision (confirmed|unknown ->
+  // under_review); legality lives in the core state machine, not here.
+  const to =
+    action === 'confirm'
+      ? ('confirmed' as const)
+      : action === 'reject'
+        ? ('unknown' as const)
+        : ('under_review' as const);
   try {
     service.transition(id, to, { by, ...(note ? { note } : {}) });
   } catch (error) {
@@ -902,7 +909,9 @@ function runReview(args: string[]): void {
   process.stdout.write(
     action === 'confirm'
       ? `confirmed: ${id} by=${by}\n`
-      : `rejected: ${id} → unknown by=${by}\n`,
+      : action === 'reject'
+        ? `rejected: ${id} → unknown by=${by}\n`
+        : `reworked: ${id} → under_review by=${by}\n`,
   );
 }
 

@@ -1683,3 +1683,170 @@ describe('fastpath command removal (v1.1 WS0)', () => {
     }
   });
 });
+
+// ── v1.1 WS2/T7: review rework (undo confirm/reject) ───────────────────────
+
+function upsertRawSpec(storeRoot: string, id: string, status: SpecNode['status']): void {
+  const store = SpecStore.open(storeRoot);
+  store.upsert(
+    {
+      id,
+      type: 'requirement',
+      ears: 'event',
+      status,
+      nature: 'technical',
+      origin: 'explicit',
+      confidence: 0.9,
+      title: `raw ${id}`,
+      sources: [],
+      edges: [],
+      review: [],
+    },
+    { by: 'test-fixture' },
+  );
+  store.close();
+}
+
+describe('review rework (v1.1 WS2)', () => {
+  it('reworks a confirmed spec back to under_review with an audit event', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      const confirmed = runCli(
+        ['review', 'confirm', 'req.calc.add', '--store', storeRoot, '--repo', repo, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(confirmed.status).toBe(0);
+      const { stdout, status } = runCli(
+        ['review', 'rework', 'req.calc.add', '--store', storeRoot, '--by', 'bob'],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      expect(stdout).toContain('reworked: req.calc.add → under_review by=bob');
+      const store = SpecStore.open(storeRoot);
+      const node = store.list().find((f) => f.node.id === 'req.calc.add')!.node;
+      expect(node.status).toBe('under_review');
+      const evt = node.review[node.review.length - 1];
+      expect(evt.action).toBe('transition');
+      expect(evt.by).toBe('bob');
+      store.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('reworks a rejected spec (unknown pool) back to under_review', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      // seedDemoStore seeds req.calc.bad (unverified digest) into the unknown pool.
+      const { stdout, status } = runCli(
+        ['review', 'rework', 'req.calc.bad', '--store', storeRoot, '--by', 'bob'],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      expect(stdout).toContain('reworked: req.calc.bad → under_review by=bob');
+      const store = SpecStore.open(storeRoot);
+      const node = store.list().find((f) => f.node.id === 'req.calc.bad')!.node;
+      expect(node.status).toBe('under_review');
+      store.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('records --note on the rework audit event', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      runCli(
+        ['review', 'confirm', 'req.calc.add', '--store', storeRoot, '--repo', repo, '--by', 'alice'],
+        process.cwd(),
+      );
+      const { status } = runCli(
+        ['review', 'rework', 'req.calc.add', '--store', storeRoot, '--by', 'bob', '--note', 'bulk confirm mistake'],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      const store = SpecStore.open(storeRoot);
+      const node = store.list().find((f) => f.node.id === 'req.calc.add')!.node;
+      const evt = node.review[node.review.length - 1];
+      expect(evt.note).toBe('bulk confirm mistake');
+      store.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('refuses rework on a superseded spec (terminal state)', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      upsertRawSpec(storeRoot, 'req.calc.gone', 'superseded');
+      const { stdout, status } = runCliFull(
+        ['review', 'rework', 'req.calc.gone', '--store', storeRoot, '--by', 'bob'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stdout).toContain('rework rejected');
+      expect(stdout).toContain('illegal_transition');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('refuses rework on a deleted spec (terminal state)', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      upsertRawSpec(storeRoot, 'req.calc.wiped', 'deleted');
+      const { stdout, status } = runCliFull(
+        ['review', 'rework', 'req.calc.wiped', '--store', storeRoot, '--by', 'bob'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stdout).toContain('rework rejected');
+      expect(stdout).toContain('illegal_transition');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('refuses rework on a spec already under_review (no self-loop)', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stdout, status } = runCliFull(
+        ['review', 'rework', 'req.calc.add', '--store', storeRoot, '--by', 'bob'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stdout).toContain('rework rejected');
+      expect(stdout).toContain('illegal_transition');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 2 when rework is missing --by', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stderr, status } = runCliFull(
+        ['review', 'rework', 'req.calc.add', '--store', storeRoot],
+        process.cwd(),
+      );
+      expect(status).toBe(2);
+      expect(stderr).toContain('review requires --by');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 1 for an unknown spec id', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stdout, status } = runCliFull(
+        ['review', 'rework', 'req.nope', '--store', storeRoot, '--by', 'bob'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      expect(stdout).toContain('unknown spec: req.nope');
+    } finally {
+      cleanup();
+    }
+  });
+});

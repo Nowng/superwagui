@@ -61,7 +61,7 @@ const callJson = async (name: string, args: Record<string, unknown> = {}) => {
 };
 
 describe("wagui MCP server", () => {
-  it("lists exactly the 16 swg_ tools", async () => {
+  it("lists exactly the 17 swg_ tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -70,6 +70,7 @@ describe("wagui MCP server", () => {
         "swg_export_dossier",
         "swg_reverse_report",
         "swg_review_queue",
+        "swg_review_rework",
         "swg_review_submit",
         "swg_scan",
         "swg_spec_get",
@@ -836,5 +837,114 @@ describe("swg_check_drift stale-facts rescan (B-3)", () => {
       rmSync(storeDir, { recursive: true, force: true });
       rmSync(codeDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("swg_review_rework (v1.1 WS2)", () => {
+  const reworkRoot = mkdtempSync(join(tmpdir(), "wagui-mcp-rework-"));
+  writeFileSync(join(reworkRoot, "rework.c"), "int rework_func(void) { return 1; }\n");
+  const reworkSource = () => ({
+    path: "rework.c",
+    startLine: 1,
+    endLine: 1,
+    digest: computeDigest(join(reworkRoot, "rework.c"), 1, 1),
+    certainty: "static" as const,
+  });
+
+  const fixture = (id: string, status: SpecNode["status"]): SpecNode => ({
+    id,
+    type: "requirement",
+    ears: "event",
+    status,
+    nature: "technical",
+    origin: "explicit",
+    confidence: 0.9,
+    title: `rework fixture ${id}`,
+    sources: [reworkSource()],
+    edges: [],
+    review: [],
+  });
+
+  beforeAll(async () => {
+    await call("swg_store_open", { root: reworkRoot, create: true });
+    for (const [id, status] of [
+      ["rework.confirmed", "confirmed"],
+      ["rework.unknown", "unknown"],
+      ["rework.note", "unknown"],
+      ["rework.superseded", "superseded"],
+      ["rework.deleted", "deleted"],
+    ] as const) {
+      await call("swg_spec_upsert", { node: fixture(id, status), by: "test-agent" });
+    }
+  });
+
+  it("reworks a confirmed spec back to under_review with an audit event", async () => {
+    const res = await callJson("swg_review_rework", {
+      root: reworkRoot,
+      specId: "rework.confirmed",
+      reviewer: "alice",
+    });
+    expect(res.ok).toBe(true);
+    expect(res.newStatus).toBe("under_review");
+    const node = (await callJson("swg_spec_get", { id: "rework.confirmed" })) as SpecNode;
+    expect(node.status).toBe("under_review");
+    const evt = node.review[node.review.length - 1];
+    expect(evt.action).toBe("transition");
+    expect(evt.by).toBe("alice");
+  });
+
+  it("reworks an unknown-pool spec back to under_review", async () => {
+    const res = await callJson("swg_review_rework", {
+      root: reworkRoot,
+      specId: "rework.unknown",
+      reviewer: "bob",
+    });
+    expect(res.ok).toBe(true);
+    expect(res.newStatus).toBe("under_review");
+    const node = (await callJson("swg_spec_get", { id: "rework.unknown" })) as SpecNode;
+    expect(node.status).toBe("under_review");
+  });
+
+  it("records the note on the rework audit event", async () => {
+    const res = await callJson("swg_review_rework", {
+      root: reworkRoot,
+      specId: "rework.note",
+      reviewer: "bob",
+      note: "bulk reject mistake",
+    });
+    expect(res.ok).toBe(true);
+    const node = (await callJson("swg_spec_get", { id: "rework.note" })) as SpecNode;
+    const evt = node.review[node.review.length - 1];
+    expect(evt.note).toBe("bulk reject mistake");
+  });
+
+  it("refuses rework on a superseded spec (terminal state)", async () => {
+    const res = await call("swg_review_rework", {
+      root: reworkRoot,
+      specId: "rework.superseded",
+      reviewer: "bob",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("rejected");
+  });
+
+  it("refuses rework on a deleted spec (terminal state)", async () => {
+    const res = await call("swg_review_rework", {
+      root: reworkRoot,
+      specId: "rework.deleted",
+      reviewer: "bob",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("rejected");
+  });
+
+  it("fails on unknown spec id", async () => {
+    const res = await call("swg_review_rework", {
+      root: reworkRoot,
+      specId: "rework.nope",
+      reviewer: "bob",
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("not found");
   });
 });
