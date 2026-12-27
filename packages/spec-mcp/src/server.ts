@@ -1,5 +1,4 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { join } from "node:path";
 import { z } from "zod";
 import {
   EdgeTypeSchema,
@@ -14,6 +13,7 @@ import {
   loadFacts,
   looksLikeCodeRoot,
   parseSpecNode,
+  resolveFactsPath,
   sampleForReview,
   scanRepo,
   scanWithExtractor,
@@ -302,7 +302,8 @@ export function createWaguiServer(): McpServer {
     "swg_coverage",
     {
       description:
-        "Report spec coverage over function/macro facts: which facts no spec cites yet.",
+        "Report spec coverage over function/macro facts: which facts no spec cites yet. " +
+          "factsPath defaults to the store's source-root .superwagui/facts.json (legacy facts/facts.json fallback); missing or stale facts trigger an automatic rescan.",
       inputSchema: {
         root: z.string().min(1),
         module: z.string().optional(),
@@ -313,7 +314,9 @@ export function createWaguiServer(): McpServer {
     (args) => {
       try {
         const store = openStore(args.root);
-        const factsPath = args.factsPath ?? join(store.root, "facts", "facts.json");
+        // W-9: resolve against the source root (current default, legacy fallback)
+        // instead of the store directory.
+        const factsPath = args.factsPath ?? resolveFactsPath(store.sourceRoot);
         // B-3: rescan when facts are missing OR stale (source files newer
         // than the facts file) — stale facts hide in-place code edits.
         if (factsAreStale(store.sourceRoot, factsPath)) {
@@ -353,7 +356,8 @@ export function createWaguiServer(): McpServer {
     "swg_check_drift",
     {
       description:
-        "Compare spec source digests against current code; reports changed/moved/missing drift and unverifiable (empty-digest) sources.",
+        "Compare spec source digests against current code; reports changed/moved/missing drift and unverifiable (empty-digest) sources. " +
+          "factsPath defaults to the store's source-root .superwagui/facts.json (legacy facts/facts.json fallback); missing or stale facts trigger an automatic rescan.",
       inputSchema: {
         root: z.string().min(1),
         factsPath: z.string().optional(),
@@ -362,7 +366,9 @@ export function createWaguiServer(): McpServer {
     (args) => {
       try {
         const store = openStore(args.root);
-        const factsPath = args.factsPath ?? join(store.root, "facts", "facts.json");
+        // W-9: resolve against the source root (current default, legacy fallback)
+        // instead of the store directory.
+        const factsPath = args.factsPath ?? resolveFactsPath(store.sourceRoot);
         // B-3: rescan when facts are missing OR stale (source files newer
         // than the facts file) — stale facts hide in-place code edits.
         if (factsAreStale(store.sourceRoot, factsPath)) {

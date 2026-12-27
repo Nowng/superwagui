@@ -791,4 +791,33 @@ describe("swg_check_drift stale-facts rescan (B-3)", () => {
     expect(res.drift).toHaveLength(1);
     expect(res.drift[0].kind).toBe("changed");
   });
+
+  it("resolves default facts from the source root, not the store dir (W-9)", async () => {
+    const storeDir = mkdtempSync(join(tmpdir(), "wagui-w9-store-"));
+    const codeDir = mkdtempSync(join(tmpdir(), "wagui-w9-code-"));
+    try {
+      writeFileSync(join(codeDir, "widget.c"), "int widget(void) { return 1; }\n");
+      await call("swg_store_open", { root: storeDir, create: true, sourceRoot: codeDir });
+      await call("swg_spec_upsert", {
+        node: {
+          ...NODE,
+          id: "req.widget",
+          status: "under_review",
+          sources: [{ path: "widget.c", startLine: 1, endLine: 1, digest: computeDigest(join(codeDir, "widget.c"), 1, 1), certainty: "static" }],
+        },
+        by: "agent",
+      });
+      // Facts at the SOURCE ROOT default location (W-8 default).
+      mkdirSync(join(codeDir, ".superwagui"), { recursive: true });
+      writeFileSync(join(codeDir, ".superwagui", "facts.json"), JSON.stringify(makeFactsFile(codeDir)));
+      const res = await callJson("swg_check_drift", { root: storeDir });
+      expect(res).toEqual({ clean: 1, unverifiableIds: [], drift: [] });
+      // The store dir was never used for facts (the old behaviour looked in
+      // <store>/facts/facts.json and would have missed the source-root facts).
+      expect(existsSync(join(storeDir, "facts"))).toBe(false);
+    } finally {
+      rmSync(storeDir, { recursive: true, force: true });
+      rmSync(codeDir, { recursive: true, force: true });
+    }
+  });
 });

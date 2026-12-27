@@ -29,12 +29,14 @@ import {
   StatusSchema,
   checkDrift,
   computeCoverage,
+  defaultFactsPath,
   exportDossier,
   factsAreStale,
   loadFacts,
   looksLikeCodeRoot,
   newestSourceMtime,
   parseCandidates,
+  resolveFactsPath,
   scanRepo,
   verifyStoreSpecs,
 } from '@superwagui/spec-core';
@@ -54,6 +56,23 @@ const SUBCOMMANDS = [
   'record', 'scan', 'seed', 'review', 'coverage', 'dossier', 'fastpath', 'doctor', 'help',
 ] as const;
 
+/** Known flags per subcommand. parseFlags rejects unknown --flags (W-10)
+ *  instead of silently swallowing them. `status`, `validate-specs`,
+ *  `validate-plan`, and `help` take positionals only and are not listed. */
+const COMMAND_FLAGS: Record<string, readonly string[]> = {
+  verify: ['store', 'repo', 'test-cmd', 'facts'],
+  override: ['by', 'reason'],
+  advance: [],
+  record: ['by', 'ids', 'store', 'file'],
+  scan: ['out'],
+  seed: ['store', 'repo', 'by', 'force'],
+  review: ['store', 'repo', 'status', 'limit', 'by', 'note'],
+  coverage: ['store', 'facts', 'kind', 'module'],
+  dossier: ['store', 'out', 'format'],
+  fastpath: ['by', 'reason', 'store', 'scope'],
+  doctor: ['store', 'repo', 'facts'],
+};
+
 const USAGE = `sw — superwagui orchestration CLI
 
 usage: sw <subcommand> [args]
@@ -63,8 +82,12 @@ usage: sw <subcommand> [args]
   validate-plan <plan.json>          validate plan task bindings (structure
                                      only; spec ids are cross-checked at
                                      record plan / gate time)
-  verify [--store <r>] [--repo <r>] [--test-cmd <cmd>]
+  verify [--store <r>] [--repo <r>] [--test-cmd <cmd>] [--facts <f>]
                                      run tests + citations + drift gates
+                                     (drift facts default: .superwagui/facts.json
+                                      under the store's source root, falling back
+                                      to the legacy facts/facts.json; missing or
+                                      stale facts trigger an automatic rescan)
   override <gate> --by <who> --reason <text>
                                      record a gate override (audit)
   advance <STATE>                    advance pipeline state (gates enforced)
@@ -221,8 +244,14 @@ function main(argv: string[]): void {
   process.exit(2);
 }
 
-// Flag parsing shared by verify/override: --key value or --key=value.
-function parseFlags(args: string[]): { positionals: string[]; flags: Record<string, string> } {
+// Flag parsing shared by subcommands: --key value or --key=value. When
+// `known` is given, unknown --flags are rejected with exit 2 (W-10)
+// instead of being silently swallowed into flags.
+function parseFlags(
+  args: string[],
+  known?: readonly string[],
+  cmd?: string,
+): { positionals: string[]; flags: Record<string, string> } {
   const positionals: string[] = [];
   const flags: Record<string, string> = {};
   for (let i = 0; i < args.length; i++) {
@@ -237,6 +266,17 @@ function parseFlags(args: string[]): { positionals: string[]; flags: Record<stri
       }
     } else {
       positionals.push(a);
+    }
+  }
+  if (known) {
+    const unknown = Object.keys(flags).filter((k) => !known.includes(k));
+    if (unknown.length > 0) {
+      const label = cmd ?? 'sw';
+      process.stderr.write(
+        `${label}: unknown flag${unknown.length > 1 ? 's' : ''} ${unknown.map((u) => `--${u}`).join(', ')}` +
+          ` — known flags: ${known.map((k) => `--${k}`).join(', ') || '(none)'}\n`,
+      );
+      process.exit(2);
     }
   }
   return { positionals, flags };
@@ -271,24 +311,15 @@ function openStoreOrExit(root: string): SpecStore {
 
 // ── sw doctor ──────────────────────────────────────────────────────────
 
-/** Default facts location for scans run without --out (W-8): the repo's
- *  .superwagui state directory. Falls back to the legacy facts/ location so
- *  repos scanned before the change keep working with `sw doctor`. */
-function defaultFactsPath(repoRoot: string): string {
-  const current = join(repoRoot, '.superwagui', 'facts.json');
-  if (existsSync(current)) return current;
-  const legacy = join(repoRoot, 'facts', 'facts.json');
-  return existsSync(legacy) ? legacy : current;
-}
-
 function runDoctor(args: string[]): void {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.doctor, 'doctor');
   if (positionals.length > 0) {
     process.stderr.write(`doctor takes no positional arguments, got: ${positionals.join(', ')}\n`);
     process.exit(2);
   }
   const repoRoot = flags.repo ?? process.cwd();
-  const factsPath = flags.facts ?? defaultFactsPath(repoRoot);
+  // W-8/W-9: resolve the current default first, legacy facts/ as fallback.
+  const factsPath = flags.facts ?? resolveFactsPath(repoRoot);
   const lines: string[] = ['sw doctor — pipeline diagnostics'];
   let failures = 0;
   let warnings = 0;
@@ -363,7 +394,7 @@ function runDoctor(args: string[]): void {
 // Phase 3: run tests + citations + drift with real backends, fold the
 // results into the session, print the report, exit 1 when not ok.
 function runVerify(args: string[]): void {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.verify, 'verify');
   if (positionals.length > 0) {
     process.stderr.write(`verify takes no positional arguments (got: ${positionals.join(', ')})\n`);
     process.exit(2);
@@ -432,7 +463,11 @@ function runVerify(args: string[]): void {
         return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
       const nodes = store.list().map((f) => f.node);
-      const factsPath = join(store.root, 'facts', 'facts.json');
+      // W-9: honour --facts; otherwise resolve the facts file against the
+      // store's source root (current default, legacy fallback) instead of
+      // the store directory.
+      const explicitFacts = flags['facts'];
+      const factsPath = explicitFacts ? explicitFacts : resolveFactsPath(store.sourceRoot);
       // B-3 fix: rescan when facts are missing OR stale — facts older than
       // the newest source file make digest checks pass against outdated
       // content (false negatives on in-place edits).
@@ -465,7 +500,7 @@ function runVerify(args: string[]): void {
 // Phase 3: record a human gate override. Strict by design — gate id must be
 // known and by/reason must be non-empty, otherwise exit 2.
 function runOverride(args: string[]): void {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.override, 'override');
   const [gate, ...rest] = positionals;
   if (rest.length > 0) {
     process.stderr.write(`override takes exactly one <gate> argument (got extra: ${rest.join(', ')})\n`);
@@ -499,7 +534,7 @@ function runOverride(args: string[]): void {
 // enters here (IDLE → CLARIFYING) instead of writing code first. With no
 // session file a fresh IDLE pipeline is used, then the result is saved.
 function runAdvance(args: string[]): void {
-  const { positionals } = parseFlags(args);
+  const { positionals } = parseFlags(args, COMMAND_FLAGS.advance, 'advance');
   const [target] = positionals;
   if (positionals.length !== 1 || !target) {
     process.stderr.write(
@@ -549,7 +584,7 @@ function runAdvance(args: string[]): void {
 // review_done) can observe real decisions instead of direct ctx mutation.
 // Each target saves the session and prints a one-line summary.
 function runRecord(args: string[]): void {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.record, 'record');
   const [what, ...rest] = positionals;
   if (rest.length > 0) {
     process.stderr.write(`record takes exactly one <what> argument (got extra: ${rest.join(', ')})\n`);
@@ -660,7 +695,7 @@ function runRecord(args: string[]): void {
 }
 
 function runScan(args: string[]): void {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.scan, 'scan');
   const repoRoot = positionals[0];
   if (!repoRoot || positionals.length > 1) {
     process.stderr.write('scan requires exactly one <repo> argument\n');
@@ -671,7 +706,7 @@ function runScan(args: string[]): void {
       `warning: ${repoRoot} does not look like a code root (no registered-language source files found)\n`,
     );
   }
-  const outPath = flags['out'] ?? join(repoRoot, '.superwagui', 'facts.json');
+  const outPath = flags['out'] ?? defaultFactsPath(repoRoot);
   let result;
   try {
     result = scanRepo({ repoRoot, outPath });
@@ -693,7 +728,7 @@ function runScan(args: string[]): void {
 }
 
 function runSeed(args: string[]): void {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.seed, 'seed');
   const file = positionals[0];
   if (!file || positionals.length > 1) {
     process.stderr.write('seed requires exactly one <candidates.json> argument\n');
@@ -780,7 +815,7 @@ function runSeed(args: string[]): void {
 }
 
 function runReview(args: string[]): void {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.review, 'review');
   const action = positionals[0];
   if (!action || !['list', 'confirm', 'reject'].includes(action)) {
     process.stderr.write('review requires an action: "list", "confirm <id>", or "reject <id>"\n');
@@ -870,7 +905,7 @@ function runReview(args: string[]): void {
 const COVERAGE_KINDS = ['function', 'macro', 'class'] as const;
 
 function runCoverage(args: string[]): void {
-  const { flags } = parseFlags(args);
+  const { flags } = parseFlags(args, COMMAND_FLAGS.coverage, 'coverage');
   const storeRoot = flags['store'];
   const factsPath = flags['facts'];
   if (!storeRoot || !factsPath) {
@@ -918,7 +953,7 @@ function runCoverage(args: string[]): void {
 }
 
 function runDossier(args: string[]): void {
-  const { flags } = parseFlags(args);
+  const { flags } = parseFlags(args, COMMAND_FLAGS.dossier, 'dossier');
   const storeRoot = flags['store'];
   const outDir = flags['out'];
   if (!storeRoot || !outDir) {
@@ -952,7 +987,7 @@ function runDossier(args: string[]): void {
 // same minimum, audit finding m8.)
 
 function runFastpath(args: string[]): void {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.fastpath, 'fastpath');
   if (positionals.length > 0) {
     process.stderr.write(`fastpath takes no positional arguments, got: ${positionals.join(', ')}\n`);
     process.exit(2);

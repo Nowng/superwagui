@@ -28,6 +28,29 @@ type CacheEntry = { sha256: string; facts: FactNode[] };
 
 export const DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui", ".superwagui"];
 
+/** Current default facts location (W-8): `<repo>/.superwagui/facts.json`. */
+export function defaultFactsPath(repoRoot: string): string {
+  return join(repoRoot, ".superwagui", "facts.json");
+}
+
+/** Legacy facts location (pre-W-8): `<repo>/facts/facts.json`. */
+export function legacyFactsPath(repoRoot: string): string {
+  return join(repoRoot, "facts", "facts.json");
+}
+
+/**
+ * Resolve which facts file READERS (drift / coverage / doctor) should use:
+ * the current default when it exists, else the legacy location when that
+ * exists, else the current default (fresh scans write there).
+ */
+export function resolveFactsPath(repoRoot: string): string {
+  const current = defaultFactsPath(repoRoot);
+  if (existsSync(current)) return current;
+  const legacy = legacyFactsPath(repoRoot);
+  if (existsSync(legacy)) return legacy;
+  return current;
+}
+
 function toPosix(path: string): string {
   return path.split("\\").join("/");
 }
@@ -125,7 +148,7 @@ export function factsAreStale(repoRoot: string, factsPath: string): boolean {
  */
 export function scanRepo(opts: ScanOptions): ScanResult {
   const { repoRoot, incremental = false, excludeDirs = [] } = opts;
-  const outPath = opts.outPath ?? join(repoRoot, ".superwagui", "facts.json");
+  const outPath = opts.outPath ?? defaultFactsPath(repoRoot);
   const excludes = new Set([...DEFAULT_EXCLUDES, ...excludeDirs]);
   const cachePath = join(dirname(outPath), ".scan-cache.json");
   const cache = loadCache(cachePath);

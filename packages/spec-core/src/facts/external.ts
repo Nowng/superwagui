@@ -4,7 +4,7 @@ import { dirname, extname, isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
 import { parseFacts, type FactNode } from "../models/index.js";
 import { LANGUAGE_REGISTRY, type LanguageId } from "./languages.js";
-import { DEFAULT_EXCLUDES } from "./scan.js";
+import { DEFAULT_EXCLUDES, defaultFactsPath } from "./scan.js";
 
 /** Declares an external extractor: a command that reads JSON on stdin and prints FactNode[] on stdout. */
 export const ExtractorManifestSchema = z.object({
@@ -122,7 +122,7 @@ export function scanWithExtractor(
     if (a.startLine !== b.startLine) return a.startLine - b.startLine;
     return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
   });
-  const outPath = opts?.outPath ?? join(repoRoot, ".superwagui", "facts.json");
+  const outPath = opts?.outPath ?? defaultFactsPath(repoRoot);
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, JSON.stringify({ generatedAt: new Date().toISOString(), fileCount: files.length, facts: sorted }, null, 2));
   return { fileCount: files.length, factCount: sorted.length, outPath };

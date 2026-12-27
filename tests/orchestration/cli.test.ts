@@ -386,6 +386,116 @@ describe('verify CLI', () => {
       cleanup();
     }
   });
+
+  it('resolves drift facts from the code root default, not the store dir (W-9)', () => {
+    const { dir, storeRoot, cleanup } = makeWorkspace();
+    try {
+      const repoRoot = join(dir, 'code-repo');
+      mkdirSync(repoRoot, { recursive: true });
+      writeFileSync(join(repoRoot, 'add.c'), 'int add(int a, int b) {\n  return a + b;\n}\n');
+      const fact = probeAddFact(repoRoot, join(dir, 'probe-facts.json'));
+      const store = SpecStore.open(storeRoot, { create: true, sourceRoot: repoRoot });
+      store.upsert(demoNode('add.c', fact.startLine, fact.endLine, fact.digest));
+      store.close();
+      // Scan at the DEFAULT location inside the code root (W-8 default).
+      scanRepo({ repoRoot });
+      const { stdout, status } = runCli(
+        ['verify', '--store', storeRoot, '--repo', repoRoot, '--test-cmd', 'true'],
+        dir,
+      );
+      expect(status).toBe(0);
+      const byId = checksById(JSON.parse(stdout));
+      expect(byId.drift.passed).toBe(true);
+      // The facts were read from the code root default — the store dir was
+      // never touched (the old bug looked in <store>/facts/facts.json).
+      expect(existsSync(join(repoRoot, '.superwagui', 'facts.json'))).toBe(true);
+      expect(existsSync(join(storeRoot, 'facts'))).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('honours an explicit --facts for the drift gate (W-9)', () => {
+    const { dir, storeRoot, cleanup } = makeWorkspace();
+    try {
+      writeFileSync(join(storeRoot, 'add.c'), 'int add(int a, int b) {\n  return a + b;\n}\n');
+      const original = probeAddFact(storeRoot, join(dir, 'probe-facts.json'));
+      // Edit in place, then re-probe so the spec cites the CURRENT digest.
+      writeFileSync(join(storeRoot, 'add.c'), 'int add(int a, int b) {\n  return a - b;\n}\n');
+      const edited = probeAddFact(storeRoot, join(dir, 'probe-facts2.json'));
+      const store = SpecStore.open(storeRoot, { create: true });
+      store.upsert(demoNode('add.c', edited.startLine, edited.endLine, edited.digest));
+      store.close();
+      // Custom facts captured from the ORIGINAL content, written AFTER the
+      // edit so the staleness gate considers them fresh and does not rescan.
+      const customFacts = join(dir, 'custom-facts.json');
+      writeFileSync(customFacts, JSON.stringify({
+        generatedAt: new Date().toISOString(),
+        fileCount: 1,
+        facts: [{
+          id: 'fact:add:1', kind: 'function', name: 'add', file: 'add.c',
+          startLine: original.startLine, endLine: original.endLine, digest: original.digest,
+        }],
+      }));
+      const { stdout, status } = runCli(
+        ['verify', '--store', storeRoot, '--facts', customFacts, '--test-cmd', 'true'],
+        dir,
+      );
+      const byId = checksById(JSON.parse(stdout));
+      // Drift compared the spec against the CUSTOM facts (stale digest) and
+      // flagged the mismatch — proof the explicit --facts was honoured instead
+      // of a fresh rescan. Citations still pass: the spec matches the file.
+      expect(byId.drift.passed).toBe(false);
+      expect(byId.citations.passed).toBe(true);
+      expect(status).toBe(1);
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe('unknown flag rejection (W-10)', () => {
+  it('exits 2 listing known flags when verify gets an unknown --flag', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const { stderr, status } = runCliFull(['verify', '--store', 'x', '--bogus', '1'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('unknown flag');
+      expect(stderr).toContain('--bogus');
+      // The known-flag list must include this subcommand's flags.
+      expect(stderr).toContain('--test-cmd');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 2 for unknown flags on scan and doctor too', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const scan = runCliFull(['scan', dir, '--nope'], dir);
+      expect(scan.status).toBe(2);
+      expect(scan.stderr).toContain('--nope');
+      const doctor = runCliFull(['doctor', '--wat'], dir);
+      expect(doctor.status).toBe(2);
+      expect(doctor.stderr).toContain('--wat');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('accepts the --key=value form for known flags', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      // --facts=x is a KNOWN flag in = form: must not be rejected as unknown.
+      // The store is missing, so verify fails loudly on the store gate — but
+      // never with "unknown flag".
+      const { stderr, status } = runCliFull(['verify', '--store=nope', '--facts=x.json'], dir);
+      expect(stderr).not.toContain('unknown flag');
+      expect(status).not.toBe(2);
+    } finally {
+      cleanup();
+    }
+  });
 });
 
 describe('override CLI', () => {

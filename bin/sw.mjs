@@ -12020,6 +12020,19 @@ import { createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync3, mkdirSync, readdirSync, readFileSync as readFileSync3, statSync, writeFileSync } from "node:fs";
 import { dirname as dirname2, join as join3, relative as relative2 } from "node:path";
 var DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui", ".superwagui"];
+function defaultFactsPath(repoRoot) {
+  return join3(repoRoot, ".superwagui", "facts.json");
+}
+function legacyFactsPath(repoRoot) {
+  return join3(repoRoot, "facts", "facts.json");
+}
+function resolveFactsPath(repoRoot) {
+  const current = defaultFactsPath(repoRoot);
+  if (existsSync3(current)) return current;
+  const legacy = legacyFactsPath(repoRoot);
+  if (existsSync3(legacy)) return legacy;
+  return current;
+}
 function collectFiles(dir, repoRoot, excludes, acc) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
@@ -12088,7 +12101,7 @@ function factsAreStale(repoRoot, factsPath) {
 }
 function scanRepo(opts) {
   const { repoRoot, incremental = false, excludeDirs = [] } = opts;
-  const outPath = opts.outPath ?? join3(repoRoot, ".superwagui", "facts.json");
+  const outPath = opts.outPath ?? defaultFactsPath(repoRoot);
   const excludes = /* @__PURE__ */ new Set([...DEFAULT_EXCLUDES, ...excludeDirs]);
   const cachePath = join3(dirname2(outPath), ".scan-cache.json");
   const cache = loadCache(cachePath);
@@ -13610,6 +13623,19 @@ var SUBCOMMANDS = [
   "doctor",
   "help"
 ];
+var COMMAND_FLAGS = {
+  verify: ["store", "repo", "test-cmd", "facts"],
+  override: ["by", "reason"],
+  advance: [],
+  record: ["by", "ids", "store", "file"],
+  scan: ["out"],
+  seed: ["store", "repo", "by", "force"],
+  review: ["store", "repo", "status", "limit", "by", "note"],
+  coverage: ["store", "facts", "kind", "module"],
+  dossier: ["store", "out", "format"],
+  fastpath: ["by", "reason", "store", "scope"],
+  doctor: ["store", "repo", "facts"]
+};
 var USAGE = `sw \u2014 superwagui orchestration CLI
 
 usage: sw <subcommand> [args]
@@ -13619,8 +13645,12 @@ usage: sw <subcommand> [args]
   validate-plan <plan.json>          validate plan task bindings (structure
                                      only; spec ids are cross-checked at
                                      record plan / gate time)
-  verify [--store <r>] [--repo <r>] [--test-cmd <cmd>]
+  verify [--store <r>] [--repo <r>] [--test-cmd <cmd>] [--facts <f>]
                                      run tests + citations + drift gates
+                                     (drift facts default: .superwagui/facts.json
+                                      under the store's source root, falling back
+                                      to the legacy facts/facts.json; missing or
+                                      stale facts trigger an automatic rescan)
   override <gate> --by <who> --reason <text>
                                      record a gate override (audit)
   advance <STATE>                    advance pipeline state (gates enforced)
@@ -13770,7 +13800,7 @@ did you mean "${suggestion}"?` : "") + "\n"
   );
   process.exit(2);
 }
-function parseFlags(args) {
+function parseFlags(args, known, cmd) {
   const positionals = [];
   const flags = {};
   for (let i = 0; i < args.length; i++) {
@@ -13785,6 +13815,17 @@ function parseFlags(args) {
       }
     } else {
       positionals.push(a);
+    }
+  }
+  if (known) {
+    const unknown = Object.keys(flags).filter((k) => !known.includes(k));
+    if (unknown.length > 0) {
+      const label = cmd ?? "sw";
+      process.stderr.write(
+        `${label}: unknown flag${unknown.length > 1 ? "s" : ""} ${unknown.map((u) => `--${u}`).join(", ")} \u2014 known flags: ${known.map((k) => `--${k}`).join(", ") || "(none)"}
+`
+      );
+      process.exit(2);
     }
   }
   return { positionals, flags };
@@ -13811,21 +13852,15 @@ function openStoreOrExit(root) {
     process.exit(1);
   }
 }
-function defaultFactsPath(repoRoot) {
-  const current = join6(repoRoot, ".superwagui", "facts.json");
-  if (existsSync7(current)) return current;
-  const legacy = join6(repoRoot, "facts", "facts.json");
-  return existsSync7(legacy) ? legacy : current;
-}
 function runDoctor(args) {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.doctor, "doctor");
   if (positionals.length > 0) {
     process.stderr.write(`doctor takes no positional arguments, got: ${positionals.join(", ")}
 `);
     process.exit(2);
   }
   const repoRoot = flags.repo ?? process.cwd();
-  const factsPath = flags.facts ?? defaultFactsPath(repoRoot);
+  const factsPath = flags.facts ?? resolveFactsPath(repoRoot);
   const lines = ["sw doctor \u2014 pipeline diagnostics"];
   let failures = 0;
   let warnings = 0;
@@ -13898,7 +13933,7 @@ function runDoctor(args) {
   process.exit(failures > 0 ? 1 : 0);
 }
 function runVerify(args) {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.verify, "verify");
   if (positionals.length > 0) {
     process.stderr.write(`verify takes no positional arguments (got: ${positionals.join(", ")})
 `);
@@ -13958,7 +13993,8 @@ function runVerify(args) {
         return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
       const nodes = store.list().map((f) => f.node);
-      const factsPath = join6(store.root, "facts", "facts.json");
+      const explicitFacts = flags["facts"];
+      const factsPath = explicitFacts ? explicitFacts : resolveFactsPath(store.sourceRoot);
       if (factsAreStale(store.sourceRoot, factsPath)) {
         if (!looksLikeCodeRoot(store.sourceRoot)) {
           return {
@@ -13984,7 +14020,7 @@ function runVerify(args) {
   process.exit(report.ok ? 0 : 1);
 }
 function runOverride(args) {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.override, "override");
   const [gate, ...rest] = positionals;
   if (rest.length > 0) {
     process.stderr.write(`override takes exactly one <gate> argument (got extra: ${rest.join(", ")})
@@ -14018,7 +14054,7 @@ function runOverride(args) {
 `);
 }
 function runAdvance(args) {
-  const { positionals } = parseFlags(args);
+  const { positionals } = parseFlags(args, COMMAND_FLAGS.advance, "advance");
   const [target] = positionals;
   if (positionals.length !== 1 || !target) {
     process.stderr.write(
@@ -14068,7 +14104,7 @@ ${lines.join("\n")}
   process.exit(1);
 }
 function runRecord(args) {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.record, "record");
   const [what, ...rest] = positionals;
   if (rest.length > 0) {
     process.stderr.write(`record takes exactly one <what> argument (got extra: ${rest.join(", ")})
@@ -14173,7 +14209,7 @@ function runRecord(args) {
 `);
 }
 function runScan(args) {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.scan, "scan");
   const repoRoot = positionals[0];
   if (!repoRoot || positionals.length > 1) {
     process.stderr.write("scan requires exactly one <repo> argument\n");
@@ -14185,7 +14221,7 @@ function runScan(args) {
 `
     );
   }
-  const outPath = flags["out"] ?? join6(repoRoot, ".superwagui", "facts.json");
+  const outPath = flags["out"] ?? defaultFactsPath(repoRoot);
   let result;
   try {
     result = scanRepo({ repoRoot, outPath });
@@ -14208,7 +14244,7 @@ function runScan(args) {
 `);
 }
 function runSeed(args) {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.seed, "seed");
   const file = positionals[0];
   if (!file || positionals.length > 1) {
     process.stderr.write("seed requires exactly one <candidates.json> argument\n");
@@ -14295,7 +14331,7 @@ function runSeed(args) {
   if (failed > 0) process.exit(1);
 }
 function runReview(args) {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.review, "review");
   const action = positionals[0];
   if (!action || !["list", "confirm", "reject"].includes(action)) {
     process.stderr.write('review requires an action: "list", "confirm <id>", or "reject <id>"\n');
@@ -14386,7 +14422,7 @@ function runReview(args) {
 }
 var COVERAGE_KINDS = ["function", "macro", "class"];
 function runCoverage(args) {
-  const { flags } = parseFlags(args);
+  const { flags } = parseFlags(args, COMMAND_FLAGS.coverage, "coverage");
   const storeRoot = flags["store"];
   const factsPath = flags["facts"];
   if (!storeRoot || !factsPath) {
@@ -14441,7 +14477,7 @@ function runCoverage(args) {
   }
 }
 function runDossier(args) {
-  const { flags } = parseFlags(args);
+  const { flags } = parseFlags(args, COMMAND_FLAGS.dossier, "dossier");
   const storeRoot = flags["store"];
   const outDir = flags["out"];
   if (!storeRoot || !outDir) {
@@ -14470,7 +14506,7 @@ function runDossier(args) {
   }
 }
 function runFastpath(args) {
-  const { positionals, flags } = parseFlags(args);
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.fastpath, "fastpath");
   if (positionals.length > 0) {
     process.stderr.write(`fastpath takes no positional arguments, got: ${positionals.join(", ")}
 `);

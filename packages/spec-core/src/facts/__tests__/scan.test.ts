@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { factsAreStale, loadFacts, newestSourceMtime, scanRepo } from "../scan.js";
+import { defaultFactsPath, factsAreStale, legacyFactsPath, loadFacts, newestSourceMtime, resolveFactsPath, scanRepo } from "../scan.js";
 
 const FIXTURE_SRC = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "scan-repo");
 
@@ -96,6 +96,27 @@ describe("newestSourceMtime / factsAreStale", () => {
     writeFileSync(join(repo, "README.md"), "# docs\n");
     utimesSync(join(repo, "README.md"), future, future);
     expect(newestSourceMtime(repo)).toBeLessThan(future.getTime());
+  });
+});
+
+describe("resolveFactsPath", () => {
+  it("prefers the current default when it exists", () => {
+    mkdirSync(join(repo, ".superwagui"), { recursive: true });
+    writeFileSync(defaultFactsPath(repo), "{}");
+    mkdirSync(join(repo, "facts"), { recursive: true });
+    writeFileSync(legacyFactsPath(repo), "{}");
+    expect(resolveFactsPath(repo)).toBe(defaultFactsPath(repo));
+  });
+
+  it("falls back to the legacy facts/facts.json when the current default is missing", () => {
+    mkdirSync(join(repo, "facts"), { recursive: true });
+    writeFileSync(legacyFactsPath(repo), "{}");
+    expect(resolveFactsPath(repo)).toBe(legacyFactsPath(repo));
+  });
+
+  it("returns the current default when neither location exists", () => {
+    expect(resolveFactsPath(repo)).toBe(defaultFactsPath(repo));
+    expect(existsSync(defaultFactsPath(repo))).toBe(false);
   });
 });
 

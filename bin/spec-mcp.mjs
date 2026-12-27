@@ -28946,9 +28946,6 @@ var EMPTY_COMPLETION_RESULT = {
   }
 };
 
-// packages/spec-mcp/src/server.ts
-import { join as join7 } from "node:path";
-
 // packages/spec-core/src/models/facts.ts
 var FactNodeSchema = external_exports.object({
   id: external_exports.string(),
@@ -29614,6 +29611,19 @@ import { createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync3, mkdirSync, readdirSync, readFileSync as readFileSync3, statSync, writeFileSync } from "node:fs";
 import { dirname as dirname2, join as join3, relative as relative2 } from "node:path";
 var DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui", ".superwagui"];
+function defaultFactsPath(repoRoot) {
+  return join3(repoRoot, ".superwagui", "facts.json");
+}
+function legacyFactsPath(repoRoot) {
+  return join3(repoRoot, "facts", "facts.json");
+}
+function resolveFactsPath(repoRoot) {
+  const current2 = defaultFactsPath(repoRoot);
+  if (existsSync3(current2)) return current2;
+  const legacy = legacyFactsPath(repoRoot);
+  if (existsSync3(legacy)) return legacy;
+  return current2;
+}
 function collectFiles(dir, repoRoot, excludes, acc) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
@@ -29682,7 +29692,7 @@ function factsAreStale(repoRoot, factsPath) {
 }
 function scanRepo(opts) {
   const { repoRoot, incremental = false, excludeDirs = [] } = opts;
-  const outPath = opts.outPath ?? join3(repoRoot, ".superwagui", "facts.json");
+  const outPath = opts.outPath ?? defaultFactsPath(repoRoot);
   const excludes = /* @__PURE__ */ new Set([...DEFAULT_EXCLUDES, ...excludeDirs]);
   const cachePath = join3(dirname2(outPath), ".scan-cache.json");
   const cache = loadCache(cachePath);
@@ -29828,7 +29838,7 @@ function scanWithExtractor(repoRoot, manifest, opts) {
     if (a.startLine !== b.startLine) return a.startLine - b.startLine;
     return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
   });
-  const outPath = opts?.outPath ?? join4(repoRoot, ".superwagui", "facts.json");
+  const outPath = opts?.outPath ?? defaultFactsPath(repoRoot);
   mkdirSync2(dirname3(outPath), { recursive: true });
   writeFileSync2(outPath, JSON.stringify({ generatedAt: (/* @__PURE__ */ new Date()).toISOString(), fileCount: files.length, facts: sorted }, null, 2));
   return { fileCount: files.length, factCount: sorted.length, outPath };
@@ -30997,7 +31007,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_coverage",
     {
-      description: "Report spec coverage over function/macro facts: which facts no spec cites yet.",
+      description: "Report spec coverage over function/macro facts: which facts no spec cites yet. factsPath defaults to the store's source-root .superwagui/facts.json (legacy facts/facts.json fallback); missing or stale facts trigger an automatic rescan.",
       inputSchema: {
         root: external_exports.string().min(1),
         module: external_exports.string().optional(),
@@ -31008,7 +31018,7 @@ function createWaguiServer() {
     (args) => {
       try {
         const store = openStore(args.root);
-        const factsPath = args.factsPath ?? join7(store.root, "facts", "facts.json");
+        const factsPath = args.factsPath ?? resolveFactsPath(store.sourceRoot);
         if (factsAreStale(store.sourceRoot, factsPath)) {
           if (!looksLikeCodeRoot(store.sourceRoot)) {
             return text({
@@ -31043,7 +31053,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_check_drift",
     {
-      description: "Compare spec source digests against current code; reports changed/moved/missing drift and unverifiable (empty-digest) sources.",
+      description: "Compare spec source digests against current code; reports changed/moved/missing drift and unverifiable (empty-digest) sources. factsPath defaults to the store's source-root .superwagui/facts.json (legacy facts/facts.json fallback); missing or stale facts trigger an automatic rescan.",
       inputSchema: {
         root: external_exports.string().min(1),
         factsPath: external_exports.string().optional()
@@ -31052,7 +31062,7 @@ function createWaguiServer() {
     (args) => {
       try {
         const store = openStore(args.root);
-        const factsPath = args.factsPath ?? join7(store.root, "facts", "facts.json");
+        const factsPath = args.factsPath ?? resolveFactsPath(store.sourceRoot);
         if (factsAreStale(store.sourceRoot, factsPath)) {
           if (!looksLikeCodeRoot(store.sourceRoot)) {
             return text({
