@@ -1,5 +1,5 @@
 # superwagui
-
+![image caption](image/icon.png)
 superwagui integrates two MIT-licensed tools into one enforced development pipeline:
 
 - **[superpowers](https://github.com/obra/superpowers)** — process discipline for coding agents (brainstorming → design → plan → TDD implement → review → verify → finish).
