@@ -15,7 +15,7 @@ reverse only differs in how a spec is "born"; after confirmation, everything is 
 Existing code
   │  sw scan <repo>                    # tree-sitter extracts facts (functions/macros/classes + line ranges + digest)
   ▼
-facts/facts.json
+.superwagui/facts.json
   │  (host model mining: write EARS candidates from facts, with citation + digest)
   ▼
 candidates.json                        # array of SpecCandidateSchema
@@ -37,7 +37,7 @@ normal forward lifecycle (SPEC_BINDING → PLANNING → IMPLEMENTING → … →
 ### `sw scan <repo> [--out <facts.json>]`
 
 Scans the repo with tree-sitter, extracts function/macro/class facts (file names, line ranges,
-digest), and writes them to `<repo>/facts/facts.json`. Prints a fileCount/factCount/byLanguage/
+digest), and writes them to `<repo>/.superwagui/facts.json` (override with `--out`). Prints a fileCount/factCount/byLanguage/
 skipped summary. If the repo doesn't look like a code root, it warns but does not abort (it might be
 an empty repo or docs-only).
 

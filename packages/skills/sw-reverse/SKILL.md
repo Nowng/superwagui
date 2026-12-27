@@ -31,7 +31,7 @@ in `docs/specs/11-REVERSE-PATH.md`.
 
 ```bash
 # 1. Extract facts
-sw scan <repo>                          # → <repo>/facts/facts.json
+sw scan <repo>                          # → <repo>/.superwagui/facts.json
 
 # 2. Mining (the model's job): write candidates.json from facts
 #    Each entry: id / type:"requirement" / ears (pattern name: ubiquitous|event|state|unwanted|optional —
@@ -58,7 +58,7 @@ sw validate-plan plan.json
 
 ## Outputs
 
-- `<repo>/facts/facts.json` (scan output)
+- `<repo>/.superwagui/facts.json` (scan output)
 - Spec nodes in the store: verified → `under_review`, unverified → `unknown`
 - The `sw seed` summary: `seed: P/T citation-verified; U under_review, K unknown`
 - After hand-off: specIds/tasks bindings in the pipeline session + auditable

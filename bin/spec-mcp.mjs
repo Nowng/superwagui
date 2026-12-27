@@ -28947,7 +28947,6 @@ var EMPTY_COMPLETION_RESULT = {
 };
 
 // packages/spec-mcp/src/server.ts
-import { existsSync as existsSync7 } from "node:fs";
 import { join as join7 } from "node:path";
 
 // packages/spec-core/src/models/facts.ts
@@ -29612,9 +29611,9 @@ function extractFacts(absPath, repoRoot, spec) {
 
 // packages/spec-core/src/facts/scan.ts
 import { createHash as createHash2 } from "node:crypto";
-import { existsSync as existsSync3, mkdirSync, readdirSync, readFileSync as readFileSync3, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, mkdirSync, readdirSync, readFileSync as readFileSync3, statSync, writeFileSync } from "node:fs";
 import { dirname as dirname2, join as join3, relative as relative2 } from "node:path";
-var DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui"];
+var DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui", ".superwagui"];
 function collectFiles(dir, repoRoot, excludes, acc) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
@@ -29647,9 +29646,43 @@ function looksLikeCodeRoot(dir) {
   collectFiles(dir, dir, excludes, rels);
   return rels.some(isSupportedSource);
 }
+function newestSourceMtime(root) {
+  const excludes = new Set(DEFAULT_EXCLUDES);
+  let newest = 0;
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = join3(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!excludes.has(entry.name)) stack.push(full);
+      } else if (entry.isFile() && isSupportedSource(entry.name)) {
+        try {
+          newest = Math.max(newest, statSync(full).mtimeMs);
+        } catch {
+        }
+      }
+    }
+  }
+  return newest;
+}
+function factsAreStale(repoRoot, factsPath) {
+  if (!existsSync3(factsPath)) return true;
+  try {
+    return newestSourceMtime(repoRoot) > statSync(factsPath).mtimeMs;
+  } catch {
+    return false;
+  }
+}
 function scanRepo(opts) {
   const { repoRoot, incremental = false, excludeDirs = [] } = opts;
-  const outPath = opts.outPath ?? join3(repoRoot, "facts", "facts.json");
+  const outPath = opts.outPath ?? join3(repoRoot, ".superwagui", "facts.json");
   const excludes = /* @__PURE__ */ new Set([...DEFAULT_EXCLUDES, ...excludeDirs]);
   const cachePath = join3(dirname2(outPath), ".scan-cache.json");
   const cache = loadCache(cachePath);
@@ -29795,7 +29828,7 @@ function scanWithExtractor(repoRoot, manifest, opts) {
     if (a.startLine !== b.startLine) return a.startLine - b.startLine;
     return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
   });
-  const outPath = opts?.outPath ?? join4(repoRoot, "facts", "facts.json");
+  const outPath = opts?.outPath ?? join4(repoRoot, ".superwagui", "facts.json");
   mkdirSync2(dirname3(outPath), { recursive: true });
   writeFileSync2(outPath, JSON.stringify({ generatedAt: (/* @__PURE__ */ new Date()).toISOString(), fileCount: files.length, facts: sorted }, null, 2));
   return { fileCount: files.length, factCount: sorted.length, outPath };
@@ -30395,7 +30428,7 @@ ${body}`.toLowerCase().includes(needle)
 };
 
 // packages/spec-core/src/export/dossier.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync6, readFileSync as readFileSync6, readdirSync as readdirSync4, statSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { existsSync as existsSync6, mkdirSync as mkdirSync6, readFileSync as readFileSync6, readdirSync as readdirSync4, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join6, relative as relative4, resolve as resolve3 } from "node:path";
 var ZERO_STATUSES = StatusSchema.options.reduce(
   (acc, s) => ({ ...acc, [s]: 0 }),
@@ -30409,7 +30442,7 @@ function collectSpecFiles(dir) {
   const out = [];
   for (const name of readdirSync4(dir).sort()) {
     const abs = join6(dir, name);
-    if (statSync(abs).isDirectory()) {
+    if (statSync2(abs).isDirectory()) {
       if (name.startsWith("_")) continue;
       out.push(...collectSpecFiles(abs));
     } else if (name.endsWith(".md")) {
@@ -30421,7 +30454,7 @@ function collectSpecFiles(dir) {
 function loadDossierData(storeRoot) {
   const root = resolve3(storeRoot);
   const specsDir = join6(root, "specs");
-  if (!existsSync6(specsDir) || !statSync(specsDir).isDirectory()) {
+  if (!existsSync6(specsDir) || !statSync2(specsDir).isDirectory()) {
     throw new Error(`invalid store root: ${storeRoot} (expected a directory containing specs/)`);
   }
   const byStatus = { ...ZERO_STATUSES };
@@ -30925,7 +30958,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_scan",
     {
-      description: "Scan a repository for facts and write facts/facts.json. Default path is tree-sitter for 13 built-in languages (c, cpp, javascript, typescript, python, go, java, rust, bash, php, ruby, verilog, perl); pass an extractor manifest for other languages. The result reports per-language counts plus a `skipped` map (extension \u2192 count of files no registered language covers) \u2014 check `skipped` when factCount looks unexpectedly low.",
+      description: "Scan a repository for facts and write the facts file (default `<root>/.superwagui/facts.json`). Tree-sitter by default for 13 built-in languages (c, cpp, javascript, typescript, python, go, java, rust, bash, php, ruby, verilog, perl); pass an extractor manifest for other languages. The result reports per-language counts plus a `skipped` map (extension \u2192 count of files no registered language covers) \u2014 check `skipped` when factCount looks unexpectedly low.",
       inputSchema: {
         root: external_exports.string().min(1),
         incremental: external_exports.boolean().optional(),
@@ -30976,7 +31009,7 @@ function createWaguiServer() {
       try {
         const store = openStore(args.root);
         const factsPath = args.factsPath ?? join7(store.root, "facts", "facts.json");
-        if (!existsSync7(factsPath)) {
+        if (factsAreStale(store.sourceRoot, factsPath)) {
           if (!looksLikeCodeRoot(store.sourceRoot)) {
             return text({
               denominator: 0,
@@ -31020,7 +31053,7 @@ function createWaguiServer() {
       try {
         const store = openStore(args.root);
         const factsPath = args.factsPath ?? join7(store.root, "facts", "facts.json");
-        if (!existsSync7(factsPath)) {
+        if (factsAreStale(store.sourceRoot, factsPath)) {
           if (!looksLikeCodeRoot(store.sourceRoot)) {
             return text({
               clean: 0,

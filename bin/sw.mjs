@@ -7375,8 +7375,8 @@ var require_dist = __commonJS({
 
 // packages/orchestration/src/cli.ts
 import { execFileSync } from "node:child_process";
-import { existsSync as existsSync7, readFileSync as readFileSync8, readdirSync as readdirSync4, statSync as statSync2 } from "node:fs";
-import { extname as extname2, join as join6 } from "node:path";
+import { existsSync as existsSync7, readFileSync as readFileSync8, statSync as statSync3 } from "node:fs";
+import { join as join6 } from "node:path";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -12017,9 +12017,9 @@ function extractFacts(absPath, repoRoot, spec) {
 
 // packages/spec-core/src/facts/scan.ts
 import { createHash as createHash2 } from "node:crypto";
-import { existsSync as existsSync3, mkdirSync, readdirSync, readFileSync as readFileSync3, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, mkdirSync, readdirSync, readFileSync as readFileSync3, statSync, writeFileSync } from "node:fs";
 import { dirname as dirname2, join as join3, relative as relative2 } from "node:path";
-var DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui"];
+var DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui", ".superwagui"];
 function collectFiles(dir, repoRoot, excludes, acc) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
@@ -12052,9 +12052,43 @@ function looksLikeCodeRoot(dir) {
   collectFiles(dir, dir, excludes, rels);
   return rels.some(isSupportedSource);
 }
+function newestSourceMtime(root) {
+  const excludes = new Set(DEFAULT_EXCLUDES);
+  let newest = 0;
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = join3(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!excludes.has(entry.name)) stack.push(full);
+      } else if (entry.isFile() && isSupportedSource(entry.name)) {
+        try {
+          newest = Math.max(newest, statSync(full).mtimeMs);
+        } catch {
+        }
+      }
+    }
+  }
+  return newest;
+}
+function factsAreStale(repoRoot, factsPath) {
+  if (!existsSync3(factsPath)) return true;
+  try {
+    return newestSourceMtime(repoRoot) > statSync(factsPath).mtimeMs;
+  } catch {
+    return false;
+  }
+}
 function scanRepo(opts) {
   const { repoRoot, incremental = false, excludeDirs = [] } = opts;
-  const outPath = opts.outPath ?? join3(repoRoot, "facts", "facts.json");
+  const outPath = opts.outPath ?? join3(repoRoot, ".superwagui", "facts.json");
   const excludes = /* @__PURE__ */ new Set([...DEFAULT_EXCLUDES, ...excludeDirs]);
   const cachePath = join3(dirname2(outPath), ".scan-cache.json");
   const cache = loadCache(cachePath);
@@ -12726,7 +12760,7 @@ ${body}`.toLowerCase().includes(needle)
 };
 
 // packages/spec-core/src/export/dossier.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync6, readdirSync as readdirSync3, statSync, writeFileSync as writeFileSync3 } from "node:fs";
+import { existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync6, readdirSync as readdirSync3, statSync as statSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import { join as join5, relative as relative3, resolve as resolve3 } from "node:path";
 var ZERO_STATUSES = StatusSchema.options.reduce(
   (acc, s) => ({ ...acc, [s]: 0 }),
@@ -12740,7 +12774,7 @@ function collectSpecFiles(dir) {
   const out = [];
   for (const name of readdirSync3(dir).sort()) {
     const abs = join5(dir, name);
-    if (statSync(abs).isDirectory()) {
+    if (statSync2(abs).isDirectory()) {
       if (name.startsWith("_")) continue;
       out.push(...collectSpecFiles(abs));
     } else if (name.endsWith(".md")) {
@@ -12752,7 +12786,7 @@ function collectSpecFiles(dir) {
 function loadDossierData(storeRoot) {
   const root = resolve3(storeRoot);
   const specsDir = join5(root, "specs");
-  if (!existsSync6(specsDir) || !statSync(specsDir).isDirectory()) {
+  if (!existsSync6(specsDir) || !statSync2(specsDir).isDirectory()) {
     throw new Error(`invalid store root: ${storeRoot} (expected a directory containing specs/)`);
   }
   const byStatus = { ...ZERO_STATUSES };
@@ -13591,7 +13625,7 @@ usage: sw <subcommand> [args]
                                      record a gate override (audit)
   advance <STATE>                    advance pipeline state (gates enforced)
   record design|specs|plan|review    record upstream decisions
-  scan <repo> [--out <facts.json>]   extract code facts
+  scan <repo> [--out <facts.json>]   extract code facts (default <repo>/.superwagui/facts.json)
   seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
@@ -13777,32 +13811,11 @@ function openStoreOrExit(root) {
     process.exit(1);
   }
 }
-var FACTS_SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", "dist", "build", "specs", "facts", ".wagui"]);
-var FACTS_SOURCE_EXTENSIONS = /* @__PURE__ */ new Set([".js", ".mjs", ".cjs", ".ts"]);
-function newestSourceMtime(root) {
-  let newest = 0;
-  const stack = [root];
-  while (stack.length > 0) {
-    const dir = stack.pop();
-    let entries;
-    try {
-      entries = readdirSync4(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      const full = join6(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!FACTS_SKIP_DIRS.has(entry.name)) stack.push(full);
-      } else if (entry.isFile() && FACTS_SOURCE_EXTENSIONS.has(extname2(full))) {
-        try {
-          newest = Math.max(newest, statSync2(full).mtimeMs);
-        } catch {
-        }
-      }
-    }
-  }
-  return newest;
+function defaultFactsPath(repoRoot) {
+  const current = join6(repoRoot, ".superwagui", "facts.json");
+  if (existsSync7(current)) return current;
+  const legacy = join6(repoRoot, "facts", "facts.json");
+  return existsSync7(legacy) ? legacy : current;
 }
 function runDoctor(args) {
   const { positionals, flags } = parseFlags(args);
@@ -13812,7 +13825,7 @@ function runDoctor(args) {
     process.exit(2);
   }
   const repoRoot = flags.repo ?? process.cwd();
-  const factsPath = flags.facts ?? join6(repoRoot, "facts", "facts.json");
+  const factsPath = flags.facts ?? defaultFactsPath(repoRoot);
   const lines = ["sw doctor \u2014 pipeline diagnostics"];
   let failures = 0;
   let warnings = 0;
@@ -13873,7 +13886,7 @@ function runDoctor(args) {
       const facts = loadFacts(factsPath);
       ok(`facts: ${facts.fileCount} file(s), ${facts.facts.length} fact(s), generated ${facts.generatedAt}`);
       const newestSource = newestSourceMtime(repoRoot);
-      if (newestSource > statSync2(factsPath).mtimeMs) {
+      if (newestSource > statSync3(factsPath).mtimeMs) {
         warn(`facts: source files under ${repoRoot} are newer than ${factsPath} \u2014 facts may be stale; re-run \`sw scan\``);
       }
     } catch (error) {
@@ -13895,11 +13908,21 @@ function runVerify(args) {
   const repoRoot = flags["repo"];
   const testCmd = flags["test-cmd"] ?? "pnpm test";
   const { pipeline, sessionPath } = loadSession();
+  let store;
+  let storeOpenFailure;
+  if (storeRoot) {
+    try {
+      store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
+    } catch (error) {
+      storeOpenFailure = error.message;
+    }
+  }
+  const testsCwd = repoRoot ?? store?.sourceRoot ?? process.cwd();
   const report = runVerification({
     runTests: () => {
       try {
-        execFileSync(testCmd, { shell: true, stdio: "pipe" });
-        return { passed: true, detail: `test command succeeded: ${testCmd}` };
+        execFileSync(testCmd, { shell: true, stdio: "pipe", cwd: testsCwd });
+        return { passed: true, detail: `test command succeeded: ${testCmd} (cwd ${testsCwd})` };
       } catch (e) {
         const status = e.status;
         return { passed: false, detail: `test command failed (exit ${status ?? "n/a"}): ${testCmd}` };
@@ -13912,24 +13935,17 @@ function runVerify(args) {
           detail: "no store root given \u2014 citations cannot be verified"
         };
       }
-      let store;
-      try {
-        store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
-      } catch (error) {
-        return { passed: false, detail: `store open failed: ${error.message}` };
+      if (!store) {
+        return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
-      try {
-        const nodes = store.list().map((f) => f.node);
-        const { verdicts, passRate: passRate2 } = verifyStoreSpecs(nodes, store.sourceRoot);
-        const failing = verdicts.filter((v) => v.status !== "verified");
-        return {
-          passed: failing.length === 0 && passRate2.total > 0,
-          detail: `citations verified ${passRate2.passed}/${passRate2.total}${passRate2.total === 0 ? " (store has no specs)" : ""}`,
-          failingIds: failing.map((v) => v.specId)
-        };
-      } finally {
-        store.close();
-      }
+      const nodes = store.list().map((f) => f.node);
+      const { verdicts, passRate: passRate2 } = verifyStoreSpecs(nodes, store.sourceRoot);
+      const failing = verdicts.filter((v) => v.status !== "verified");
+      return {
+        passed: failing.length === 0 && passRate2.total > 0,
+        detail: `citations verified ${passRate2.passed}/${passRate2.total}${passRate2.total === 0 ? " (store has no specs)" : ""}`,
+        failingIds: failing.map((v) => v.specId)
+      };
     },
     checkDrift: () => {
       if (!storeRoot) {
@@ -13938,36 +13954,30 @@ function runVerify(args) {
           detail: "no store root given \u2014 drift cannot be checked"
         };
       }
-      let store;
-      try {
-        store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
-      } catch (error) {
-        return { passed: false, detail: `store open failed: ${error.message}` };
+      if (!store) {
+        return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
-      try {
-        const nodes = store.list().map((f) => f.node);
-        const factsPath = join6(store.root, "facts", "facts.json");
-        if (!existsSync7(factsPath)) {
-          if (!looksLikeCodeRoot(store.sourceRoot)) {
-            return {
-              passed: false,
-              detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked \u2014 fix the store sourceRoot or provide a code repo, then re-run verify`
-            };
-          }
-          scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
+      const nodes = store.list().map((f) => f.node);
+      const factsPath = join6(store.root, "facts", "facts.json");
+      if (factsAreStale(store.sourceRoot, factsPath)) {
+        if (!looksLikeCodeRoot(store.sourceRoot)) {
+          return {
+            passed: false,
+            detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked \u2014 fix the store sourceRoot or provide a code repo, then re-run verify`
+          };
         }
-        const facts = loadFacts(factsPath).facts;
-        const drift = checkDrift(nodes, facts, store.sourceRoot);
-        return {
-          passed: drift.drift.length === 0,
-          detail: `drift: ${drift.drift.length} finding(s), ${drift.clean} clean, ${drift.unverifiableIds.length} unverifiable`,
-          driftKinds: [...new Set(drift.drift.map((d) => d.kind))]
-        };
-      } finally {
-        store.close();
+        scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
       }
+      const facts = loadFacts(factsPath).facts;
+      const drift = checkDrift(nodes, facts, store.sourceRoot);
+      return {
+        passed: drift.drift.length === 0,
+        detail: `drift: ${drift.drift.length} finding(s), ${drift.clean} clean, ${drift.unverifiableIds.length} unverifiable`,
+        driftKinds: [...new Set(drift.drift.map((d) => d.kind))]
+      };
     }
   });
+  store?.close();
   pipeline.recordVerification(report);
   pipeline.save(sessionPath);
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
@@ -14175,7 +14185,7 @@ function runScan(args) {
 `
     );
   }
-  const outPath = flags["out"] ?? join6(repoRoot, "facts", "facts.json");
+  const outPath = flags["out"] ?? join6(repoRoot, ".superwagui", "facts.json");
   let result;
   try {
     result = scanRepo({ repoRoot, outPath });

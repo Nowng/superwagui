@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -291,6 +291,10 @@ describe("wagui MCP server", () => {
       const factsPath = writeFacts(root);
       mkdirSync(join(root, "prefix"), { recursive: true });
       writeFileSync(join(root, "prefix", "cov.c"), "int cjson_parse(void) { return 0; }\n\nint cjson_alloc(void) { return 1; }\n");
+      // B-3: the handcrafted facts must be NEWER than the sources, or the
+      // handler treats them as stale and rescans over them.
+      const future = new Date(Date.now() + 5000);
+      utimesSync(factsPath, future, future);
       await call("swg_store_open", { root, create: true });
       await call("swg_spec_upsert", {
         node: {
@@ -735,5 +739,56 @@ describe("swg_spec_link validates edge type (C1 regression)", () => {
     expect(ok.ok).toBe(true);
     const a2 = await callJson("swg_spec_get", { id: "req.link-a" });
     expect(a2.edges).toEqual([{ type: "satisfies", to: "req.link-b" }]);
+  });
+});
+
+describe("swg_check_drift stale-facts rescan (B-3)", () => {
+  const setupStore = async (root: string) => {
+    writeFileSync(join(root, "widget.c"), "int widget(void) { return 1; }\n");
+    await call("swg_store_open", { root, create: true });
+    await call("swg_spec_upsert", {
+      node: {
+        ...NODE,
+        id: "req.widget",
+        status: "under_review",
+        sources: [{ path: "widget.c", startLine: 1, endLine: 1, digest: computeDigest(join(root, "widget.c"), 1, 1), certainty: "static" }],
+      },
+      by: "agent",
+    });
+  };
+
+  const makeFactsFile = (root: string) => ({
+    generatedAt: new Date().toISOString(),
+    fileCount: 1,
+    facts: [{ id: "fact:widget:1", kind: "function", name: "widget", file: "widget.c", startLine: 1, endLine: 1, digest: computeDigest(join(root, "widget.c"), 1, 1) }],
+  });
+
+  it("serves fresh facts as-is and reports clean", async () => {
+    const root = mkdtempSync(join(tmpdir(), "wagui-drift-fresh-"));
+    await setupStore(root);
+    mkdirSync(join(root, "facts"));
+    // Facts captured from the CURRENT widget.c; sources are not newer than
+    // the facts file → no rescan, digest-match → clean.
+    writeFileSync(join(root, "facts", "facts.json"), JSON.stringify(makeFactsFile(root)));
+    const res = await callJson("swg_check_drift", { root });
+    expect(res.drift).toHaveLength(0);
+    expect(res.clean).toBe(1);
+  });
+
+  it("rescans stale facts and reports the in-place edit as changed", async () => {
+    const root = mkdtempSync(join(tmpdir(), "wagui-drift-stale-"));
+    await setupStore(root);
+    mkdirSync(join(root, "facts"));
+    // Facts captured from the ORIGINAL widget.c content.
+    writeFileSync(join(root, "facts", "facts.json"), JSON.stringify(makeFactsFile(root)));
+    // In-place edit: same line count, different content. Without the B-3
+    // rescan the stale facts would still digest-match and drift would
+    // wrongly report clean.
+    writeFileSync(join(root, "widget.c"), "int widget(void) { return 2; }\n");
+    const future = new Date(Date.now() + 5000);
+    utimesSync(join(root, "widget.c"), future, future);
+    const res = await callJson("swg_check_drift", { root });
+    expect(res.drift).toHaveLength(1);
+    expect(res.drift[0].kind).toBe("changed");
   });
 });

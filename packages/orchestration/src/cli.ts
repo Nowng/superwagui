@@ -21,8 +21,8 @@
 // Loads .superwagui/session.json from the current working directory; with no
 // session file, reports a fresh IDLE pipeline.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   SpecStore,
   SpecStoreError,
@@ -30,8 +30,10 @@ import {
   checkDrift,
   computeCoverage,
   exportDossier,
+  factsAreStale,
   loadFacts,
   looksLikeCodeRoot,
+  newestSourceMtime,
   parseCandidates,
   scanRepo,
   verifyStoreSpecs,
@@ -67,7 +69,7 @@ usage: sw <subcommand> [args]
                                      record a gate override (audit)
   advance <STATE>                    advance pipeline state (gates enforced)
   record design|specs|plan|review    record upstream decisions
-  scan <repo> [--out <facts.json>]   extract code facts
+  scan <repo> [--out <facts.json>]   extract code facts (default <repo>/.superwagui/facts.json)
   seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
@@ -269,35 +271,14 @@ function openStoreOrExit(root: string): SpecStore {
 
 // ── sw doctor ──────────────────────────────────────────────────────────
 
-const FACTS_SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'specs', 'facts', '.wagui']);
-const FACTS_SOURCE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.ts']);
-
-/** Newest mtime among source files under root, or 0 when there are none. */
-function newestSourceMtime(root: string): number {
-  let newest = 0;
-  const stack = [root];
-  while (stack.length > 0) {
-    const dir = stack.pop()!;
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!FACTS_SKIP_DIRS.has(entry.name)) stack.push(full);
-      } else if (entry.isFile() && FACTS_SOURCE_EXTENSIONS.has(extname(full))) {
-        try {
-          newest = Math.max(newest, statSync(full).mtimeMs);
-        } catch {
-          // unreadable file — ignore for staleness purposes
-        }
-      }
-    }
-  }
-  return newest;
+/** Default facts location for scans run without --out (W-8): the repo's
+ *  .superwagui state directory. Falls back to the legacy facts/ location so
+ *  repos scanned before the change keep working with `sw doctor`. */
+function defaultFactsPath(repoRoot: string): string {
+  const current = join(repoRoot, '.superwagui', 'facts.json');
+  if (existsSync(current)) return current;
+  const legacy = join(repoRoot, 'facts', 'facts.json');
+  return existsSync(legacy) ? legacy : current;
 }
 
 function runDoctor(args: string[]): void {
@@ -307,7 +288,7 @@ function runDoctor(args: string[]): void {
     process.exit(2);
   }
   const repoRoot = flags.repo ?? process.cwd();
-  const factsPath = flags.facts ?? join(repoRoot, 'facts', 'facts.json');
+  const factsPath = flags.facts ?? defaultFactsPath(repoRoot);
   const lines: string[] = ['sw doctor — pipeline diagnostics'];
   let failures = 0;
   let warnings = 0;
@@ -392,11 +373,26 @@ function runVerify(args: string[]): void {
   const testCmd = flags['test-cmd'] ?? 'pnpm test';
   const { pipeline, sessionPath } = loadSession();
 
+  // Open the store once for all gates. The tests gate needs the repo root
+  // (B-2 fix: run tests in the repo, not in whatever cwd verify was invoked
+  // from); citations and drift need the store itself. A bad --store value is
+  // remembered and reported cleanly by each gate that needs it (m6).
+  let store: SpecStore | undefined;
+  let storeOpenFailure: string | undefined;
+  if (storeRoot) {
+    try {
+      store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
+    } catch (error) {
+      storeOpenFailure = (error as Error).message;
+    }
+  }
+  const testsCwd = repoRoot ?? store?.sourceRoot ?? process.cwd();
+
   const report = runVerification({
     runTests: () => {
       try {
-        execFileSync(testCmd, { shell: true, stdio: 'pipe' });
-        return { passed: true, detail: `test command succeeded: ${testCmd}` };
+        execFileSync(testCmd, { shell: true, stdio: 'pipe', cwd: testsCwd });
+        return { passed: true, detail: `test command succeeded: ${testCmd} (cwd ${testsCwd})` };
       } catch (e) {
         const status = (e as { status?: number }).status;
         return { passed: false, detail: `test command failed (exit ${status ?? 'n/a'}): ${testCmd}` };
@@ -409,28 +405,21 @@ function runVerify(args: string[]): void {
           detail: 'no store root given — citations cannot be verified',
         };
       }
-      let store: SpecStore;
-      try {
-        store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
-      } catch (error) {
+      if (!store) {
         // m6: a bad --store value fails this gate cleanly instead of
         // crashing the whole verify run with a stack trace.
-        return { passed: false, detail: `store open failed: ${(error as Error).message}` };
+        return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
-      try {
-        const nodes = store.list().map((f) => f.node);
-        const { verdicts, passRate } = verifyStoreSpecs(nodes, store.sourceRoot);
-        const failing = verdicts.filter((v) => v.status !== 'verified');
-        return {
-          passed: failing.length === 0 && passRate.total > 0,
-          detail: `citations verified ${passRate.passed}/${passRate.total}${
-            passRate.total === 0 ? ' (store has no specs)' : ''
-          }`,
-          failingIds: failing.map((v) => v.specId),
-        };
-      } finally {
-        store.close();
-      }
+      const nodes = store.list().map((f) => f.node);
+      const { verdicts, passRate } = verifyStoreSpecs(nodes, store.sourceRoot);
+      const failing = verdicts.filter((v) => v.status !== 'verified');
+      return {
+        passed: failing.length === 0 && passRate.total > 0,
+        detail: `citations verified ${passRate.passed}/${passRate.total}${
+          passRate.total === 0 ? ' (store has no specs)' : ''
+        }`,
+        failingIds: failing.map((v) => v.specId),
+      };
     },
     checkDrift: () => {
       if (!storeRoot) {
@@ -439,37 +428,34 @@ function runVerify(args: string[]): void {
           detail: 'no store root given — drift cannot be checked',
         };
       }
-      let store: SpecStore;
-      try {
-        store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
-      } catch (error) {
-        return { passed: false, detail: `store open failed: ${(error as Error).message}` };
+      if (!store) {
+        return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
-      try {
-        const nodes = store.list().map((f) => f.node);
-        const factsPath = join(store.root, 'facts', 'facts.json');
-        if (!existsSync(factsPath)) {
-          if (!looksLikeCodeRoot(store.sourceRoot)) {
-            return {
-              passed: false,
-              detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked — fix the store sourceRoot or provide a code repo, then re-run verify`,
-            };
-          }
-          scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
+      const nodes = store.list().map((f) => f.node);
+      const factsPath = join(store.root, 'facts', 'facts.json');
+      // B-3 fix: rescan when facts are missing OR stale — facts older than
+      // the newest source file make digest checks pass against outdated
+      // content (false negatives on in-place edits).
+      if (factsAreStale(store.sourceRoot, factsPath)) {
+        if (!looksLikeCodeRoot(store.sourceRoot)) {
+          return {
+            passed: false,
+            detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked — fix the store sourceRoot or provide a code repo, then re-run verify`,
+          };
         }
-        const facts = loadFacts(factsPath).facts;
-        const drift = checkDrift(nodes, facts, store.sourceRoot);
-        return {
-          passed: drift.drift.length === 0,
-          detail: `drift: ${drift.drift.length} finding(s), ${drift.clean} clean, ${drift.unverifiableIds.length} unverifiable`,
-          driftKinds: [...new Set(drift.drift.map((d) => d.kind))],
-        };
-      } finally {
-        store.close();
+        scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
       }
+      const facts = loadFacts(factsPath).facts;
+      const drift = checkDrift(nodes, facts, store.sourceRoot);
+      return {
+        passed: drift.drift.length === 0,
+        detail: `drift: ${drift.drift.length} finding(s), ${drift.clean} clean, ${drift.unverifiableIds.length} unverifiable`,
+        driftKinds: [...new Set(drift.drift.map((d) => d.kind))],
+      };
     },
   });
 
+  store?.close();
   pipeline.recordVerification(report);
   pipeline.save(sessionPath);
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
@@ -685,7 +671,7 @@ function runScan(args: string[]): void {
       `warning: ${repoRoot} does not look like a code root (no registered-language source files found)\n`,
     );
   }
-  const outPath = flags['out'] ?? join(repoRoot, 'facts', 'facts.json');
+  const outPath = flags['out'] ?? join(repoRoot, '.superwagui', 'facts.json');
   let result;
   try {
     result = scanRepo({ repoRoot, outPath });

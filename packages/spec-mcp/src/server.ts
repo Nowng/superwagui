@@ -1,5 +1,4 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
@@ -11,6 +10,7 @@ import {
   checkSourcePathPrefix,
   computeCoverage,
   exportDossier,
+  factsAreStale,
   loadFacts,
   looksLikeCodeRoot,
   parseSpecNode,
@@ -259,7 +259,7 @@ export function createWaguiServer(): McpServer {
     "swg_scan",
     {
       description:
-        "Scan a repository for facts and write facts/facts.json. Default path is tree-sitter for 13 built-in languages (c, cpp, javascript, typescript, python, go, java, rust, bash, php, ruby, verilog, perl); pass an extractor manifest for other languages. The result reports per-language counts plus a `skipped` map (extension → count of files no registered language covers) — check `skipped` when factCount looks unexpectedly low.",
+        "Scan a repository for facts and write the facts file (default `<root>/.superwagui/facts.json`). Tree-sitter by default for 13 built-in languages (c, cpp, javascript, typescript, python, go, java, rust, bash, php, ruby, verilog, perl); pass an extractor manifest for other languages. The result reports per-language counts plus a `skipped` map (extension → count of files no registered language covers) — check `skipped` when factCount looks unexpectedly low.",
       inputSchema: {
         root: z.string().min(1),
         incremental: z.boolean().optional(),
@@ -314,7 +314,9 @@ export function createWaguiServer(): McpServer {
       try {
         const store = openStore(args.root);
         const factsPath = args.factsPath ?? join(store.root, "facts", "facts.json");
-        if (!existsSync(factsPath)) {
+        // B-3: rescan when facts are missing OR stale (source files newer
+        // than the facts file) — stale facts hide in-place code edits.
+        if (factsAreStale(store.sourceRoot, factsPath)) {
           if (!looksLikeCodeRoot(store.sourceRoot)) {
             return text({
               denominator: 0,
@@ -361,7 +363,9 @@ export function createWaguiServer(): McpServer {
       try {
         const store = openStore(args.root);
         const factsPath = args.factsPath ?? join(store.root, "facts", "facts.json");
-        if (!existsSync(factsPath)) {
+        // B-3: rescan when facts are missing OR stale (source files newer
+        // than the facts file) — stale facts hide in-place code edits.
+        if (factsAreStale(store.sourceRoot, factsPath)) {
           if (!looksLikeCodeRoot(store.sourceRoot)) {
             return text({
               clean: 0,

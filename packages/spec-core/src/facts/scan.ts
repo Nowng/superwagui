@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { FactNode } from "../models/index.js";
 import { extractFacts, languagesForFile } from "./languages.js";
@@ -26,7 +26,7 @@ export type FactsFile = { generatedAt: string; fileCount: number; facts: FactNod
 
 type CacheEntry = { sha256: string; facts: FactNode[] };
 
-export const DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui"];
+export const DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui", ".superwagui"];
 
 function toPosix(path: string): string {
   return path.split("\\").join("/");
@@ -76,6 +76,48 @@ export function looksLikeCodeRoot(dir: string): boolean {
   return rels.some(isSupportedSource);
 }
 
+/** Newest mtime among scannable source files under root (DEFAULT_EXCLUDES
+ *  walk), or 0 when there are none. Unreadable files are ignored. */
+export function newestSourceMtime(root: string): number {
+  const excludes = new Set(DEFAULT_EXCLUDES);
+  let newest = 0;
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!excludes.has(entry.name)) stack.push(full);
+      } else if (entry.isFile() && isSupportedSource(entry.name)) {
+        try {
+          newest = Math.max(newest, statSync(full).mtimeMs);
+        } catch {
+          // unreadable file — ignore for staleness purposes
+        }
+      }
+    }
+  }
+  return newest;
+}
+
+/** True when factsPath is missing, or older than the newest scannable source
+ *  file under repoRoot. Callers use this to decide between serving facts as-is
+ *  and running an incremental rescan first (B-3). */
+export function factsAreStale(repoRoot: string, factsPath: string): boolean {
+  if (!existsSync(factsPath)) return true;
+  try {
+    return newestSourceMtime(repoRoot) > statSync(factsPath).mtimeMs;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Walk the repository, extract facts for every registered language, and
  * write the facts file. With `incremental: true`, unchanged files (full-file
@@ -83,7 +125,7 @@ export function looksLikeCodeRoot(dir: string): boolean {
  */
 export function scanRepo(opts: ScanOptions): ScanResult {
   const { repoRoot, incremental = false, excludeDirs = [] } = opts;
-  const outPath = opts.outPath ?? join(repoRoot, "facts", "facts.json");
+  const outPath = opts.outPath ?? join(repoRoot, ".superwagui", "facts.json");
   const excludes = new Set([...DEFAULT_EXCLUDES, ...excludeDirs]);
   const cachePath = join(dirname(outPath), ".scan-cache.json");
   const cache = loadCache(cachePath);

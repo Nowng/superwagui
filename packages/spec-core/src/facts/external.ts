@@ -122,7 +122,7 @@ export function scanWithExtractor(
     if (a.startLine !== b.startLine) return a.startLine - b.startLine;
     return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
   });
-  const outPath = opts?.outPath ?? join(repoRoot, "facts", "facts.json");
+  const outPath = opts?.outPath ?? join(repoRoot, ".superwagui", "facts.json");
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, JSON.stringify({ generatedAt: new Date().toISOString(), fileCount: files.length, facts: sorted }, null, 2));
   return { fileCount: files.length, factCount: sorted.length, outPath };

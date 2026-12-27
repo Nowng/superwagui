@@ -89,7 +89,8 @@ export function checkDrift(
       }
       // B-1: no fact covers this range (e.g. constants/config lines are not
       // indexed as facts). Fall back to the citations-gate logic: re-read the
-      // cited range and recompute its digest.
+      // cited range and recompute its digest. (Callers gate on
+      // factsAreStale first — B-3 — so digests compare against current code.)
       //   match         -> clean (content intact, just not fact-indexed)
       //   mismatch      -> changed (content at the range differs)
       //   out of bounds -> missing (the cited range no longer exists)
