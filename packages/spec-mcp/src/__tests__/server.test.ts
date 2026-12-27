@@ -34,6 +34,12 @@ const goodSource = () => ({
   certainty: "static" as const,
 });
 
+// Shared by the pipeline tool test suites (v1.1 WS3).
+const pipeRoot = () => mkdtempSync(join(tmpdir(), "wagui-mcp-pipe-"));
+const sessionFile = (root: string) => join(root, ".superwagui", "session.json");
+const readSession = (root: string) =>
+  JSON.parse(readFileSync(sessionFile(root), "utf8")) as { state: string; ctx: Record<string, unknown> };
+
 let client: Client;
 
 beforeAll(async () => {
@@ -1137,11 +1143,6 @@ describe("swg_review_supersede (v1.1 WS2)", () => {
 });
 
 describe("pipeline lifecycle tools (v1.1 WS3)", () => {
-  const pipeRoot = () => mkdtempSync(join(tmpdir(), "wagui-mcp-pipe-"));
-  const sessionFile = (root: string) => join(root, ".superwagui", "session.json");
-  const readSession = (root: string) =>
-    JSON.parse(readFileSync(sessionFile(root), "utf8")) as { state: string; ctx: Record<string, unknown> };
-
   it("reports a fresh IDLE pipeline without writing a session", async () => {
     const root = pipeRoot();
     const status = await callJson("swg_pipeline_status", { root });
@@ -1316,5 +1317,53 @@ describe("pipeline lifecycle tools (v1.1 WS3)", () => {
   it("exposes no pipeline override tool", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).filter((n) => n.includes("override"))).toEqual([]);
+  });
+});
+
+describe("per-call root resolution (v1.1 WS3/T10)", () => {
+  it("pipeline tools work on a fresh server with no prior swg_store_open", async () => {
+    // A brand-new server instance whose FIRST tool call is a pipeline tool —
+    // no store_open may be required (v1-1.ws3.per-call-resolution).
+    const server = createWaguiServer();
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const fresh = new Client({ name: "test-fresh", version: "0.0.0" });
+    await fresh.connect(clientTransport);
+    try {
+      const res = (await fresh.callTool({
+        name: "swg_pipeline_status",
+        arguments: { root: pipeRoot() },
+      })) as { isError?: boolean; content: Array<{ type: string; text?: string }> };
+      expect(res.isError).toBeUndefined();
+      expect(JSON.parse(res.content[0].text as string).state).toBe("IDLE");
+    } finally {
+      await fresh.close();
+    }
+  });
+
+  it("resolves the session per call — two roots stay independent in one process", async () => {
+    const rootA = pipeRoot();
+    const rootB = pipeRoot();
+    await call("swg_pipeline_advance", { to: "CLARIFYING", root: rootA });
+    const b = await callJson("swg_pipeline_status", { root: rootB });
+    expect(b).toEqual({ state: "IDLE", legalNext: ["CLARIFYING"], blocked: [] });
+    const a = await callJson("swg_pipeline_status", { root: rootA });
+    expect(a.state).toBe("CLARIFYING");
+    // status is read-only: root B was never written to disk.
+    expect(existsSync(sessionFile(rootB))).toBe(false);
+  });
+
+  it("defaults root to the working directory when omitted", async () => {
+    const root = pipeRoot();
+    const prev = process.cwd();
+    process.chdir(root);
+    try {
+      const status = await callJson("swg_pipeline_status", {});
+      expect(status.state).toBe("IDLE");
+      await call("swg_pipeline_advance", { to: "CLARIFYING" });
+      expect(readSession(root).state).toBe("CLARIFYING");
+    } finally {
+      process.chdir(prev);
+    }
   });
 });
