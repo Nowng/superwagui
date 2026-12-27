@@ -10,6 +10,7 @@
     "workflow"
   ],
   "pi": {
+    "mcp": "./mcp.json",
     "extensions": [
       "./extensions/pi/index.ts"
     ],
@@ -32,6 +33,7 @@
     "bin/",
     "extensions/",
     "packages/skills/",
+    "mcp.json",
     "README.md",
     "docs/"
   ],

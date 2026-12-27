@@ -109,7 +109,8 @@ Phase 4 deliverables:
 
 ```sh
 # Option 1: install from GitHub (the supported way — clones the repo and registers
-# the pi-package manifest: extension + sw-* skills + the `pi sw` CLI entry)
+# the pi-package manifest: extension + sw-* skills + the `pi sw` CLI entry +
+# the swg_* MCP server)
 pi install git:github.com/Nowng/superwagui
 
 # Option 2: install from a local checkout (same manifest, referenced in place)
@@ -124,6 +125,19 @@ dependencies; rebuild with `pnpm build:bundle` — see `CONTRIBUTING.md`). Nativ
 extras (tree-sitter grammars for `sw scan`, better-sqlite3 for the index) are
 optional: without them the affected subcommands fail with a descriptive hint
 instead of crashing.
+
+The MCP server is the committed bundle `bin/spec-mcp.mjs` (zero npm
+dependencies, same `pnpm build:bundle` build). The root `mcp.json` is declared
+through the package manifest (`pi.mcp`), so **pi-mcp-adapter** starts it
+automatically in every session that has this package installed; its 16 tools
+appear as `mcp__superwagui__spec__swg_*`. Two caveats:
+
+- The command path in `mcp.json` is pinned to the default install location
+  (`~/.pi/agent/git/github.com/Nowng/superwagui/`). Installing via `npm:` or a
+  custom `PI_CODING_AGENT_DIR` requires editing the path in the installed copy.
+- Plain pi (built-in MCP, no pi-mcp-adapter) does not read package manifests for
+  MCP servers: add the server to `~/.pi/agent/mcp.json` manually instead
+  (`pi mcp add spec -- ~/.pi/agent/git/github.com/Nowng/superwagui/bin/spec-mcp.mjs`).
 
 Verify: at the start of a new session you should see the `superwagui:using-superwagui bootstrap` marker injected; or run `node scripts/phase4-demo.mjs` to confirm the full flow; use `pi sw status` to observe state.
 

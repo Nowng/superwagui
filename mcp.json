@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "spec": {
+      "command": "~/.pi/agent/git/github.com/Nowng/superwagui/bin/spec-mcp.mjs"
+    }
+  }
+}
