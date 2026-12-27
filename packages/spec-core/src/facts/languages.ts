@@ -11,10 +11,15 @@ const require_ = createRequire(import.meta.url);
 // The bundled CLI (bin/sw.mjs) lives outside packages/spec-core, so a plain
 // createRequire(import.meta.url) cannot see the grammar packages in a source
 // checkout. Probe that location too; the first base that resolves wins.
+// The base must end in a FILENAME (package.json): createRequire applies
+// dirname() semantics, so a bare directory path would resolve from the
+// PARENT directory and miss <root>/packages/spec-core/node_modules.
 const nativeRequireBases: NodeRequire[] = [require_];
 try {
   nativeRequireBases.push(
-    createRequire(resolve(dirname(fileURLToPath(import.meta.url)), "../packages/spec-core")),
+    createRequire(
+      resolve(dirname(fileURLToPath(import.meta.url)), "../packages/spec-core", "package.json"),
+    ),
   );
 } catch {
   // Exotic module URL: keep the primary base only.

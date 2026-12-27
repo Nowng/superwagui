@@ -11738,7 +11738,9 @@ var require_ = createRequire(import.meta.url);
 var nativeRequireBases = [require_];
 try {
   nativeRequireBases.push(
-    createRequire(resolve(dirname(fileURLToPath(import.meta.url)), "../packages/spec-core"))
+    createRequire(
+      resolve(dirname(fileURLToPath(import.meta.url)), "../packages/spec-core", "package.json")
+    )
   );
 } catch {
 }
