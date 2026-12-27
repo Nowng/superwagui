@@ -7374,7 +7374,6 @@ var require_dist = __commonJS({
 });
 
 // packages/orchestration/src/cli.ts
-import { execFileSync } from "node:child_process";
 import { existsSync as existsSync7, readFileSync as readFileSync8, statSync as statSync3 } from "node:fs";
 import { join as join7 } from "node:path";
 
@@ -13542,6 +13541,160 @@ var Pipeline = class _Pipeline {
 import { join as join6 } from "node:path";
 var SESSION_RELATIVE = join6(".superwagui", "session.json");
 
+// packages/app-service/src/spec-service.ts
+import { execFileSync } from "node:child_process";
+var SpecService = class {
+  opts;
+  storeInstance;
+  constructor(opts = {}) {
+    this.opts = opts;
+  }
+  /** The store — provided one, or lazily opened from root/sourceRoot. */
+  get store() {
+    if (!this.storeInstance) {
+      if (!this.opts.store) {
+        if (!this.opts.root) {
+          throw new SpecStoreError("SpecService needs a store, or a root to open", "invalid");
+        }
+        this.storeInstance = SpecStore.open(
+          this.opts.root,
+          this.opts.sourceRoot ? { sourceRoot: this.opts.sourceRoot } : {}
+        );
+      } else {
+        this.storeInstance = this.opts.store;
+      }
+    }
+    return this.storeInstance;
+  }
+  /** The code root the store's facts and drift checks anchor to. */
+  get sourceRoot() {
+    return this.store.sourceRoot;
+  }
+  /** Close the store — only one this service opened itself. */
+  close() {
+    if (!this.opts.store && this.storeInstance) this.storeInstance.close();
+    this.storeInstance = void 0;
+  }
+  // ── store operations ──────────────────────────────────────────────
+  list() {
+    return this.store.list();
+  }
+  nodes() {
+    return this.store.list().map((file) => file.node);
+  }
+  get(id) {
+    return this.store.get(id);
+  }
+  query(filter = {}) {
+    return this.store.query(filter);
+  }
+  search(text, limit) {
+    return this.store.search(text, limit);
+  }
+  upsert(node, opts = {}) {
+    return this.store.upsert(node, opts);
+  }
+  bulkUpsert(nodes, opts = {}) {
+    let created = 0;
+    for (const node of nodes) if (this.store.upsert(node, opts).created) created++;
+    return { created, total: nodes.length };
+  }
+  transition(id, to, opts = {}) {
+    return this.store.transition(id, to, opts);
+  }
+  /** Review-queue convenience: accept a spec (under_review → confirmed). */
+  confirm(id, opts = {}) {
+    return this.store.transition(id, "confirmed", opts);
+  }
+  /** Review-queue convenience: bounce a spec back to the unknown pool. */
+  reject(id, opts) {
+    return this.store.transition(id, "unknown", opts);
+  }
+  link(id, edge) {
+    return this.store.link(id, edge);
+  }
+  unlink(id, edge) {
+    return this.store.unlink(id, edge);
+  }
+  note(id, entry) {
+    return this.store.note(id, entry);
+  }
+  counts() {
+    return this.store.counts();
+  }
+  // ── facts: W-9 resolution + WS0 hint + B-3 stale auto-rescan ──────
+  /** W-9: an explicit path wins; the default lives under the source root. */
+  resolveFactsPath(sourceRoot, explicit) {
+    return explicit ?? defaultFactsPath(sourceRoot);
+  }
+  /** WS0: hint text when only the legacy facts/facts.json exists (null otherwise). */
+  migrationHint(sourceRoot, scanSuggestion = "swg_scan") {
+    return factsMigrationHint(sourceRoot, scanSuggestion);
+  }
+  /** Scan a code root into its facts file (default path unless outPath given). */
+  scan(opts) {
+    return scanRepo({
+      repoRoot: opts.sourceRoot,
+      outPath: this.resolveFactsPath(opts.sourceRoot, opts.outPath),
+      ...opts.incremental !== void 0 ? { incremental: opts.incremental } : {}
+    });
+  }
+  /**
+   * The canonical facts sequence shared by every surface: resolve the path
+   * (W-9), compute the migration hint (WS0), and — when the facts are
+   * missing or stale (B-3) — auto-rescan unless the sourceRoot does not
+   * look like a code repo (then facts come back null + skippedNotCodeRoot).
+   * Surfaces decide what to print when a hint is present: the MCP handlers
+   * surface it instead of computing; the CLI warns and continues.
+   */
+  resolveFacts(opts) {
+    const factsPath = this.resolveFactsPath(opts.sourceRoot, opts.factsPath);
+    const migrationHint = opts.factsPath ? null : this.migrationHint(opts.sourceRoot, opts.scanSuggestion);
+    if (factsAreStale(opts.sourceRoot, factsPath)) {
+      if (!looksLikeCodeRoot(opts.sourceRoot)) {
+        return { factsPath, facts: null, rescanned: false, migrationHint, skippedNotCodeRoot: true };
+      }
+      scanRepo({ repoRoot: opts.sourceRoot, outPath: factsPath, incremental: true });
+      return { factsPath, facts: loadFacts(factsPath).facts, rescanned: true, migrationHint, skippedNotCodeRoot: false };
+    }
+    return { factsPath, facts: loadFacts(factsPath).facts, rescanned: false, migrationHint, skippedNotCodeRoot: false };
+  }
+  // ── verify gates (VerificationDeps shapes) ───────────────────────
+  testsGate(testCmd, cwd) {
+    try {
+      execFileSync(testCmd, { shell: true, stdio: "pipe", cwd });
+      return { passed: true, detail: `test command succeeded: ${testCmd} (cwd ${cwd})` };
+    } catch (e) {
+      const status = e.status;
+      return { passed: false, detail: `test command failed (exit ${status ?? "n/a"}): ${testCmd}` };
+    }
+  }
+  citationsGate() {
+    const { verdicts, passRate: passRate2 } = verifyStoreSpecs(this.nodes(), this.sourceRoot);
+    const failing = verdicts.filter((v) => v.status !== "verified");
+    return {
+      passed: failing.length === 0 && passRate2.total > 0,
+      detail: `citations verified ${passRate2.passed}/${passRate2.total}${passRate2.total === 0 ? " (store has no specs)" : ""}`,
+      failingIds: failing.map((v) => v.specId)
+    };
+  }
+  /**
+   * Drift gate: resolves facts (W-9/B-3) then runs checkDrift. The report
+   * is null when the auto-scan was skipped (sourceRoot not a code repo) —
+   * the surface prints its own not-a-code-root message in that case.
+   */
+  driftGate(opts = {}) {
+    const sourceRoot = opts.sourceRoot ?? this.sourceRoot;
+    const resolution = this.resolveFacts({
+      sourceRoot,
+      ...opts.factsPath ? { factsPath: opts.factsPath } : {},
+      ...opts.scanSuggestion ? { scanSuggestion: opts.scanSuggestion } : {}
+    });
+    const report = resolution.facts === null ? null : checkDrift(this.nodes(), resolution.facts, sourceRoot);
+    return { report, resolution };
+  }
+};
+
 // packages/orchestration/src/reverse-seed.ts
 function firstSentence(statement) {
   const trimmed = statement.trim();
@@ -13930,16 +14083,10 @@ function runVerify(args) {
     }
   }
   const testsCwd = repoRoot ?? store?.sourceRoot ?? process.cwd();
+  const service = new SpecService(store ? { store } : {});
   const report = runVerification({
-    runTests: () => {
-      try {
-        execFileSync(testCmd, { shell: true, stdio: "pipe", cwd: testsCwd });
-        return { passed: true, detail: `test command succeeded: ${testCmd} (cwd ${testsCwd})` };
-      } catch (e) {
-        const status = e.status;
-        return { passed: false, detail: `test command failed (exit ${status ?? "n/a"}): ${testCmd}` };
-      }
-    },
+    // v1.1 WS1/T5: the tests gate itself lives in SpecService.
+    runTests: () => service.testsGate(testCmd, testsCwd),
     verifyCitations: () => {
       if (!storeRoot) {
         return {
@@ -13950,14 +14097,7 @@ function runVerify(args) {
       if (!store) {
         return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
-      const nodes = store.list().map((f) => f.node);
-      const { verdicts, passRate: passRate2 } = verifyStoreSpecs(nodes, store.sourceRoot);
-      const failing = verdicts.filter((v) => v.status !== "verified");
-      return {
-        passed: failing.length === 0 && passRate2.total > 0,
-        detail: `citations verified ${passRate2.passed}/${passRate2.total}${passRate2.total === 0 ? " (store has no specs)" : ""}`,
-        failingIds: failing.map((v) => v.specId)
-      };
+      return service.citationsGate();
     },
     checkDrift: () => {
       if (!storeRoot) {
@@ -13969,29 +14109,22 @@ function runVerify(args) {
       if (!store) {
         return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
-      const nodes = store.list().map((f) => f.node);
-      const explicitFacts = flags["facts"];
-      const factsPath = explicitFacts ? explicitFacts : defaultFactsPath(store.sourceRoot);
-      if (!explicitFacts) {
-        const hint = factsMigrationHint(store.sourceRoot, `\`sw scan ${store.sourceRoot}\``);
-        if (hint) process.stderr.write(`warning: ${hint}
+      const hint = flags["facts"] ? null : service.migrationHint(store.sourceRoot, `\`sw scan ${store.sourceRoot}\``);
+      if (hint) process.stderr.write(`warning: ${hint}
 `);
+      const { report: report2 } = service.driftGate({
+        ...flags["facts"] ? { factsPath: flags["facts"] } : {}
+      });
+      if (!report2) {
+        return {
+          passed: false,
+          detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked \u2014 fix the store sourceRoot or provide a code repo, then re-run verify`
+        };
       }
-      if (factsAreStale(store.sourceRoot, factsPath)) {
-        if (!looksLikeCodeRoot(store.sourceRoot)) {
-          return {
-            passed: false,
-            detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked \u2014 fix the store sourceRoot or provide a code repo, then re-run verify`
-          };
-        }
-        scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
-      }
-      const facts = loadFacts(factsPath).facts;
-      const drift = checkDrift(nodes, facts, store.sourceRoot);
       return {
-        passed: drift.drift.length === 0,
-        detail: `drift: ${drift.drift.length} finding(s), ${drift.clean} clean, ${drift.unverifiableIds.length} unverifiable`,
-        driftKinds: [...new Set(drift.drift.map((d) => d.kind))]
+        passed: report2.drift.length === 0,
+        detail: `drift: ${report2.drift.length} finding(s), ${report2.clean} clean, ${report2.unverifiableIds.length} unverifiable`,
+        driftKinds: [...new Set(report2.drift.map((d) => d.kind))]
       };
     }
   });
@@ -14203,10 +14336,12 @@ function runScan(args) {
 `
     );
   }
-  const outPath = flags["out"] ?? defaultFactsPath(repoRoot);
   let result;
   try {
-    result = scanRepo({ repoRoot, outPath });
+    result = new SpecService({}).scan({
+      sourceRoot: repoRoot,
+      ...flags["out"] ? { outPath: flags["out"] } : {}
+    });
   } catch (error) {
     process.stderr.write(`scan failed: ${error.message}
 `);
@@ -14338,6 +14473,7 @@ function runReview(args) {
 `);
     process.exit(1);
   }
+  const service = new SpecService({ store });
   if (action === "list") {
     const status = flags["status"] ?? "under_review";
     if (!StatusSchema.safeParse(status).success) {
@@ -14350,14 +14486,14 @@ function runReview(args) {
       process.stderr.write("--limit must be a positive integer\n");
       process.exit(2);
     }
-    const rows = store.list().filter((f) => f.node.status === status).sort((a, b) => a.node.id.localeCompare(b.node.id)).slice(0, limit);
+    const rows = service.nodes().filter((n) => n.status === status).sort((a, b) => a.id.localeCompare(b.id)).slice(0, limit);
     if (rows.length === 0) {
       process.stdout.write(`review queue empty (status=${status})
 `);
       return;
     }
-    for (const f of rows) {
-      process.stdout.write(`${f.node.id}	${f.node.status}	${f.node.title}
+    for (const n of rows) {
+      process.stdout.write(`${n.id}	${n.status}	${n.title}
 `);
     }
     process.stdout.write(`${rows.length} spec(s) in review queue (status=${status})
@@ -14382,7 +14518,7 @@ function runReview(args) {
   }
   const to = action === "confirm" ? "confirmed" : "unknown";
   try {
-    store.transition(id, to, { by, ...note ? { note } : {} });
+    service.transition(id, to, { by, ...note ? { note } : {} });
   } catch (error) {
     if (error instanceof SpecStoreError && error.code === "not_found") {
       process.stdout.write(`unknown spec: ${id}
@@ -14424,22 +14560,36 @@ function runCoverage(args) {
 `);
     process.exit(1);
   }
+  const service = new SpecService({ store });
   const factsRoot = flags["repo"] ?? store.sourceRoot;
-  const factsPath = flags["facts"] ?? defaultFactsPath(factsRoot);
-  if (!flags["facts"]) {
-    const hint = factsMigrationHint(factsRoot, `\`sw scan ${factsRoot}\``);
-    if (hint) process.stderr.write(`warning: ${hint}
+  if (flags["facts"] && !existsSync7(flags["facts"])) {
+    process.stderr.write(`coverage failed: facts file not found: ${flags["facts"]}
 `);
+    process.exit(1);
   }
   let facts;
   try {
-    facts = loadFacts(factsPath);
+    const resolution = service.resolveFacts({
+      sourceRoot: factsRoot,
+      ...flags["facts"] ? { factsPath: flags["facts"] } : {},
+      scanSuggestion: `\`sw scan ${factsRoot}\``
+    });
+    if (resolution.migrationHint) process.stderr.write(`warning: ${resolution.migrationHint}
+`);
+    if (resolution.facts === null) {
+      process.stderr.write(
+        `coverage failed: no facts at ${resolution.factsPath} \u2014 the source root does not look like a code repo
+`
+      );
+      process.exit(1);
+    }
+    facts = resolution.facts;
   } catch (error) {
     process.stderr.write(`coverage failed: ${error.message}
 `);
     process.exit(1);
   }
-  const report = computeCoverage(facts.facts, store.list().map((f) => f.node), {
+  const report = computeCoverage(facts, service.nodes(), {
     ...flags["module"] !== void 0 ? { module: flags["module"] } : {},
     ...kind !== void 0 ? { kind } : {}
   });

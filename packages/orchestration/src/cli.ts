@@ -34,7 +34,6 @@ import {
   looksLikeCodeRoot,
   newestSourceMtime,
   parseCandidates,
-  scanRepo,
 } from '@superwagui/spec-core';
 import {
   GATES,
@@ -704,10 +703,14 @@ function runScan(args: string[]): void {
       `warning: ${repoRoot} does not look like a code root (no registered-language source files found)\n`,
     );
   }
-  const outPath = flags['out'] ?? defaultFactsPath(repoRoot);
+  // v1.1 WS1/T6: the shared SpecService owns the scan invocation and facts
+  // path resolution; this command keeps parsing, warnings, and formatting.
   let result;
   try {
-    result = scanRepo({ repoRoot, outPath });
+    result = new SpecService({}).scan({
+      sourceRoot: repoRoot,
+      ...(flags['out'] ? { outPath: flags['out'] } : {}),
+    });
   } catch (error) {
     process.stderr.write(`scan failed: ${(error as Error).message}\n`);
     process.exit(1);
@@ -838,6 +841,9 @@ function runReview(args: string[]): void {
     process.stderr.write(`${(error as Error).message}\n`);
     process.exit(1);
   }
+  // v1.1 WS1/T6: business calls go through the shared service; this command
+  // keeps parsing, exit codes, and stdout formatting.
+  const service = new SpecService({ store });
   if (action === 'list') {
     const status = flags['status'] ?? 'under_review';
     if (!StatusSchema.safeParse(status).success) {
@@ -849,17 +855,17 @@ function runReview(args: string[]): void {
       process.stderr.write('--limit must be a positive integer\n');
       process.exit(2);
     }
-    const rows = store
-      .list()
-      .filter((f) => f.node.status === status)
-      .sort((a, b) => a.node.id.localeCompare(b.node.id))
+    const rows = service
+      .nodes()
+      .filter((n) => n.status === status)
+      .sort((a, b) => a.id.localeCompare(b.id))
       .slice(0, limit);
     if (rows.length === 0) {
       process.stdout.write(`review queue empty (status=${status})\n`);
       return;
     }
-    for (const f of rows) {
-      process.stdout.write(`${f.node.id}\t${f.node.status}\t${f.node.title}\n`);
+    for (const n of rows) {
+      process.stdout.write(`${n.id}\t${n.status}\t${n.title}\n`);
     }
     process.stdout.write(`${rows.length} spec(s) in review queue (status=${status})\n`);
     return;
@@ -881,7 +887,7 @@ function runReview(args: string[]): void {
   }
   const to = action === 'confirm' ? ('confirmed' as const) : ('unknown' as const);
   try {
-    store.transition(id, to, { by, ...(note ? { note } : {}) });
+    service.transition(id, to, { by, ...(note ? { note } : {}) });
   } catch (error) {
     if (error instanceof SpecStoreError && error.code === 'not_found') {
       process.stdout.write(`unknown spec: ${id}\n`);
@@ -924,21 +930,36 @@ function runCoverage(args: string[]): void {
     process.stderr.write(`${(error as Error).message}\n`);
     process.exit(1);
   }
+  // v1.1 WS1/T6: the shared service owns the facts sequence (WS0 migration
+  // hint, B-3 stale auto-rescan). An explicit --facts keeps the pre-service
+  // contract: a missing file is a loud failure, never a silent rescan.
+  const service = new SpecService({ store });
   const factsRoot = flags['repo'] ?? store.sourceRoot;
-  const factsPath = flags['facts'] ?? defaultFactsPath(factsRoot);
-  // v1.1 WS0: surface a migration hint when only the legacy facts file exists.
-  if (!flags['facts']) {
-    const hint = factsMigrationHint(factsRoot, `\`sw scan ${factsRoot}\``);
-    if (hint) process.stderr.write(`warning: ${hint}\n`);
+  if (flags['facts'] && !existsSync(flags['facts'])) {
+    process.stderr.write(`coverage failed: facts file not found: ${flags['facts']}\n`);
+    process.exit(1);
   }
   let facts;
   try {
-    facts = loadFacts(factsPath);
+    const resolution = service.resolveFacts({
+      sourceRoot: factsRoot,
+      ...(flags['facts'] ? { factsPath: flags['facts'] } : {}),
+      scanSuggestion: `\`sw scan ${factsRoot}\``,
+    });
+    // v1.1 WS0: surface a migration hint when only the legacy facts file exists.
+    if (resolution.migrationHint) process.stderr.write(`warning: ${resolution.migrationHint}\n`);
+    if (resolution.facts === null) {
+      process.stderr.write(
+        `coverage failed: no facts at ${resolution.factsPath} — the source root does not look like a code repo\n`,
+      );
+      process.exit(1);
+    }
+    facts = resolution.facts;
   } catch (error) {
     process.stderr.write(`coverage failed: ${(error as Error).message}\n`);
     process.exit(1);
   }
-  const report = computeCoverage(facts.facts, store.list().map((f) => f.node), {
+  const report = computeCoverage(facts, service.nodes(), {
     ...(flags['module'] !== undefined ? { module: flags['module'] } : {}),
     ...(kind !== undefined ? { kind: kind as (typeof COVERAGE_KINDS)[number] } : {}),
   });

@@ -10,7 +10,6 @@ import {
   exportDossier,
   parseSpecNode,
   sampleForReview,
-  scanRepo,
   scanWithExtractor,
   verifyStoreSpecs,
   type SpecNode,
@@ -25,6 +24,12 @@ let current: SpecStore | null = null;
 function resolveStore(): SpecStore {
   if (!current) throw new Error("call swg_store_open first");
   return current;
+}
+
+function currentService(): SpecService {
+  // v1.1 WS1/T6: business calls go through the shared SpecService; store
+  // lifecycle (cache, swg_store_open) stays at the surface.
+  return new SpecService({ store: resolveStore() });
 }
 
 function openStore(root: string): SpecStore {
@@ -56,7 +61,9 @@ function fail(error: unknown) {
 
 /**
  * Build the wagui MCP server with the 16 swg_ tools.
- * Thin handlers only: every validation and business rule lives in @superwagui/spec-core.
+ * Thin handlers only: validation and business rules live in
+ * @superwagui/spec-core and the shared @superwagui/app-service SpecService
+ * (v1.1 WS1); handlers keep zod schemas and MCP response shaping.
  */
 export function createWaguiServer(): McpServer {
   const server = new McpServer({ name: "superwagui", version: "0.1.0" });
@@ -100,7 +107,7 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        const node = resolveStore().get(args.id);
+        const node = currentService().get(args.id);
         if (!node) throw new SpecStoreError(`spec not found: ${args.id}`, "not_found");
         return text(node);
       } catch (error) {
@@ -123,7 +130,7 @@ export function createWaguiServer(): McpServer {
     (args) => {
       try {
         return text(
-          resolveStore().query({
+          currentService().query({
             ...(args.status ? { status: args.status as Status[] } : {}),
             ...(args.type ? { type: args.type as SpecNode["type"][] } : {}),
             ...(args.nature ? { nature: args.nature as SpecNode["nature"][] } : {}),
@@ -144,7 +151,7 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        return text(resolveStore().search(args.query, args.limit ?? 50));
+        return text(currentService().search(args.query, args.limit ?? 50));
       } catch (error) {
         return fail(error);
       }
@@ -168,7 +175,7 @@ export function createWaguiServer(): McpServer {
       try {
         const node = parseSpecNode(args.node);
         return text(
-          resolveStore().upsert(node, {
+          currentService().upsert(node, {
             ...(args.body !== undefined ? { body: args.body } : {}),
             ...(args.by !== undefined ? { by: args.by } : {}),
             ...(args.note !== undefined ? { note: args.note } : {}),
@@ -188,7 +195,7 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        resolveStore().transition(args.id, args.to as Status, {
+        currentService().transition(args.id, args.to as Status, {
           ...(args.by !== undefined ? { by: args.by } : {}),
           ...(args.note !== undefined ? { note: args.note } : {}),
         });
@@ -211,7 +218,7 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        const store = resolveStore();
+        const service = currentService();
         // Defense in depth: the schema rejects unknown edge types, and the
         // handler guard keeps a bypassed call from persisting an edge that
         // would make the store unreadable on the next load (C1 fix).
@@ -223,8 +230,8 @@ export function createWaguiServer(): McpServer {
           );
         }
         const edge = { type: edgeType.data, to: args.edge.to };
-        if (args.remove) store.unlink(args.id, edge);
-        else store.link(args.id, edge);
+        if (args.remove) service.unlink(args.id, edge);
+        else service.link(args.id, edge);
         return text({ ok: true });
       } catch (error) {
         return fail(error);
@@ -240,7 +247,7 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        resolveStore().note(args.id, {
+        currentService().note(args.id, {
           ...(args.by !== undefined ? { by: args.by } : {}),
           note: args.note,
         });
@@ -281,9 +288,11 @@ export function createWaguiServer(): McpServer {
             ),
           );
         }
+        // v1.1 WS1/T6: scan lives in the shared service (facts path
+        // resolution included); the extractor branch stays surface-local.
         return text(
-          scanRepo({
-            repoRoot: args.root,
+          new SpecService({}).scan({
+            sourceRoot: args.root,
             ...(args.incremental !== undefined ? { incremental: args.incremental } : {}),
             ...(args.outPath ? { outPath: args.outPath } : {}),
           }),
@@ -332,7 +341,7 @@ export function createWaguiServer(): McpServer {
           });
         }
         const facts = resolution.facts;
-        const nodes = store.list().map((file) => file.node);
+        const nodes = service.nodes();
         const report = computeCoverage(facts, nodes, {
           ...(args.module !== undefined ? { module: args.module } : {}),
           ...(args.kind !== undefined ? { kind: args.kind } : {}),
@@ -387,7 +396,7 @@ export function createWaguiServer(): McpServer {
         if (report.drift.length > 0 && report.drift.every((d) => d.kind === "missing")) {
           const mismatch = checkSourcePathPrefix(
             (resolution.facts ?? []).map((f) => f.file),
-            store.list().map((file) => file.node).flatMap((n) => n.sources.map((s) => s.path)),
+            service.nodes().flatMap((n) => n.sources.map((s) => s.path)),
           );
           if (mismatch) return text({ ...report, warning: mismatch });
         }
@@ -406,12 +415,12 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        const store = openStore(args.root);
-        const nodes = store.list().map((file) => file.node);
+        const service = new SpecService({ store: openStore(args.root) });
+        const nodes = service.nodes();
         return text({
-          counts: store.counts(),
+          counts: service.counts(),
           unknownIds: nodes.filter((n) => n.status === "unknown").map((n) => n.id),
-          passRate: verifyStoreSpecs(nodes, store.sourceRoot).passRate,
+          passRate: verifyStoreSpecs(nodes, service.sourceRoot).passRate,
         });
       } catch (error) {
         return fail(error);
@@ -435,12 +444,12 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        const store = openStore(args.root);
-        const allNodes = store.list().map((file) => file.node);
+        const service = new SpecService({ store: openStore(args.root) });
+        const allNodes = service.nodes();
         if (args.ids) {
           // Explicit ids: resolve each via the store; unknown ids fail loudly.
           const nodes = args.ids.map((id) => {
-            const node = store.get(id);
+            const node = service.get(id);
             if (!node)
               throw new SpecStoreError(
                 `unknown spec: ${id} (not in store; check root/sourceRoot or swg_spec_search)`,
@@ -448,7 +457,7 @@ export function createWaguiServer(): McpServer {
               );
             return node;
           });
-          const report = verifyStoreSpecs(nodes, store.sourceRoot);
+          const report = verifyStoreSpecs(nodes, service.sourceRoot);
           return text({ ids: args.ids, verdicts: report.verdicts, passRate: report.passRate });
         }
         if (args.sample) {
@@ -458,11 +467,11 @@ export function createWaguiServer(): McpServer {
           });
           const idSet = new Set(sample.ids);
           const nodes = allNodes.filter((node) => idSet.has(node.id));
-          const report = verifyStoreSpecs(nodes, store.sourceRoot);
+          const report = verifyStoreSpecs(nodes, service.sourceRoot);
           return text({ ids: sample.ids, seed: sample.seed, verdicts: report.verdicts, passRate: report.passRate });
         }
         // Full mode: response shape unchanged for backward compatibility.
-        return text(verifyStoreSpecs(allNodes, store.sourceRoot));
+        return text(verifyStoreSpecs(allNodes, service.sourceRoot));
       } catch (error) {
         return fail(error);
       }
@@ -516,8 +525,8 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        const store = openStore(args.root);
-        const allNodes = store.list().map((file) => file.node);
+        const service = new SpecService({ store: openStore(args.root) });
+        const allNodes = service.nodes();
         
         // Filter by status (default: under_review)
         const statuses = args.status ?? ["under_review"];
@@ -572,18 +581,18 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        const store = openStore(args.root);
-        const node = store.get(args.specId);
+        const service = new SpecService({ store: openStore(args.root) });
+        const node = service.get(args.specId);
         if (!node) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
 
         if (args.decision === "reject" && !args.note) {
           throw new SpecStoreError("reject requires a note with the reason", "invalid");
         }
 
-        // confirm -> confirmed (store.transition enforces the verified-source gate);
+        // confirm -> confirmed (transition enforces the verified-source gate);
         // reject -> unknown (rework pool), never a silent delete.
         const newStatus = args.decision === "confirm" ? "confirmed" : "unknown";
-        store.transition(args.specId, newStatus, {
+        service.transition(args.specId, newStatus, {
           by: args.reviewer,
           note: args.note ?? `review ${args.decision}`,
         });

@@ -30752,12 +30752,173 @@ function exportDossier(storeRoot, opts = {}) {
   return { data, outputs };
 }
 
+// packages/app-service/src/pipeline-service.ts
+import { join as join7 } from "node:path";
+var SESSION_RELATIVE = join7(".superwagui", "session.json");
+
+// packages/app-service/src/spec-service.ts
+import { execFileSync } from "node:child_process";
+var SpecService = class {
+  opts;
+  storeInstance;
+  constructor(opts = {}) {
+    this.opts = opts;
+  }
+  /** The store — provided one, or lazily opened from root/sourceRoot. */
+  get store() {
+    if (!this.storeInstance) {
+      if (!this.opts.store) {
+        if (!this.opts.root) {
+          throw new SpecStoreError("SpecService needs a store, or a root to open", "invalid");
+        }
+        this.storeInstance = SpecStore.open(
+          this.opts.root,
+          this.opts.sourceRoot ? { sourceRoot: this.opts.sourceRoot } : {}
+        );
+      } else {
+        this.storeInstance = this.opts.store;
+      }
+    }
+    return this.storeInstance;
+  }
+  /** The code root the store's facts and drift checks anchor to. */
+  get sourceRoot() {
+    return this.store.sourceRoot;
+  }
+  /** Close the store — only one this service opened itself. */
+  close() {
+    if (!this.opts.store && this.storeInstance) this.storeInstance.close();
+    this.storeInstance = void 0;
+  }
+  // ── store operations ──────────────────────────────────────────────
+  list() {
+    return this.store.list();
+  }
+  nodes() {
+    return this.store.list().map((file) => file.node);
+  }
+  get(id) {
+    return this.store.get(id);
+  }
+  query(filter = {}) {
+    return this.store.query(filter);
+  }
+  search(text2, limit) {
+    return this.store.search(text2, limit);
+  }
+  upsert(node, opts = {}) {
+    return this.store.upsert(node, opts);
+  }
+  bulkUpsert(nodes, opts = {}) {
+    let created = 0;
+    for (const node of nodes) if (this.store.upsert(node, opts).created) created++;
+    return { created, total: nodes.length };
+  }
+  transition(id, to, opts = {}) {
+    return this.store.transition(id, to, opts);
+  }
+  /** Review-queue convenience: accept a spec (under_review → confirmed). */
+  confirm(id, opts = {}) {
+    return this.store.transition(id, "confirmed", opts);
+  }
+  /** Review-queue convenience: bounce a spec back to the unknown pool. */
+  reject(id, opts) {
+    return this.store.transition(id, "unknown", opts);
+  }
+  link(id, edge) {
+    return this.store.link(id, edge);
+  }
+  unlink(id, edge) {
+    return this.store.unlink(id, edge);
+  }
+  note(id, entry) {
+    return this.store.note(id, entry);
+  }
+  counts() {
+    return this.store.counts();
+  }
+  // ── facts: W-9 resolution + WS0 hint + B-3 stale auto-rescan ──────
+  /** W-9: an explicit path wins; the default lives under the source root. */
+  resolveFactsPath(sourceRoot, explicit) {
+    return explicit ?? defaultFactsPath(sourceRoot);
+  }
+  /** WS0: hint text when only the legacy facts/facts.json exists (null otherwise). */
+  migrationHint(sourceRoot, scanSuggestion = "swg_scan") {
+    return factsMigrationHint(sourceRoot, scanSuggestion);
+  }
+  /** Scan a code root into its facts file (default path unless outPath given). */
+  scan(opts) {
+    return scanRepo({
+      repoRoot: opts.sourceRoot,
+      outPath: this.resolveFactsPath(opts.sourceRoot, opts.outPath),
+      ...opts.incremental !== void 0 ? { incremental: opts.incremental } : {}
+    });
+  }
+  /**
+   * The canonical facts sequence shared by every surface: resolve the path
+   * (W-9), compute the migration hint (WS0), and — when the facts are
+   * missing or stale (B-3) — auto-rescan unless the sourceRoot does not
+   * look like a code repo (then facts come back null + skippedNotCodeRoot).
+   * Surfaces decide what to print when a hint is present: the MCP handlers
+   * surface it instead of computing; the CLI warns and continues.
+   */
+  resolveFacts(opts) {
+    const factsPath = this.resolveFactsPath(opts.sourceRoot, opts.factsPath);
+    const migrationHint = opts.factsPath ? null : this.migrationHint(opts.sourceRoot, opts.scanSuggestion);
+    if (factsAreStale(opts.sourceRoot, factsPath)) {
+      if (!looksLikeCodeRoot(opts.sourceRoot)) {
+        return { factsPath, facts: null, rescanned: false, migrationHint, skippedNotCodeRoot: true };
+      }
+      scanRepo({ repoRoot: opts.sourceRoot, outPath: factsPath, incremental: true });
+      return { factsPath, facts: loadFacts(factsPath).facts, rescanned: true, migrationHint, skippedNotCodeRoot: false };
+    }
+    return { factsPath, facts: loadFacts(factsPath).facts, rescanned: false, migrationHint, skippedNotCodeRoot: false };
+  }
+  // ── verify gates (VerificationDeps shapes) ───────────────────────
+  testsGate(testCmd, cwd) {
+    try {
+      execFileSync(testCmd, { shell: true, stdio: "pipe", cwd });
+      return { passed: true, detail: `test command succeeded: ${testCmd} (cwd ${cwd})` };
+    } catch (e) {
+      const status = e.status;
+      return { passed: false, detail: `test command failed (exit ${status ?? "n/a"}): ${testCmd}` };
+    }
+  }
+  citationsGate() {
+    const { verdicts, passRate } = verifyStoreSpecs(this.nodes(), this.sourceRoot);
+    const failing = verdicts.filter((v) => v.status !== "verified");
+    return {
+      passed: failing.length === 0 && passRate.total > 0,
+      detail: `citations verified ${passRate.passed}/${passRate.total}${passRate.total === 0 ? " (store has no specs)" : ""}`,
+      failingIds: failing.map((v) => v.specId)
+    };
+  }
+  /**
+   * Drift gate: resolves facts (W-9/B-3) then runs checkDrift. The report
+   * is null when the auto-scan was skipped (sourceRoot not a code repo) —
+   * the surface prints its own not-a-code-root message in that case.
+   */
+  driftGate(opts = {}) {
+    const sourceRoot = opts.sourceRoot ?? this.sourceRoot;
+    const resolution = this.resolveFacts({
+      sourceRoot,
+      ...opts.factsPath ? { factsPath: opts.factsPath } : {},
+      ...opts.scanSuggestion ? { scanSuggestion: opts.scanSuggestion } : {}
+    });
+    const report = resolution.facts === null ? null : checkDrift(this.nodes(), resolution.facts, sourceRoot);
+    return { report, resolution };
+  }
+};
+
 // packages/spec-mcp/src/server.ts
 var stores = /* @__PURE__ */ new Map();
 var current = null;
 function resolveStore() {
   if (!current) throw new Error("call swg_store_open first");
   return current;
+}
+function currentService() {
+  return new SpecService({ store: resolveStore() });
 }
 function openStore(root) {
   let store = stores.get(root);
@@ -30822,7 +30983,7 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        const node = resolveStore().get(args.id);
+        const node = currentService().get(args.id);
         if (!node) throw new SpecStoreError(`spec not found: ${args.id}`, "not_found");
         return text(node);
       } catch (error2) {
@@ -30844,7 +31005,7 @@ function createWaguiServer() {
     (args) => {
       try {
         return text(
-          resolveStore().query({
+          currentService().query({
             ...args.status ? { status: args.status } : {},
             ...args.type ? { type: args.type } : {},
             ...args.nature ? { nature: args.nature } : {},
@@ -30864,7 +31025,7 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        return text(resolveStore().search(args.query, args.limit ?? 50));
+        return text(currentService().search(args.query, args.limit ?? 50));
       } catch (error2) {
         return fail(error2);
       }
@@ -30887,7 +31048,7 @@ function createWaguiServer() {
       try {
         const node = parseSpecNode(args.node);
         return text(
-          resolveStore().upsert(node, {
+          currentService().upsert(node, {
             ...args.body !== void 0 ? { body: args.body } : {},
             ...args.by !== void 0 ? { by: args.by } : {},
             ...args.note !== void 0 ? { note: args.note } : {}
@@ -30906,7 +31067,7 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        resolveStore().transition(args.id, args.to, {
+        currentService().transition(args.id, args.to, {
           ...args.by !== void 0 ? { by: args.by } : {},
           ...args.note !== void 0 ? { note: args.note } : {}
         });
@@ -30928,7 +31089,7 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        const store = resolveStore();
+        const service = currentService();
         const edgeType = EdgeTypeSchema.safeParse(args.edge.type);
         if (!edgeType.success) {
           throw new SpecStoreError(
@@ -30937,8 +31098,8 @@ function createWaguiServer() {
           );
         }
         const edge = { type: edgeType.data, to: args.edge.to };
-        if (args.remove) store.unlink(args.id, edge);
-        else store.link(args.id, edge);
+        if (args.remove) service.unlink(args.id, edge);
+        else service.link(args.id, edge);
         return text({ ok: true });
       } catch (error2) {
         return fail(error2);
@@ -30953,7 +31114,7 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        resolveStore().note(args.id, {
+        currentService().note(args.id, {
           ...args.by !== void 0 ? { by: args.by } : {},
           note: args.note
         });
@@ -30991,8 +31152,8 @@ function createWaguiServer() {
           );
         }
         return text(
-          scanRepo({
-            repoRoot: args.root,
+          new SpecService({}).scan({
+            sourceRoot: args.root,
             ...args.incremental !== void 0 ? { incremental: args.incremental } : {},
             ...args.outPath ? { outPath: args.outPath } : {}
           })
@@ -31016,23 +31177,24 @@ function createWaguiServer() {
     (args) => {
       try {
         const store = openStore(args.root);
-        const factsPath = args.factsPath ?? defaultFactsPath(store.sourceRoot);
-        const migrationHint = args.factsPath ? null : factsMigrationHint(store.sourceRoot, "swg_scan");
-        if (migrationHint) return text({ migrationHint });
-        if (factsAreStale(store.sourceRoot, factsPath)) {
-          if (!looksLikeCodeRoot(store.sourceRoot)) {
-            return text({
-              denominator: 0,
-              covered: 0,
-              gaps: [],
-              byModule: {},
-              warning: "sourceRoot does not look like a code repo; skipped auto-scan (no facts.json written). Pass factsPath explicitly or fix the store's sourceRoot."
-            });
-          }
-          scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
+        const service = new SpecService({ store });
+        const hint = args.factsPath ? null : service.migrationHint(store.sourceRoot, "swg_scan");
+        if (hint) return text({ migrationHint: hint });
+        const resolution = service.resolveFacts({
+          sourceRoot: store.sourceRoot,
+          ...args.factsPath ? { factsPath: args.factsPath } : {}
+        });
+        if (resolution.facts === null) {
+          return text({
+            denominator: 0,
+            covered: 0,
+            gaps: [],
+            byModule: {},
+            warning: "sourceRoot does not look like a code repo; skipped auto-scan (no facts.json written). Pass factsPath explicitly or fix the store's sourceRoot."
+          });
         }
-        const facts = loadFacts(factsPath).facts;
-        const nodes = store.list().map((file) => file.node);
+        const facts = resolution.facts;
+        const nodes = service.nodes();
         const report = computeCoverage(facts, nodes, {
           ...args.module !== void 0 ? { module: args.module } : {},
           ...args.kind !== void 0 ? { kind: args.kind } : {}
@@ -31062,27 +31224,25 @@ function createWaguiServer() {
     (args) => {
       try {
         const store = openStore(args.root);
-        const factsPath = args.factsPath ?? defaultFactsPath(store.sourceRoot);
-        const migrationHint = args.factsPath ? null : factsMigrationHint(store.sourceRoot, "swg_scan");
-        if (migrationHint) return text({ migrationHint });
-        if (factsAreStale(store.sourceRoot, factsPath)) {
-          if (!looksLikeCodeRoot(store.sourceRoot)) {
-            return text({
-              clean: 0,
-              unverifiableIds: [],
-              drift: [],
-              warning: "sourceRoot does not look like a code repo; skipped auto-scan (no facts.json written). Pass factsPath explicitly or fix the store's sourceRoot."
-            });
-          }
-          scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
+        const service = new SpecService({ store });
+        const hint = args.factsPath ? null : service.migrationHint(store.sourceRoot, "swg_scan");
+        if (hint) return text({ migrationHint: hint });
+        const { report, resolution } = service.driftGate({
+          sourceRoot: store.sourceRoot,
+          ...args.factsPath ? { factsPath: args.factsPath } : {}
+        });
+        if (!report) {
+          return text({
+            clean: 0,
+            unverifiableIds: [],
+            drift: [],
+            warning: "sourceRoot does not look like a code repo; skipped auto-scan (no facts.json written). Pass factsPath explicitly or fix the store's sourceRoot."
+          });
         }
-        const facts = loadFacts(factsPath).facts;
-        const nodes = store.list().map((file) => file.node);
-        const report = checkDrift(nodes, facts, store.sourceRoot);
         if (report.drift.length > 0 && report.drift.every((d) => d.kind === "missing")) {
           const mismatch = checkSourcePathPrefix(
-            facts.map((f) => f.file),
-            nodes.flatMap((n) => n.sources.map((s) => s.path))
+            (resolution.facts ?? []).map((f) => f.file),
+            service.nodes().flatMap((n) => n.sources.map((s) => s.path))
           );
           if (mismatch) return text({ ...report, warning: mismatch });
         }
@@ -31100,12 +31260,12 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        const store = openStore(args.root);
-        const nodes = store.list().map((file) => file.node);
+        const service = new SpecService({ store: openStore(args.root) });
+        const nodes = service.nodes();
         return text({
-          counts: store.counts(),
+          counts: service.counts(),
           unknownIds: nodes.filter((n) => n.status === "unknown").map((n) => n.id),
-          passRate: verifyStoreSpecs(nodes, store.sourceRoot).passRate
+          passRate: verifyStoreSpecs(nodes, service.sourceRoot).passRate
         });
       } catch (error2) {
         return fail(error2);
@@ -31124,11 +31284,11 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        const store = openStore(args.root);
-        const allNodes = store.list().map((file) => file.node);
+        const service = new SpecService({ store: openStore(args.root) });
+        const allNodes = service.nodes();
         if (args.ids) {
           const nodes = args.ids.map((id) => {
-            const node = store.get(id);
+            const node = service.get(id);
             if (!node)
               throw new SpecStoreError(
                 `unknown spec: ${id} (not in store; check root/sourceRoot or swg_spec_search)`,
@@ -31136,7 +31296,7 @@ function createWaguiServer() {
               );
             return node;
           });
-          const report = verifyStoreSpecs(nodes, store.sourceRoot);
+          const report = verifyStoreSpecs(nodes, service.sourceRoot);
           return text({ ids: args.ids, verdicts: report.verdicts, passRate: report.passRate });
         }
         if (args.sample) {
@@ -31146,10 +31306,10 @@ function createWaguiServer() {
           });
           const idSet = new Set(sample.ids);
           const nodes = allNodes.filter((node) => idSet.has(node.id));
-          const report = verifyStoreSpecs(nodes, store.sourceRoot);
+          const report = verifyStoreSpecs(nodes, service.sourceRoot);
           return text({ ids: sample.ids, seed: sample.seed, verdicts: report.verdicts, passRate: report.passRate });
         }
-        return text(verifyStoreSpecs(allNodes, store.sourceRoot));
+        return text(verifyStoreSpecs(allNodes, service.sourceRoot));
       } catch (error2) {
         return fail(error2);
       }
@@ -31198,8 +31358,8 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        const store = openStore(args.root);
-        const allNodes = store.list().map((file) => file.node);
+        const service = new SpecService({ store: openStore(args.root) });
+        const allNodes = service.nodes();
         const statuses = args.status ?? ["under_review"];
         let filtered = allNodes.filter((node) => statuses.includes(node.status));
         if (args.sample && args.sample < filtered.length) {
@@ -31241,14 +31401,14 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        const store = openStore(args.root);
-        const node = store.get(args.specId);
+        const service = new SpecService({ store: openStore(args.root) });
+        const node = service.get(args.specId);
         if (!node) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
         if (args.decision === "reject" && !args.note) {
           throw new SpecStoreError("reject requires a note with the reason", "invalid");
         }
         const newStatus = args.decision === "confirm" ? "confirmed" : "unknown";
-        store.transition(args.specId, newStatus, {
+        service.transition(args.specId, newStatus, {
           by: args.reviewer,
           note: args.note ?? `review ${args.decision}`
         });
