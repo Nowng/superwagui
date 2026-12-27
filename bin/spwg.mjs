@@ -14143,6 +14143,14 @@ function runDoctor(args) {
       lines.push(`SKIP store: no .superwagui/specs/ at ${storeTarget} \u2014 run \`spwg seed\` / \`spwg review\` to create one, or pass --store <projectRoot>`);
     }
   }
+  const waguiLegacy = join8(repoRoot, ".wagui");
+  if (existsSync8(waguiLegacy)) {
+    warn("legacy wagui state found at .wagui/ \u2014 superwagui uses .superwagui/; migrate manually or ignore");
+  }
+  const doubleSpecs = join8(repoRoot, ".superwagui", "specs", "specs");
+  if (existsSync8(doubleSpecs)) {
+    warn("double-specs residue (from the pre-1.2 default) \u2014 run: mv .superwagui/specs .superwagui/specs-old && mv .superwagui/specs-old/specs .superwagui/specs");
+  }
   const migrationHint = flags.facts ? null : factsMigrationHint(repoRoot, `\`spwg scan ${repoRoot}\``);
   if (migrationHint) {
     warn(`facts: ${migrationHint}`);

@@ -399,6 +399,16 @@ function runDoctor(args: string[]): void {
     }
   }
 
+  // v1.2 WS6 (OBS-E): legacy state detection — warn only, never auto-move.
+  const waguiLegacy = join(repoRoot, '.wagui');
+  if (existsSync(waguiLegacy)) {
+    warn('legacy wagui state found at .wagui/ — superwagui uses .superwagui/; migrate manually or ignore');
+  }
+  const doubleSpecs = join(repoRoot, '.superwagui', 'specs', 'specs');
+  if (existsSync(doubleSpecs)) {
+    warn('double-specs residue (from the pre-1.2 default) — run: mv .superwagui/specs .superwagui/specs-old && mv .superwagui/specs-old/specs .superwagui/specs');
+  }
+
   // facts
   // v1.1 WS0: when only the legacy facts file exists, print a migration
   // hint (recommending `spwg scan`) without reading or moving the legacy file.

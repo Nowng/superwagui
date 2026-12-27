@@ -90,3 +90,9 @@ spwg validate-plan plan.json
 3. **Verify covers everything**: `spwg verify --store` verifies `unknown` nodes
    too — the rework pool is never forgotten; if you cannot clear it, you cannot
    pass verify.
+4. **Supersede for dead specs**: when a **confirmed** spec no longer applies
+   (replaced by a new requirement — not merely broken), retire it with
+   `spwg review supersede <id> --from <new-spec.md> --by <who>`: the old spec
+   becomes `superseded` (terminal, still auditable, linked by a `supersedes`
+   edge) and the replacement lands `under_review` for human confirm. A spec
+   with a broken citation is rework (rule 1), never supersede.

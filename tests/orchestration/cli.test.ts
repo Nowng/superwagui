@@ -1674,6 +1674,22 @@ describe('spwg doctor CLI', () => {
     }
   });
 
+  // v1.2 WS6 (OBS-E): legacy state detection — warn only, never auto-move.
+  it('warns on legacy .wagui/ state and double-specs residue (v1.2 WS6)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
+    try {
+      mkdirSync(join(dir, '.wagui'), { recursive: true });
+      mkdirSync(join(dir, '.superwagui', 'specs', 'specs', 'requirements'), { recursive: true });
+      const { stdout, status } = runCli(['doctor'], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('legacy wagui state found at .wagui/');
+      expect(stdout).toContain('double-specs residue');
+      expect(stdout).toContain('mv .superwagui/specs');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('fails on corrupt session file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {

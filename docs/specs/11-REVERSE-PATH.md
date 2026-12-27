@@ -72,6 +72,11 @@ If the store doesn't exist, it is created with `create:true, sourceRoot:repoRoot
   re-verification point to the correct source root.
 - `reject <id> --store <root> --by <who> --note <reason>`: note is required (otherwise
   exit 2); transitions to `unknown` (enters rework pool).
+- `supersede <id> --from <new-spec.md> --store <root> --by <who>`: for a **confirmed** spec that
+  no longer applies (replaced by a new requirement — not merely broken). The old spec retires to
+  `superseded` (terminal, still auditable, linked by a `supersedes` edge) and the replacement from
+  `<new-spec.md>` is filed as a new `under_review` spec that still needs human confirm. A spec with
+  a broken citation is rework (rule 11.4.3), not supersede.
 
 ## 11.4 Unknown discipline (core rule)
 
