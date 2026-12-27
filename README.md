@@ -33,6 +33,7 @@ gate fails — e.g. tasks without `spec_ids`, broken citations, or blocking drif
 - Idea specs: `docs/specs/00-README.md` … `docs/specs/10-CODING-AGENT-INSTRUCTIONS.md`
 - Approved design: `docs/superwagui/specs/2026-12-26-superwagui-design.md`
 - Implementation plans: `docs/superwagui/plans/`
+- Changelog: `CHANGELOG.md`
 
 ## Progress
 

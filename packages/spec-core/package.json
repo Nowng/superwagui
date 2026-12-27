@@ -1,6 +1,6 @@
 {
   "name": "@superwagui/spec-core",
-  "version": "0.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Vendored from wagui (@wagui/core, MIT © 2026 Nowng) — spec store, state machine, citation/drift verification. See /NOTICE.md. Logic unmodified.",

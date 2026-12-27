@@ -1,6 +1,6 @@
 {
   "name": "@superwagui/spec-mcp",
-  "version": "0.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Vendored from wagui (@wagui/mcp, MIT © 2026 Nowng) — MCP server exposing swg_* tools. See /NOTICE.md. Tool names wg_*→swg_*; handler logic unmodified.",
