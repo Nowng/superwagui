@@ -199,7 +199,6 @@ Known limitations:
 ### Phase 7 — multi-harness & polish ✅
 
 - `sw help` / `sw doctor` — subcommand listing + approximate suggestions for unknown subcommands; doctor diagnoses session/store/facts/gate/unknown pool and gives actionable hints; corrupted session files get actionable errors
-- `sw fastpath` — records decisions to skip the full process under strict criteria (durable reason; scope must not intersect cited sources); `sw-fast-path` skill (trigger conditions/inputs/outputs/failure behavior)
 - Multi-harness templates: `extensions/claude-code/` (SessionStart hook template), `extensions/cursor/` (rules + MCP template); see `docs/specs/12-MULTI-HARNESS.md` for the support matrix and limitations
 - Performance: `scripts/perf-large-repo.mjs` (timing for scan/seed/verify/coverage/drift on a synthetic large repo); baseline `docs/perf/baseline.json` (non-enforcing gate)
 - `CONTRIBUTING.md` — development guide (iron rules, commands, workflow, testing conventions)

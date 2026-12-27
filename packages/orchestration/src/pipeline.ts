@@ -14,10 +14,6 @@ import { PIPELINE_STATES, canAdvance, legalNext } from './state-machine.js';
 import { GATE_BY_TARGET, evaluateGates } from './gates.js';
 import { applyVerification, type VerificationReport } from './verification.js';
 
-// m8 fix: the CLI enforces these recording rules (cli.ts); mirror them at the
-// API level so direct callers cannot bypass the audit requirements.
-export const FASTPATH_MIN_REASON = 10;
-
 function requireWho(method: string, by: string): void {
   if (typeof by !== 'string' || by.trim().length === 0) {
     throw new Error(`${method} requires a non-empty by`);
@@ -48,7 +44,6 @@ export class Pipeline {
       specIds: [],
       tasks: [],
       overrides: [],
-      fastPaths: [],
       ...rest,
     };
   }
@@ -163,30 +158,6 @@ export class Pipeline {
     });
   }
 
-  // Phase 7: fast-path decision recording (docs/specs/03 §3.3). The record
-  // lives on the context (durable across save/load, like overrides) AND
-  // writes a `decision` audit event. Scope is null when not supplied.
-  recordFastpath(by: string, reason: string, scope: string[] | null): void {
-    requireWho('recordFastpath', by);
-    if (typeof reason !== 'string' || reason.trim().length < FASTPATH_MIN_REASON) {
-      throw new Error(
-        `recordFastpath requires a reason of at least ${FASTPATH_MIN_REASON} characters`,
-      );
-    }
-    const record = {
-      at: new Date().toISOString(),
-      by,
-      reason,
-      scope: scope ? [...scope] : null,
-    };
-    this._ctx.fastPaths.push(record);
-    this.recordAudit({
-      type: 'decision',
-      at: record.at,
-      detail: { decision: 'fastpath', by, reason, scope: record.scope },
-    });
-  }
-
   // Phase 3: fold a verification report into the context flags the gates
   // consume, and leave an audit trace of what was checked.
   recordVerification(report: VerificationReport): void {
@@ -232,9 +203,13 @@ export class Pipeline {
         `invalid session file: ${path} — state "${data.state}" is not a pipeline state (expected one of ${PIPELINE_STATES.join(', ')})`,
       );
     }
+    // v1.1 WS0: legacy session files may carry a removed `fastPaths` field;
+    // strip it so the field is ignored and never re-saved.
+    const legacyCtx: Partial<PipelineContext> = { ...(data.ctx ?? {}) };
+    delete (legacyCtx as Record<string, unknown>).fastPaths;
     // state last: a legacy session file may carry a stale ctx.state; the
     // top-level state is authoritative.
-    return new Pipeline({ ...(data.ctx ?? {}), state: data.state });
+    return new Pipeline({ ...legacyCtx, state: data.state });
   }
 
   // Answers "which next states are reachable and what blocks the rest"

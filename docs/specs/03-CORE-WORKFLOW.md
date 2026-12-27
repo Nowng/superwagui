@@ -222,16 +222,13 @@ Only after all pass is entering IMPLEMENTING allowed.
 - Record the spec_ids, plan, and final drift result of this change.
 - The session may return to IDLE, waiting for the next request.
 
-## 3.3 Small-Change Fast Path
+## 3.3 Small-Change Fast Path (removed in v1.1)
 
-For changes that are "very small with extremely low behavioral impact" (e.g., typos, comments, obvious single-point bugfixes), the process may be shortened:
-
-1. Briefly confirm intent (may be merged into CLARIFYING)
-2. Quickly bind or reference existing specs (if there is no behavioral change at all, may mark as `no-spec-needed` and explain the reason)
-3. Direct TDD implementation
-4. Still must run the final tests and (if there are related specs) drift/citation checks
-
-**Judgment criteria must be strict**, to avoid being abused as an excuse to skip the process. Orchestration should record the reason for using the fast path.
+The fast path was removed in v1.1 (WS0): there is no shortcut command, skill,
+or context field for skipping pipeline stages. Every change goes through the
+normal flow; very small changes still run the final tests and (if there are
+related specs) drift/citation checks like everything else. Historical records
+of the former `sw fastpath` command live in docs/plans/ and docs/specs/08.
 
 ## 3.4 Error and Rollback Rules
 

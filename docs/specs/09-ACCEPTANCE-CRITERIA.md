@@ -125,8 +125,8 @@ Known limitation: actual injection verification at the pi session level requires
   - `sw help` lists 15 subcommands (cli.ts SUBCOMMANDS); unknown → editDistance approximate suggestion (cli.ts suggestSubcommand); corrupt session → `session file corrupt` actionable error (cli.ts:247/320) + tests cli.test.ts:1128/1170 (commit 59341ac)
 - [x] `sw doctor` can diagnose common problems (session missing/corrupt, store cannot be opened, facts missing or stale, gate blocking reasons, unknown pool) and output actionable hints
   - `sw doctor` (cli.ts runDoctor, commit 59341ac) checks session/store/facts/gates/unknown pool item by item and prints hints
-- [x] The fast path has strict criteria and a recording mechanism (`sw fastpath`); the `sw-fast-path` skill exists with trigger conditions/input/output/failure behavior clearly written
-  - `sw fastpath --by --reason [--store --scope]` (cli.ts runFastpath: FASTPATH_MIN_REASON=10, scope intersected with cited sources → exit 1); `packages/skills/sw-fast-path/SKILL.md`; `pipeline.recordFastpath` (commit 43b4502)
+- [x] ~~The fast path has strict criteria and a recording mechanism (`sw fastpath`); the `sw-fast-path` skill exists with trigger conditions/input/output/failure behavior clearly written~~ **REMOVED in v1.1 (WS0)** — command, skill, and API removed; every change goes through the full pipeline
+  - Historical evidence (Phase 7, commit 43b4502): `sw fastpath --by --reason [--store --scope]` (cli.ts runFastpath: FASTPATH_MIN_REASON=10, scope intersected with cited sources → exit 1); `packages/skills/sw-fast-path/SKILL.md`; `pipeline.recordFastpath`
 - [x] Claude Code and Cursor integration templates exist; the JSON configs are valid; the limitations are marked (06 §6.5)
   - `extensions/claude-code/{settings.template.json,session-start.mjs}`, `extensions/cursor/{superwagui-rules.mdc,mcp.template.json}`, `docs/specs/12-MULTI-HARNESS.md` (§ limitations, 4 items); tests/extensions/templates.test.ts 6 tests (commit 4ffda82)
 - [x] A large-repo performance test script exists and the results are recorded (not a mandatory gate)

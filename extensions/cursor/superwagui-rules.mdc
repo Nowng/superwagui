@@ -21,11 +21,7 @@ orchestration pipeline (`sw` CLI) with a spec store and hard gates.
    validate with `sw validate-plan <plan.json>` before implementing.
 3. **Verify before finishing.** Never claim work is done without running
    `sw verify` (tests + citations + drift gates) and seeing it pass.
-4. **Fast path is recorded, not silent.** Very small changes with minimal
-   behavioural impact may skip the full flow, but record the decision:
-   `sw fastpath --by <who> --reason "<durable text>" [--store <r> --scope <files>]`.
-   The reason must be durable; a scope that intersects cited spec sources is refused.
-5. **Spec store is the source of truth.** Requirements live in the store, not in
+4. **Spec store is the source of truth.** Requirements live in the store, not in
    chat. Cited sources must exist and match digests (`sw review`, `sw coverage`).
 
 ## Tools

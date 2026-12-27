@@ -61,7 +61,6 @@ These are the new skills or wrappers the integration layer must provide:
 | `sw-plan-with-specs` | Wraps writing-plans, forces every task to carry `spec_ids`, and verifies after output |
 | `sw-verify-before-finish` | Uniformly runs tests + citation verify + drift check, as the gate for VERIFYING / FINISHING |
 | `sw-pipeline-status` | Reports the current pipeline status, gates passed, and blocking reasons |
-| `sw-fast-path` | Handles the allowed small-change fast path and forces recording the reason |
 | `sw-reverse` | Runs reverse engineering on an existing codebase: scan → mine → seed → review, turning the current code into a managed spec |
 
 ## 4.3 Trigger Rules (Triggers)

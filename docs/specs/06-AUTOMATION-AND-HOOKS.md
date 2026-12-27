@@ -73,7 +73,7 @@ Orchestration must implement the following gates (block if not passed):
 ### Scenario B: The user says "fix this bug"
 
 1. Determine the impact scope
-2. If it is a small change → may take the fast path, but still record the reason and run the necessary verification before finishing
+2. If it is a small change → still follow the normal pipeline (the fast path was removed in v1.1); run the necessary verification before finishing
 3. If there is a behavior change → follow the full or simplified formal process
 
 ### Scenario C: The user says "extract the specs of this module"

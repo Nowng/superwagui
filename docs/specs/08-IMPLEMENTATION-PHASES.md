@@ -162,7 +162,7 @@ The coding agent must proceed **in phase order**, and may move to the next phase
 ## Phase 7: Multi-Harness and Polish (Completed 2026-12-26)
 
 - Support more coding agents (Claude Code, Cursor, etc.)
-- Improve fast path determination
+- Improve fast path determination (the fast path was later removed in v1.1 WS0)
 - Better error messages and diagnostic skills
 - Performance and large-repo testing
 - Community documentation and contribution guide

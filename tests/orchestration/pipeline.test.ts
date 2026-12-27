@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Pipeline } from '@superwagui/orchestration';
@@ -243,45 +243,36 @@ describe('Pipeline decision recording (Phase 5)', () => {
     }
   });
 });
-describe('Pipeline fastpath recording (Phase 7)', () => {
-  it('recordFastpath stores the record and audits the decision', () => {
-    const p = new Pipeline();
-    p.recordFastpath('alice', 'one-line comment typo fix', ['src/a.ts']);
-    expect(p.context.fastPaths).toHaveLength(1);
-    const rec = p.context.fastPaths[0]!;
-    expect(rec.by).toBe('alice');
-    expect(rec.reason).toBe('one-line comment typo fix');
-    expect(rec.scope).toEqual(['src/a.ts']);
-    expect(typeof rec.at).toBe('string');
-    const ev = p.auditLog().find((e) => e.type === 'decision');
-    expect(ev?.detail).toMatchObject({ decision: 'fastpath', by: 'alice', scope: ['src/a.ts'] });
-  });
 
-  it('recordFastpath with null scope round-trips through save/load', () => {
+describe('legacy session tolerance (v1.1 WS0: fastpath removed)', () => {
+  it('ignores a removed fastPaths field when loading a legacy session file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sw-session-'));
     try {
       const path = join(dir, 'session.json');
-      const p = new Pipeline();
-      p.recordFastpath('bob', 'docs-only wording tweak', null);
+      writeFileSync(
+        path,
+        JSON.stringify({
+          state: 'IMPLEMENTING',
+          ctx: {
+            designApproved: true,
+            specIds: ['s1'],
+            tasks: [],
+            overrides: [],
+            fastPaths: [{ at: '2026-01-01T00:00:00.000Z', by: 'alice', reason: 'legacy record', scope: null }],
+          },
+        }),
+        'utf8',
+      );
+      const p = Pipeline.load(path);
+      expect(p.state).toBe('IMPLEMENTING');
+      expect((p.context as unknown as Record<string, unknown>).fastPaths).toBeUndefined();
+      // The removed field must not be resurrected when the session is saved again.
       p.save(path);
-      const loaded = Pipeline.load(path);
-      expect(loaded.context.fastPaths).toHaveLength(1);
-      expect(loaded.context.fastPaths[0]!.scope).toBeNull();
-      // Audit events are in-memory only (save() persists state + ctx), so the
-      // decision event is asserted pre-save in the first test above.
-      expect(p.auditLog().find((e) => e.type === 'decision')?.detail).toMatchObject({
-        decision: 'fastpath',
-        by: 'bob',
-        scope: null,
-      });
+      const re = JSON.parse(readFileSync(path, 'utf8')) as { ctx: Record<string, unknown> };
+      expect(re.ctx.fastPaths).toBeUndefined();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-
-  it('fastPaths defaults to an empty array for legacy sessions', () => {
-    const p = new Pipeline();
-    expect(p.context.fastPaths).toEqual([]);
   });
 });
 
@@ -302,12 +293,6 @@ describe('Pipeline API guards (audit m8)', () => {
   it('recordReviewDone rejects an empty by', () => {
     const p = new Pipeline();
     expect(() => p.recordReviewDone('')).toThrow(/non-empty by/);
-  });
-
-  it('recordFastpath enforces by and the minimum reason length', () => {
-    const p = new Pipeline();
-    expect(() => p.recordFastpath('', 'a reasonably long reason', null)).toThrow(/non-empty by/);
-    expect(() => p.recordFastpath('alice', 'short', null)).toThrow(/at least/);
   });
 
   it('setPlan copies the tasks array (no reference leak)', () => {

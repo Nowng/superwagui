@@ -107,7 +107,6 @@ Provide project-level configuration (for example, `superwagui.config.json`):
 {
   "specStoreRoot": ".superwagui/store",
   "strictMode": true,
-  "allowFastPath": true,
   "requireSpecIdsOnTasks": true,
   "blockOnDrift": true,
   "harness": "pi"

@@ -43,15 +43,6 @@ export interface OverrideRecord {
   at: string; // ISO 8601
 }
 
-// Phase 7: durable record of a fast-path decision (docs/specs/03 §3.3).
-// `scope` names the touched files (repo-root relative) when known.
-export interface FastPathRecord {
-  at: string; // ISO 8601
-  by: string;
-  reason: string;
-  scope: string[] | null;
-}
-
 export interface PipelineContext {
   designApproved: boolean;
   specIds: string[];
@@ -61,7 +52,6 @@ export interface PipelineContext {
   driftPassed?: boolean;
   reviewDone?: boolean;
   overrides: OverrideRecord[];
-  fastPaths: FastPathRecord[];
   specExists?: (specId: string) => boolean;
 }
 

@@ -13362,7 +13362,6 @@ function applyVerification(report) {
 }
 
 // packages/orchestration/src/pipeline.ts
-var FASTPATH_MIN_REASON = 10;
 function requireWho(method, by) {
   if (typeof by !== "string" || by.trim().length === 0) {
     throw new Error(`${method} requires a non-empty by`);
@@ -13383,7 +13382,6 @@ var Pipeline = class _Pipeline {
       specIds: [],
       tasks: [],
       overrides: [],
-      fastPaths: [],
       ...rest
     };
   }
@@ -13483,29 +13481,6 @@ var Pipeline = class _Pipeline {
       detail: { decision: "review-done", by }
     });
   }
-  // Phase 7: fast-path decision recording (docs/specs/03 §3.3). The record
-  // lives on the context (durable across save/load, like overrides) AND
-  // writes a `decision` audit event. Scope is null when not supplied.
-  recordFastpath(by, reason, scope) {
-    requireWho("recordFastpath", by);
-    if (typeof reason !== "string" || reason.trim().length < FASTPATH_MIN_REASON) {
-      throw new Error(
-        `recordFastpath requires a reason of at least ${FASTPATH_MIN_REASON} characters`
-      );
-    }
-    const record = {
-      at: (/* @__PURE__ */ new Date()).toISOString(),
-      by,
-      reason,
-      scope: scope ? [...scope] : null
-    };
-    this._ctx.fastPaths.push(record);
-    this.recordAudit({
-      type: "decision",
-      at: record.at,
-      detail: { decision: "fastpath", by, reason, scope: record.scope }
-    });
-  }
   // Phase 3: fold a verification report into the context flags the gates
   // consume, and leave an audit trace of what was checked.
   recordVerification(report) {
@@ -13542,7 +13517,9 @@ var Pipeline = class _Pipeline {
         `invalid session file: ${path2} \u2014 state "${data.state}" is not a pipeline state (expected one of ${PIPELINE_STATES.join(", ")})`
       );
     }
-    return new _Pipeline({ ...data.ctx ?? {}, state: data.state });
+    const legacyCtx = { ...data.ctx ?? {} };
+    delete legacyCtx.fastPaths;
+    return new _Pipeline({ ...legacyCtx, state: data.state });
   }
   // Answers "which next states are reachable and what blocks the rest"
   // (Review Focus #5).
@@ -13619,7 +13596,6 @@ var SUBCOMMANDS = [
   "review",
   "coverage",
   "dossier",
-  "fastpath",
   "doctor",
   "help"
 ];
@@ -13633,7 +13609,6 @@ var COMMAND_FLAGS = {
   review: ["store", "repo", "status", "limit", "by", "note"],
   coverage: ["store", "repo", "facts", "kind", "module"],
   dossier: ["store", "out", "format"],
-  fastpath: ["by", "reason", "store", "scope"],
   doctor: ["store", "repo", "facts"]
 };
 var USAGE = `sw \u2014 superwagui orchestration CLI
@@ -13659,7 +13634,6 @@ usage: sw <subcommand> [args]
   seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
-  fastpath --by <who> --reason <text> [--store <r>] [--scope <f,f>]
                                      record a fast-path decision (strict criteria, audit)
   coverage --store <r> [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
   dossier --store <r> --out <dir>    export the spec store as a dossier
@@ -13783,10 +13757,6 @@ function main(argv) {
   }
   if (subcommand === "dossier") {
     runDossier(argv.slice(1));
-    return;
-  }
-  if (subcommand === "fastpath") {
-    runFastpath(argv.slice(1));
     return;
   }
   if (subcommand === "doctor") {
@@ -14508,58 +14478,5 @@ function runDossier(args) {
     process.stdout.write(`output: ${file}
 `);
   }
-}
-function runFastpath(args) {
-  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.fastpath, "fastpath");
-  if (positionals.length > 0) {
-    process.stderr.write(`fastpath takes no positional arguments, got: ${positionals.join(", ")}
-`);
-    process.exit(2);
-  }
-  const by = (flags["by"] ?? "").trim();
-  const reason = (flags["reason"] ?? "").trim();
-  const storeRoot = flags["store"];
-  const scopeRaw = (flags["scope"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (!by) {
-    process.stderr.write("fastpath requires --by <who> (non-empty)\n");
-    process.exit(2);
-  }
-  if (reason.length < FASTPATH_MIN_REASON) {
-    process.stderr.write(
-      `fastpath requires --reason "<text>" of at least ${FASTPATH_MIN_REASON} characters (got ${reason.length}) \u2014 fast path is for very small, minimal-behaviour changes only
-`
-    );
-    process.exit(2);
-  }
-  if (storeRoot && scopeRaw.length === 0) {
-    process.stderr.write(
-      "fastpath with --store requires --scope <file,file> \u2014 the touched files must not intersect cited spec sources\n"
-    );
-    process.exit(2);
-  }
-  if (storeRoot && scopeRaw.length > 0) {
-    const normalize = (p) => p.replace(/^\.\//, "").replace(/^\//, "");
-    const store = openStoreOrExit(storeRoot);
-    const cited = /* @__PURE__ */ new Set();
-    for (const f of store.list()) {
-      for (const s of f.node.sources) cited.add(normalize(s.path));
-    }
-    store.close();
-    const hits = scopeRaw.map(normalize).filter((p) => cited.has(p));
-    if (hits.length > 0) {
-      process.stdout.write(
-        `fastpath refused: scope intersects cited spec source(s): ${hits.join(", ")} \u2014 use the normal flow (docs/specs/03 \xA73.3)
-`
-      );
-      process.exit(1);
-    }
-  }
-  const { pipeline, sessionPath } = loadSession();
-  pipeline.recordFastpath(by, reason, scopeRaw.length > 0 ? scopeRaw : null);
-  pipeline.save(sessionPath);
-  process.stdout.write(
-    `fastpath recorded: by=${by} scope=${scopeRaw.length > 0 ? scopeRaw.length + " file(s)" : "(none)"} \u2014 remember: tests + drift/citation checks still run before finishing (sw verify)
-`
-  );
 }
 main(process.argv.slice(2));

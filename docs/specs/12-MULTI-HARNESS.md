@@ -35,7 +35,7 @@
 ### Cursor (template)
 - `extensions/cursor/superwagui-rules.mdc`: rules template, frontmatter `alwaysApply: true`;
   installation: place into the target project's `.cursor/rules/`. The content requires the agent to follow the sw
-  workflow (specs first, verify before finishing, fast path must be recorded).
+  workflow (specs first, verify before finishing).
 - `extensions/cursor/mcp.template.json`: MCP config template; `${workspaceFolder}` points to the repo root;
   installation: merge into `.cursor/mcp.json`. Note that `spec-mcp`'s bin points to `dist/`, so you must build first
   before use (`pnpm build` (repo root) or `pnpm --filter @superwagui/spec-mcp build`).

@@ -5,7 +5,6 @@
 - `sw-bind-design-to-specs` — creates spec nodes from an approved Design and produces `spec_ids[]` (SPEC_BINDING).
 - `sw-plan-with-specs` — planning built on writing-plans that forces every task to bind `spec_ids` (PLANNING).
 - `sw-verify-before-finish` — "no claim of completion without a passing report": tests + citation verification + drift check (VERIFYING).
-- `sw-fast-path` — fast path for allowed small changes: record the reason before acting (fast-path audit).
 - `sw-reverse` — the Reverse path (code → specs): scan → mine → seed → review → confirm → hand off to the forward lifecycle; unknown discipline.
 
 ## Vendored process skills (superpowers, MIT © 2025 Jesse Vincent — see /NOTICE.md)

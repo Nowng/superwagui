@@ -45,7 +45,7 @@ The repo is a pnpm workspace:
 ```bash
 pnpm test                          # full vitest suite
 npx vitest run tests/orchestration # one suite
-npx vitest run tests/orchestration/cli.test.ts -t 'fastpath'   # one test
+npx vitest run tests/orchestration/cli.test.ts -t 'doctor'   # one test
 pnpm typecheck                     # all projects, strict
 pnpm build:bundle                  # rebuild bin/sw.mjs + bin/spec-mcp.mjs + bin/queries (see note below)
 npx tsx packages/orchestration/src/cli.ts <args>               # run the sw CLI from source
