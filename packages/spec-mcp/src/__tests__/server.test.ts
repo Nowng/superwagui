@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { computeDigest, loadFacts, specToMarkdown, type SpecNode } from "@superwagui/spec-core";
+import { SpecStore, computeDigest, loadFacts, specToMarkdown, type SpecNode } from "@superwagui/spec-core";
 import { createWaguiServer } from "../server.js";
 
 const repoRoot = mkdtempSync(join(tmpdir(), "wagui-mcp-src-"));
@@ -61,13 +61,16 @@ const callJson = async (name: string, args: Record<string, unknown> = {}) => {
 };
 
 describe("wagui MCP server", () => {
-  it("lists exactly the 18 swg_ tools", async () => {
+  it("lists exactly the 21 swg_ tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
         "swg_check_drift",
         "swg_coverage",
         "swg_export_dossier",
+        "swg_pipeline_advance",
+        "swg_pipeline_record",
+        "swg_pipeline_status",
         "swg_reverse_report",
         "swg_review_queue",
         "swg_review_rework",
@@ -1130,5 +1133,188 @@ describe("swg_review_supersede (v1.1 WS2)", () => {
     });
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("cannot read");
+  });
+});
+
+describe("pipeline lifecycle tools (v1.1 WS3)", () => {
+  const pipeRoot = () => mkdtempSync(join(tmpdir(), "wagui-mcp-pipe-"));
+  const sessionFile = (root: string) => join(root, ".superwagui", "session.json");
+  const readSession = (root: string) =>
+    JSON.parse(readFileSync(sessionFile(root), "utf8")) as { state: string; ctx: Record<string, unknown> };
+
+  it("reports a fresh IDLE pipeline without writing a session", async () => {
+    const root = pipeRoot();
+    const status = await callJson("swg_pipeline_status", { root });
+    expect(status).toEqual({ state: "IDLE", legalNext: ["CLARIFYING"], blocked: [] });
+    expect(existsSync(sessionFile(root))).toBe(false);
+  });
+
+  it("surfaces a corrupt session file as an error", async () => {
+    const root = pipeRoot();
+    mkdirSync(join(root, ".superwagui"), { recursive: true });
+    writeFileSync(sessionFile(root), "{not json");
+    const res = await call("swg_pipeline_status", { root });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("session file corrupt");
+  });
+
+  it("advances IDLE → CLARIFYING and persists the session", async () => {
+    const root = pipeRoot();
+    const res = await callJson("swg_pipeline_advance", { to: "CLARIFYING", root });
+    expect(res).toEqual({ ok: true, from: "IDLE", to: "CLARIFYING", legalNext: ["DESIGN_REVIEW"] });
+    expect(readSession(root).state).toBe("CLARIFYING");
+  });
+
+  it("rejects an unknown target state", async () => {
+    const res = await call("swg_pipeline_advance", { to: "NOWHERE", root: pipeRoot() });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("unknown state");
+  });
+
+  it("reports illegal transitions with the current state and legal next", async () => {
+    const res = await call("swg_pipeline_advance", { to: "DESIGN_REVIEW", root: pipeRoot() });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("illegal transition");
+    expect(res.content[0].text).toContain("current state: IDLE");
+  });
+
+  it("reports the blocking gates when a gate-blocked advance fails", async () => {
+    const root = pipeRoot();
+    await call("swg_pipeline_advance", { to: "CLARIFYING", root });
+    await call("swg_pipeline_advance", { to: "DESIGN_REVIEW", root });
+    const res = await call("swg_pipeline_advance", { to: "SPEC_BINDING", root });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("gate blocked");
+    expect(res.content[0].text).toContain("has_approved_design");
+  });
+
+  it("records a design approval and unblocks the gated advance", async () => {
+    const root = pipeRoot();
+    await call("swg_pipeline_advance", { to: "CLARIFYING", root });
+    await call("swg_pipeline_advance", { to: "DESIGN_REVIEW", root });
+    const blocked = await call("swg_pipeline_advance", { to: "SPEC_BINDING", root });
+    expect(blocked.isError).toBe(true);
+    const ok = await callJson("swg_pipeline_record", { what: "design", by: "alice", root });
+    expect(ok.recorded).toBe("design");
+    expect(readSession(root).ctx.designApproved).toBe(true);
+    const advanced = await callJson("swg_pipeline_advance", { to: "SPEC_BINDING", root });
+    expect(advanced.to).toBe("SPEC_BINDING");
+  });
+
+  it("requires --by for design and review records", async () => {
+    const root = pipeRoot();
+    const design = await call("swg_pipeline_record", { what: "design", root });
+    expect(design.isError).toBe(true);
+    expect(design.content[0].text).toContain("record design requires");
+    const review = await call("swg_pipeline_record", { what: "review", by: "  ", root });
+    expect(review.isError).toBe(true);
+    expect(review.content[0].text).toContain("record review requires");
+  });
+
+  it("records review done", async () => {
+    const root = pipeRoot();
+    const res = await callJson("swg_pipeline_record", { what: "review", by: "bob", root });
+    expect(res.recorded).toBe("review");
+    expect(readSession(root).ctx.reviewDone).toBe(true);
+  });
+
+  it("binds specs, validating ids against the store when one is given", async () => {
+    const root = pipeRoot();
+    const storeRoot = pipeRoot();
+    const store = SpecStore.open(storeRoot, { create: true });
+    store.upsert({ ...NODE, id: "req.pipe-demo" }, { by: "test" });
+    store.close();
+    const bound = await callJson("swg_pipeline_record", {
+      what: "specs",
+      ids: ["req.pipe-demo"],
+      store: storeRoot,
+      root,
+    });
+    expect(bound.bound).toBe(1);
+    expect(readSession(root).ctx.specIds).toEqual(["req.pipe-demo"]);
+    const missing = await call("swg_pipeline_record", {
+      what: "specs",
+      ids: ["req.pipe-ghost"],
+      store: storeRoot,
+      root,
+    });
+    expect(missing.isError).toBe(true);
+    expect(missing.content[0].text).toContain("unknown spec id(s)");
+  });
+
+  it("warns loudly when specs are bound without a store", async () => {
+    const root = pipeRoot();
+    const res = await callJson("swg_pipeline_record", { what: "specs", ids: ["req.x"], root });
+    expect(res.bound).toBe(1);
+    expect(res.warnings).toHaveLength(1);
+    expect(res.warnings[0]).toContain("NOT validated");
+  });
+
+  it("records a plan validated against the store's spec ids", async () => {
+    const root = pipeRoot();
+    const storeRoot = pipeRoot();
+    const store = SpecStore.open(storeRoot, { create: true });
+    store.upsert({ ...NODE, id: "req.pipe-demo" }, { by: "test" });
+    store.close();
+    const planFile = join(root, "plan.json");
+    writeFileSync(
+      planFile,
+      JSON.stringify([
+        { task_id: "t1", title: "T1", files: [], spec_ids: ["req.pipe-demo"], verification: "pnpm test" },
+      ]),
+    );
+    const ok = await callJson("swg_pipeline_record", {
+      what: "plan",
+      file: planFile,
+      store: storeRoot,
+      root,
+    });
+    expect(ok.tasks).toBe(1);
+    expect(readSession(root).ctx.tasks).toHaveLength(1);
+
+    const ghost = join(root, "ghost.json");
+    writeFileSync(
+      ghost,
+      JSON.stringify([
+        { task_id: "t1", title: "T1", files: [], spec_ids: ["req.ghost"], verification: "pnpm test" },
+      ]),
+    );
+    const bad = await call("swg_pipeline_record", {
+      what: "plan",
+      file: ghost,
+      store: storeRoot,
+      root,
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.content[0].text).toContain("references unknown spec req.ghost");
+  });
+
+  it("rejects malformed plan records loudly", async () => {
+    const root = pipeRoot();
+    const noFile = await call("swg_pipeline_record", { what: "plan", root });
+    expect(noFile.isError).toBe(true);
+    expect(noFile.content[0].text).toContain("record plan requires");
+    const missingFile = await call("swg_pipeline_record", {
+      what: "plan",
+      file: join(root, "nope.json"),
+      root,
+    });
+    expect(missingFile.isError).toBe(true);
+    expect(missingFile.content[0].text).toContain("file not found");
+    const notArray = join(root, "not-array.json");
+    writeFileSync(notArray, JSON.stringify({ tasks: [] }));
+    const res = await call("swg_pipeline_record", { what: "plan", file: notArray, root });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("JSON array");
+    const empty = join(root, "empty.json");
+    writeFileSync(empty, JSON.stringify([]));
+    const noTasks = await call("swg_pipeline_record", { what: "plan", file: empty, root });
+    expect(noTasks.isError).toBe(true);
+    expect(noTasks.content[0].text).toContain("no tasks");
+  });
+
+  it("exposes no pipeline override tool", async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).filter((n) => n.includes("override"))).toEqual([]);
   });
 });

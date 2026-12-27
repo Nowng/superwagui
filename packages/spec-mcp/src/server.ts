@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
@@ -17,7 +17,14 @@ import {
   type SpecNode,
   type Status,
 } from "@superwagui/spec-core";
-import { SpecService } from "@superwagui/app-service";
+import {
+  PIPELINE_STATES,
+  PipelineService,
+  SessionCorruptError,
+  SpecService,
+  validatePlanBinding,
+} from "@superwagui/app-service";
+import type { PipelineState, TaskBinding } from "@superwagui/core";
 
 // Module-level store cache keyed by root; `current` is the store used by tools 2-8.
 const stores = new Map<string, SpecStore>();
@@ -61,11 +68,28 @@ function fail(error: unknown) {
   };
 }
 
+// v1.1 WS3: pipeline tools surface corrupt session files with the CLI's
+// actionable wording (`session file corrupt: <path> — <raw message>`), not
+// the raw loader exception text.
+function pipelineFail(error: unknown) {
+  if (error instanceof SessionCorruptError) {
+    return {
+      content: [{
+        type: "text" as const,
+        text: `session file corrupt: ${error.path} — ${error.message}. Fix or delete the file to start a fresh session; run \`sw doctor\` for diagnostics.`,
+      }],
+      isError: true as const,
+    };
+  }
+  return fail(error);
+}
+
 /**
- * Build the wagui MCP server with the 16 swg_ tools.
+ * Build the wagui MCP server with the 21 swg_ tools.
  * Thin handlers only: validation and business rules live in
  * @superwagui/spec-core and the shared @superwagui/app-service SpecService
- * (v1.1 WS1); handlers keep zod schemas and MCP response shaping.
+ * and PipelineService (v1.1 WS1); handlers keep zod schemas and MCP
+ * response shaping.
  */
 export function createWaguiServer(): McpServer {
   const server = new McpServer({ name: "superwagui", version: "0.1.0" });
@@ -719,6 +743,145 @@ export function createWaguiServer(): McpServer {
         });
       } catch (error) {
         return fail(error);
+      }
+    },
+  );
+
+  // v1.1 WS3/T9: pipeline lifecycle over MCP. Status and advance enforce the
+  // same gates as the CLI (`sw status` / `sw advance`); the session is
+  // resolved per call from <root>/.superwagui/session.json (default: cwd) —
+  // these tools never depend on swg_store_open (spec v1-1.ws3.per-call-
+  // resolution). Override is deliberately NOT exposed here (CLI-only human
+  // friction, design §WS3).
+
+  server.registerTool(
+    "swg_pipeline_status",
+    {
+      description:
+        "Report the pipeline lifecycle state: current state, legal next states, and the gates blocking each (read-only — never writes the session file). Resolves <root>/.superwagui/session.json per call (default: the working directory), independent of swg_store_open.",
+      inputSchema: {
+        root: z.string().min(1).optional(),
+      },
+    },
+    async (args) => {
+      try {
+        return text(new PipelineService(args.root ?? process.cwd()).status());
+      } catch (error) {
+        return pipelineFail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "swg_pipeline_advance",
+    {
+      description:
+        "Advance the pipeline to the next state, enforcing the same gates as the CLI (`sw advance <STATE>`). The session is persisted only on success; illegal transitions and gate-blocked attempts return the CLI's diagnostic (blocking gates with reasons). Override is deliberately not exposed here — use the CLI's `sw override` (human friction is the design).",
+      inputSchema: {
+        to: z.string().min(1),
+        root: z.string().min(1).optional(),
+      },
+    },
+    async (args) => {
+      try {
+        if (!(PIPELINE_STATES as readonly string[]).includes(args.to)) {
+          throw new Error(
+            `unknown state: ${args.to} — legal states: ${PIPELINE_STATES.join(", ")}`,
+          );
+        }
+        const service = new PipelineService(args.root ?? process.cwd());
+        const outcome = service.advance(args.to as PipelineState);
+        if (!outcome.result.ok) {
+          throw new Error(
+            service.describeAdvanceFailure(args.to as PipelineState, outcome.result),
+          );
+        }
+        return text({
+          ok: true,
+          from: outcome.result.from,
+          to: outcome.result.to,
+          legalNext: outcome.pipeline.legalNext,
+        });
+      } catch (error) {
+        return pipelineFail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "swg_pipeline_record",
+    {
+      description:
+        "Record an upstream decision into the session (design | specs | plan | review), mirroring `sw record` — parameters align with the CLI flags. `store` optionally validates spec ids (specs/plan) against a spec store; without it, ids bind unvalidated and the response says so loudly. design/review require a non-empty `by`.",
+      inputSchema: {
+        what: z.enum(["design", "specs", "plan", "review"]),
+        root: z.string().min(1).optional(),
+        by: z.string().optional(),
+        ids: z.array(z.string()).optional(),
+        store: z.string().min(1).optional(),
+        file: z.string().min(1).optional(),
+      },
+    },
+    async (args) => {
+      try {
+        const service = new PipelineService(args.root ?? process.cwd());
+        const by = (args.by ?? "").trim();
+        const warnings: string[] = [];
+        if (args.what === "design") {
+          if (!by) throw new Error("record design requires --by <who> (non-empty)");
+          service.recordDesignApproval(by);
+          return text({ ok: true, recorded: "design", by, warnings });
+        }
+        if (args.what === "specs") {
+          const ids = (args.ids ?? []).map((s) => s.trim()).filter(Boolean);
+          if (ids.length === 0) throw new Error("record specs requires ids (non-empty)");
+          if (args.store) {
+            const known = new Set(
+              new SpecService({ root: args.store }).nodes().map((n) => n.id),
+            );
+            const missing = ids.filter((id) => !known.has(id));
+            if (missing.length > 0) {
+              throw new Error(
+                `unknown spec id(s) in store ${args.store}: ${missing.join(", ")}`,
+              );
+            }
+          } else {
+            warnings.push("ids are NOT validated against a spec store");
+          }
+          service.bindSpecs(ids, by || undefined);
+          return text({ ok: true, recorded: "specs", bound: ids.length, warnings });
+        }
+        if (args.what === "plan") {
+          if (!args.file) throw new Error("record plan requires file <plan.json>");
+          if (!existsSync(args.file)) throw new Error(`file not found: ${args.file}`);
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(readFileSync(args.file, "utf8"));
+          } catch (error) {
+            throw new Error(`invalid JSON: ${args.file} (${(error as Error).message})`);
+          }
+          if (!Array.isArray(parsed)) {
+            throw new Error(`plan file must contain a JSON array of tasks: ${args.file}`);
+          }
+          const tasks = parsed as TaskBinding[];
+          let knownSpecIds: string[];
+          if (args.store) {
+            knownSpecIds = new SpecService({ root: args.store }).nodes().map((n) => n.id);
+          } else {
+            knownSpecIds = service.load().context.specIds;
+            warnings.push("spec ids are NOT validated against a spec store");
+          }
+          const binding = validatePlanBinding(tasks, knownSpecIds);
+          if (!binding.ok) throw new Error(binding.errors.join("\n"));
+          service.setPlan(tasks, by || undefined);
+          return text({ ok: true, recorded: "plan", tasks: tasks.length, warnings });
+        }
+        // review
+        if (!by) throw new Error("record review requires --by <who> (non-empty)");
+        service.recordReviewDone(by);
+        return text({ ok: true, recorded: "review", by, warnings });
+      } catch (error) {
+        return pipelineFail(error);
       }
     },
   );

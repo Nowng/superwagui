@@ -12,8 +12,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GateId, PipelineState, TaskBinding, TransitionResult } from '@superwagui/core';
-import { GATES, OVERRIDABLE_GATES } from './gates.js';
+import { GATE_BY_TARGET, GATES, OVERRIDABLE_GATES, evaluateGates } from './gates.js';
 import { Pipeline, type StatusReport } from './pipeline.js';
+import { legalNext } from './state-machine.js';
 import type { VerificationReport } from './verification.js';
 
 const SESSION_RELATIVE = join('.superwagui', 'session.json');
@@ -35,6 +36,10 @@ export interface AdvanceOutcome {
   result: TransitionResult;
   pipeline: Pipeline;
 }
+
+/** The failure shape of an advance attempt — what
+ *  PipelineService.describeAdvanceFailure consumes (v1.1 WS3/T9). */
+export type AdvanceFailure = Extract<TransitionResult, { ok: false }>;
 
 export class PipelineService {
   private readonly root: string;
@@ -73,6 +78,36 @@ export class PipelineService {
       pipeline.save(this.sessionPath);
     }
     return { result, pipeline };
+  }
+
+  /** Failure description for a failed advance — mirrors the CLI's stdout
+   *  text exactly (spec v1-1.ws1.thin-shells): illegal transitions report
+   *  the current state and legal next states; gate blocks list the target's
+   *  failing gates with their reasons. Shells format, never re-derive. */
+  describeAdvanceFailure(
+    target: PipelineState,
+    result: AdvanceFailure,
+  ): string {
+    if (result.code === 'ILLEGAL_TRANSITION') {
+      return [
+        `illegal transition: ${result.message}`,
+        `current state: ${result.current}`,
+        `legalNext: ${legalNext(result.current).join(', ') || '(terminal)'}`,
+      ].join('\n');
+    }
+    // GATE_BLOCKED — list the blocking gates with their reasons so the
+    // caller knows exactly what to fix, or which override to record.
+    const gates = GATE_BY_TARGET[target] ?? [];
+    const outcomes = evaluateGates(gates, this.load().context);
+    const lines = outcomes
+      .map((o, i) => (o.passed ? null : `  ${gates[i]}: ${o.reason ?? 'failed'}`))
+      .filter((l): l is string => l !== null);
+    return [
+      `gate blocked: ${result.message}`,
+      `current state: ${result.current}`,
+      'blocking gate(s):',
+      ...lines,
+    ].join('\n');
   }
 
   recordDesignApproval(by: string): Pipeline {

@@ -128,6 +128,9 @@ importers:
       '@superwagui/app-service':
         specifier: workspace:*
         version: link:../app-service
+      '@superwagui/core':
+        specifier: workspace:*
+        version: link:../core
       '@superwagui/spec-core':
         specifier: workspace:*
         version: link:../spec-core

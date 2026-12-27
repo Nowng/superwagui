@@ -20777,7 +20777,7 @@ var StdioServerTransport = class {
 };
 
 // packages/spec-mcp/src/server.ts
-import { readFileSync as readFileSync7 } from "node:fs";
+import { existsSync as existsSync8, readFileSync as readFileSync8 } from "node:fs";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -30755,9 +30755,455 @@ function exportDossier(storeRoot, opts = {}) {
   return { data, outputs };
 }
 
+// packages/app-service/src/state-machine.ts
+var PIPELINE_STATES = [
+  "IDLE",
+  "CLARIFYING",
+  "DESIGN_REVIEW",
+  "SPEC_BINDING",
+  "PLANNING",
+  "READY_TO_IMPLEMENT",
+  "IMPLEMENTING",
+  "VERIFYING",
+  "REVIEWING",
+  "FINISHING",
+  "DONE"
+];
+var LEGAL_TRANSITIONS2 = {
+  IDLE: ["CLARIFYING"],
+  CLARIFYING: ["DESIGN_REVIEW"],
+  DESIGN_REVIEW: ["SPEC_BINDING", "CLARIFYING"],
+  SPEC_BINDING: ["PLANNING"],
+  PLANNING: ["READY_TO_IMPLEMENT"],
+  READY_TO_IMPLEMENT: ["IMPLEMENTING"],
+  IMPLEMENTING: ["VERIFYING"],
+  VERIFYING: ["REVIEWING", "IMPLEMENTING"],
+  REVIEWING: ["FINISHING", "VERIFYING"],
+  FINISHING: ["DONE"],
+  DONE: []
+};
+function canAdvance(from, to) {
+  return (LEGAL_TRANSITIONS2[from] ?? []).includes(to);
+}
+function legalNext(from) {
+  return [...LEGAL_TRANSITIONS2[from] ?? []];
+}
+
+// packages/app-service/src/spec-binding.ts
+function validatePlanBinding(tasks, knownSpecIds) {
+  const errors = [];
+  if (tasks.length === 0) {
+    return { ok: false, errors: ["plan has no tasks"] };
+  }
+  for (const [i, task] of tasks.entries()) {
+    const label = task !== null && typeof task === "object" && typeof task.task_id === "string" ? task.task_id : `#${i}`;
+    if (task === null || typeof task !== "object" || !Array.isArray(task.spec_ids)) {
+      errors.push(
+        `task ${label} is malformed \u2014 expected an object with a string task_id, title, files[], spec_ids[], verification[]`
+      );
+      continue;
+    }
+    if (task.spec_ids.length === 0) {
+      errors.push(`task ${task.task_id} has no spec ids`);
+      continue;
+    }
+    if (knownSpecIds) {
+      for (const specId of task.spec_ids) {
+        if (!knownSpecIds.includes(specId)) {
+          errors.push(`task ${task.task_id} references unknown spec ${specId}`);
+        }
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+// packages/app-service/src/gates.ts
+function hasValidOverride(ctx, gate) {
+  return ctx.overrides.some(
+    (o) => o.gate === gate && o.by.trim().length > 0 && o.reason.trim().length > 0 && o.at.trim().length > 0
+  );
+}
+var GATES = {
+  has_approved_design: {
+    id: "has_approved_design",
+    evaluate: (ctx) => ctx.designApproved ? { passed: true } : { passed: false, reason: "design has not been approved" }
+  },
+  specs_bound: {
+    id: "specs_bound",
+    evaluate: (ctx) => ctx.specIds.length > 0 ? { passed: true } : { passed: false, reason: "no specs bound yet" }
+  },
+  plan_has_spec_ids: {
+    id: "plan_has_spec_ids",
+    evaluate: (ctx) => {
+      const result = validatePlanBinding(
+        ctx.tasks,
+        ctx.specIds.length > 0 ? ctx.specIds : void 0
+      );
+      if (!result.ok) {
+        return { passed: false, reason: result.errors[0] };
+      }
+      if (ctx.specExists) {
+        for (const task of ctx.tasks) {
+          for (const specId of task.spec_ids) {
+            if (!ctx.specExists(specId)) {
+              return { passed: false, reason: `task ${task.task_id} references unknown spec ${specId}` };
+            }
+          }
+        }
+      }
+      return { passed: true };
+    }
+  },
+  tests_pass: {
+    id: "tests_pass",
+    evaluate: (ctx) => ctx.testsPassed === true ? { passed: true } : { passed: false, reason: "tests have not passed" }
+  },
+  citations_ok: {
+    id: "citations_ok",
+    evaluate: (ctx) => ctx.citationsPassed === true || hasValidOverride(ctx, "citations_ok") ? { passed: true } : { passed: false, reason: "citations are not verified (add an override to proceed)" }
+  },
+  no_blocking_drift: {
+    id: "no_blocking_drift",
+    evaluate: (ctx) => ctx.driftPassed === true || hasValidOverride(ctx, "no_blocking_drift") ? { passed: true } : { passed: false, reason: "blocking drift present (add an override to proceed)" }
+  },
+  review_done: {
+    id: "review_done",
+    evaluate: (ctx) => ctx.reviewDone === true ? { passed: true } : { passed: false, reason: "review has not been completed" }
+  }
+};
+var OVERRIDABLE_GATES = ["citations_ok", "no_blocking_drift"];
+function evaluateGate(id, ctx) {
+  return GATES[id].evaluate(ctx);
+}
+function evaluateGates(ids, ctx) {
+  return ids.map((id) => evaluateGate(id, ctx));
+}
+var GATE_BY_TARGET = {
+  SPEC_BINDING: ["has_approved_design"],
+  PLANNING: ["specs_bound"],
+  READY_TO_IMPLEMENT: ["plan_has_spec_ids"],
+  REVIEWING: ["tests_pass"],
+  FINISHING: ["review_done"],
+  DONE: ["citations_ok", "no_blocking_drift"]
+};
+
+// packages/app-service/src/pipeline.ts
+import { readFileSync as readFileSync7, writeFileSync as writeFileSync5, mkdirSync as mkdirSync7, renameSync as renameSync2 } from "node:fs";
+import { dirname as dirname7 } from "node:path";
+
+// packages/app-service/src/verification.ts
+function applyVerification(report) {
+  const byId = new Map(report.checks.map((c) => [c.id, c]));
+  return {
+    testsPassed: byId.get("tests")?.passed,
+    citationsPassed: byId.get("citations")?.passed,
+    driftPassed: byId.get("drift")?.passed
+  };
+}
+
+// packages/app-service/src/pipeline.ts
+function requireWho(method, by) {
+  if (typeof by !== "string" || by.trim().length === 0) {
+    throw new Error(`${method} requires a non-empty by`);
+  }
+}
+var Pipeline = class _Pipeline {
+  _state;
+  _ctx;
+  _audit = [];
+  // The constructor intentionally does NOT enforce legality or gates — any
+  // initial state is allowed (tests and Pipeline.load rely on this). Only
+  // advance() performs the legality check and gate evaluation.
+  constructor(ctx = {}) {
+    const { state, ...rest } = ctx;
+    this._state = state ?? "IDLE";
+    this._ctx = {
+      designApproved: false,
+      specIds: [],
+      tasks: [],
+      overrides: [],
+      ...rest
+    };
+  }
+  get state() {
+    return this._state;
+  }
+  get context() {
+    return this._ctx;
+  }
+  get legalNext() {
+    return legalNext(this._state);
+  }
+  advance(to) {
+    const from = this._state;
+    if (!canAdvance(from, to)) {
+      return {
+        ok: false,
+        code: "ILLEGAL_TRANSITION",
+        message: `${from} \u2192 ${to} is not a legal transition`,
+        current: from
+      };
+    }
+    const gates = GATE_BY_TARGET[to] ?? [];
+    const outcomes = evaluateGates(gates, this._ctx);
+    const failures = outcomes.map((o, i) => ({ o, id: gates[i] })).filter((x) => !x.o.passed);
+    if (failures.length > 0) {
+      return {
+        ok: false,
+        code: "GATE_BLOCKED",
+        message: `gate(s) ${failures.map((f) => f.id).join(", ")} blocked ${to}`,
+        current: from
+      };
+    }
+    this._state = to;
+    this._audit.push({
+      type: "advance",
+      at: (/* @__PURE__ */ new Date()).toISOString(),
+      detail: { from, to }
+    });
+    return { ok: true, from, to };
+  }
+  // Upstream decision (c): addOverride both records the override on the
+  // context AND writes a distinct `override` audit event, so overrides are
+  // always visible in the audit log.
+  addOverride(record2) {
+    this._ctx.overrides.push(record2);
+    this.recordAudit({
+      type: "override",
+      at: record2.at,
+      detail: { gate: record2.gate, by: record2.by, reason: record2.reason }
+    });
+  }
+  recordAudit(event) {
+    this._audit.push(event);
+  }
+  // Phase 5: decision recording. The CLI-only happy path needs a way to put
+  // upstream decisions (design approved, specs bound, plan set, review done)
+  // into the context the gates consume. Each method mutates the context and
+  // writes a distinct `decision` audit event, mirroring addOverride.
+  recordDesignApproval(by) {
+    requireWho("recordDesignApproval", by);
+    this._ctx.designApproved = true;
+    this.recordAudit({
+      type: "decision",
+      at: (/* @__PURE__ */ new Date()).toISOString(),
+      detail: { decision: "design-approved", by }
+    });
+  }
+  bindSpecs(ids, by) {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new Error("bindSpecs requires at least one spec id");
+    }
+    if (ids.some((id) => typeof id !== "string" || id.trim().length === 0)) {
+      throw new Error("bindSpecs requires non-empty string ids");
+    }
+    this._ctx.specIds = [...ids];
+    this.recordAudit({
+      type: "decision",
+      at: (/* @__PURE__ */ new Date()).toISOString(),
+      detail: { decision: "specs-bound", ids: [...ids], by: by ?? null }
+    });
+  }
+  setPlan(tasks, by) {
+    this._ctx.tasks = [...tasks];
+    this.recordAudit({
+      type: "decision",
+      at: (/* @__PURE__ */ new Date()).toISOString(),
+      detail: { decision: "plan-set", taskCount: tasks.length, by: by ?? null }
+    });
+  }
+  recordReviewDone(by) {
+    requireWho("recordReviewDone", by);
+    this._ctx.reviewDone = true;
+    this.recordAudit({
+      type: "decision",
+      at: (/* @__PURE__ */ new Date()).toISOString(),
+      detail: { decision: "review-done", by }
+    });
+  }
+  // Phase 3: fold a verification report into the context flags the gates
+  // consume, and leave an audit trace of what was checked.
+  recordVerification(report) {
+    Object.assign(this._ctx, applyVerification(report));
+    this.recordAudit({
+      type: "verify",
+      at: (/* @__PURE__ */ new Date()).toISOString(),
+      detail: {
+        ok: report.ok,
+        checks: report.checks.map((c) => ({ id: c.id, passed: c.passed }))
+      }
+    });
+  }
+  auditLog() {
+    return [...this._audit];
+  }
+  // Phase 1 choice: JSON session file at .superwagui/session.json.
+  // Future phases may swap the persistence backend.
+  // Note: JSON drops non-serializable ctx members (e.g. specExists function).
+  save(path2) {
+    mkdirSync7(dirname7(path2), { recursive: true });
+    const tmp = `${path2}.tmp`;
+    writeFileSync5(tmp, JSON.stringify({ state: this._state, ctx: this._ctx }, null, 2), "utf8");
+    renameSync2(tmp, path2);
+  }
+  static load(path2) {
+    const raw = readFileSync7(path2, "utf8");
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object" || !data.state) {
+      throw new Error(`invalid session file: ${path2}`);
+    }
+    if (!PIPELINE_STATES.includes(data.state)) {
+      throw new Error(
+        `invalid session file: ${path2} \u2014 state "${data.state}" is not a pipeline state (expected one of ${PIPELINE_STATES.join(", ")})`
+      );
+    }
+    const legacyCtx = { ...data.ctx ?? {} };
+    delete legacyCtx.fastPaths;
+    return new _Pipeline({ ...legacyCtx, state: data.state });
+  }
+  // Answers "which next states are reachable and what blocks the rest"
+  // (Review Focus #5).
+  status() {
+    const next = legalNext(this._state);
+    const blocked = [];
+    for (const to of next) {
+      const gates = GATE_BY_TARGET[to] ?? [];
+      if (gates.length === 0) continue;
+      const outcomes = evaluateGates(gates, this._ctx);
+      const failures = [];
+      outcomes.forEach((o, i) => {
+        if (!o.passed) failures.push({ id: gates[i], reason: o.reason });
+      });
+      if (failures.length > 0) blocked.push({ to, gates: failures });
+    }
+    return { state: this._state, legalNext: next, blocked };
+  }
+};
+
 // packages/app-service/src/pipeline-service.ts
+import { existsSync as existsSync7 } from "node:fs";
 import { join as join7 } from "node:path";
 var SESSION_RELATIVE = join7(".superwagui", "session.json");
+var SessionCorruptError = class extends Error {
+  path;
+  constructor(path2, message) {
+    super(message);
+    this.name = "SessionCorruptError";
+    this.path = path2;
+  }
+};
+var PipelineService = class {
+  root;
+  constructor(root = process.cwd()) {
+    this.root = root;
+  }
+  /** Absolute path of the session file this service reads and writes. */
+  get sessionPath() {
+    return join7(this.root, SESSION_RELATIVE);
+  }
+  /** Load the session. A missing file yields a fresh IDLE pipeline and
+   *  writes nothing; a corrupt file throws SessionCorruptError. */
+  load() {
+    if (!existsSync7(this.sessionPath)) return new Pipeline();
+    try {
+      return Pipeline.load(this.sessionPath);
+    } catch (error2) {
+      throw new SessionCorruptError(this.sessionPath, error2.message);
+    }
+  }
+  /** Read-only status: current state, legal next states, and the gates
+   *  blocking each of them. Never writes the session file. */
+  status() {
+    return this.load().status();
+  }
+  /** Attempt a transition. The session is persisted only on success. */
+  advance(to) {
+    const pipeline = this.load();
+    const result = pipeline.advance(to);
+    if (result.ok) {
+      pipeline.save(this.sessionPath);
+    }
+    return { result, pipeline };
+  }
+  /** Failure description for a failed advance — mirrors the CLI's stdout
+   *  text exactly (spec v1-1.ws1.thin-shells): illegal transitions report
+   *  the current state and legal next states; gate blocks list the target's
+   *  failing gates with their reasons. Shells format, never re-derive. */
+  describeAdvanceFailure(target, result) {
+    if (result.code === "ILLEGAL_TRANSITION") {
+      return [
+        `illegal transition: ${result.message}`,
+        `current state: ${result.current}`,
+        `legalNext: ${legalNext(result.current).join(", ") || "(terminal)"}`
+      ].join("\n");
+    }
+    const gates = GATE_BY_TARGET[target] ?? [];
+    const outcomes = evaluateGates(gates, this.load().context);
+    const lines = outcomes.map((o, i) => o.passed ? null : `  ${gates[i]}: ${o.reason ?? "failed"}`).filter((l) => l !== null);
+    return [
+      `gate blocked: ${result.message}`,
+      `current state: ${result.current}`,
+      "blocking gate(s):",
+      ...lines
+    ].join("\n");
+  }
+  recordDesignApproval(by) {
+    const pipeline = this.load();
+    pipeline.recordDesignApproval(by);
+    pipeline.save(this.sessionPath);
+    return pipeline;
+  }
+  bindSpecs(ids, by) {
+    const pipeline = this.load();
+    pipeline.bindSpecs(ids, by);
+    pipeline.save(this.sessionPath);
+    return pipeline;
+  }
+  setPlan(tasks, by) {
+    const pipeline = this.load();
+    pipeline.setPlan(tasks, by);
+    pipeline.save(this.sessionPath);
+    return pipeline;
+  }
+  recordReviewDone(by) {
+    const pipeline = this.load();
+    pipeline.recordReviewDone(by);
+    pipeline.save(this.sessionPath);
+    return pipeline;
+  }
+  /** Record a human override (docs/specs/06 §6.4). Semantic validation —
+   *  known gate, overridable gate, non-empty by/reason — runs BEFORE any
+   *  session write, and the messages mirror the CLI's exit-2 texts so both
+   *  surfaces report identically. */
+  recordOverride(gate, by, reason, at) {
+    if (!Object.hasOwn(GATES, gate)) {
+      throw new Error(
+        `unknown or missing gate: ${gate} \u2014 expected one of ${Object.keys(GATES).join(", ")}`
+      );
+    }
+    if (!OVERRIDABLE_GATES.includes(gate)) {
+      throw new Error(
+        `gate "${gate}" is not overridable \u2014 only ${OVERRIDABLE_GATES.join(", ")} accept human overrides (docs/specs/06 \xA76.4); fix the failing check instead`
+      );
+    }
+    if (typeof by !== "string" || by.trim().length === 0 || typeof reason !== "string" || reason.trim().length === 0) {
+      throw new Error("recordOverride requires non-empty by and reason");
+    }
+    const pipeline = this.load();
+    pipeline.addOverride({ gate, by, reason, at: at ?? (/* @__PURE__ */ new Date()).toISOString() });
+    pipeline.save(this.sessionPath);
+    return pipeline;
+  }
+  /** Fold a verification report into the ctx flags the gates consume
+   *  (tests/citations/drift → testsPassed/citationsPassed/driftPassed). */
+  recordVerification(report) {
+    const pipeline = this.load();
+    pipeline.recordVerification(report);
+    pipeline.save(this.sessionPath);
+    return pipeline;
+  }
+};
 
 // packages/app-service/src/spec-service.ts
 import { execFileSync } from "node:child_process";
@@ -30945,6 +31391,18 @@ function fail(error2) {
     content: [{ type: "text", text: error2 instanceof Error ? error2.message : String(error2) }],
     isError: true
   };
+}
+function pipelineFail(error2) {
+  if (error2 instanceof SessionCorruptError) {
+    return {
+      content: [{
+        type: "text",
+        text: `session file corrupt: ${error2.path} \u2014 ${error2.message}. Fix or delete the file to start a fresh session; run \`sw doctor\` for diagnostics.`
+      }],
+      isError: true
+    };
+  }
+  return fail(error2);
 }
 function createWaguiServer() {
   const server2 = new McpServer({ name: "superwagui", version: "0.1.0" });
@@ -31475,7 +31933,7 @@ function createWaguiServer() {
         if (!old) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
         let fileText;
         try {
-          fileText = readFileSync7(args.fromPath, "utf8");
+          fileText = readFileSync8(args.fromPath, "utf8");
         } catch {
           throw new SpecStoreError(`cannot read spec file: ${args.fromPath}`, "invalid");
         }
@@ -31512,6 +31970,131 @@ function createWaguiServer() {
         });
       } catch (error2) {
         return fail(error2);
+      }
+    }
+  );
+  server2.registerTool(
+    "swg_pipeline_status",
+    {
+      description: "Report the pipeline lifecycle state: current state, legal next states, and the gates blocking each (read-only \u2014 never writes the session file). Resolves <root>/.superwagui/session.json per call (default: the working directory), independent of swg_store_open.",
+      inputSchema: {
+        root: external_exports.string().min(1).optional()
+      }
+    },
+    async (args) => {
+      try {
+        return text(new PipelineService(args.root ?? process.cwd()).status());
+      } catch (error2) {
+        return pipelineFail(error2);
+      }
+    }
+  );
+  server2.registerTool(
+    "swg_pipeline_advance",
+    {
+      description: "Advance the pipeline to the next state, enforcing the same gates as the CLI (`sw advance <STATE>`). The session is persisted only on success; illegal transitions and gate-blocked attempts return the CLI's diagnostic (blocking gates with reasons). Override is deliberately not exposed here \u2014 use the CLI's `sw override` (human friction is the design).",
+      inputSchema: {
+        to: external_exports.string().min(1),
+        root: external_exports.string().min(1).optional()
+      }
+    },
+    async (args) => {
+      try {
+        if (!PIPELINE_STATES.includes(args.to)) {
+          throw new Error(
+            `unknown state: ${args.to} \u2014 legal states: ${PIPELINE_STATES.join(", ")}`
+          );
+        }
+        const service = new PipelineService(args.root ?? process.cwd());
+        const outcome = service.advance(args.to);
+        if (!outcome.result.ok) {
+          throw new Error(
+            service.describeAdvanceFailure(args.to, outcome.result)
+          );
+        }
+        return text({
+          ok: true,
+          from: outcome.result.from,
+          to: outcome.result.to,
+          legalNext: outcome.pipeline.legalNext
+        });
+      } catch (error2) {
+        return pipelineFail(error2);
+      }
+    }
+  );
+  server2.registerTool(
+    "swg_pipeline_record",
+    {
+      description: "Record an upstream decision into the session (design | specs | plan | review), mirroring `sw record` \u2014 parameters align with the CLI flags. `store` optionally validates spec ids (specs/plan) against a spec store; without it, ids bind unvalidated and the response says so loudly. design/review require a non-empty `by`.",
+      inputSchema: {
+        what: external_exports.enum(["design", "specs", "plan", "review"]),
+        root: external_exports.string().min(1).optional(),
+        by: external_exports.string().optional(),
+        ids: external_exports.array(external_exports.string()).optional(),
+        store: external_exports.string().min(1).optional(),
+        file: external_exports.string().min(1).optional()
+      }
+    },
+    async (args) => {
+      try {
+        const service = new PipelineService(args.root ?? process.cwd());
+        const by = (args.by ?? "").trim();
+        const warnings = [];
+        if (args.what === "design") {
+          if (!by) throw new Error("record design requires --by <who> (non-empty)");
+          service.recordDesignApproval(by);
+          return text({ ok: true, recorded: "design", by, warnings });
+        }
+        if (args.what === "specs") {
+          const ids = (args.ids ?? []).map((s) => s.trim()).filter(Boolean);
+          if (ids.length === 0) throw new Error("record specs requires ids (non-empty)");
+          if (args.store) {
+            const known = new Set(
+              new SpecService({ root: args.store }).nodes().map((n) => n.id)
+            );
+            const missing = ids.filter((id) => !known.has(id));
+            if (missing.length > 0) {
+              throw new Error(
+                `unknown spec id(s) in store ${args.store}: ${missing.join(", ")}`
+              );
+            }
+          } else {
+            warnings.push("ids are NOT validated against a spec store");
+          }
+          service.bindSpecs(ids, by || void 0);
+          return text({ ok: true, recorded: "specs", bound: ids.length, warnings });
+        }
+        if (args.what === "plan") {
+          if (!args.file) throw new Error("record plan requires file <plan.json>");
+          if (!existsSync8(args.file)) throw new Error(`file not found: ${args.file}`);
+          let parsed;
+          try {
+            parsed = JSON.parse(readFileSync8(args.file, "utf8"));
+          } catch (error2) {
+            throw new Error(`invalid JSON: ${args.file} (${error2.message})`);
+          }
+          if (!Array.isArray(parsed)) {
+            throw new Error(`plan file must contain a JSON array of tasks: ${args.file}`);
+          }
+          const tasks = parsed;
+          let knownSpecIds;
+          if (args.store) {
+            knownSpecIds = new SpecService({ root: args.store }).nodes().map((n) => n.id);
+          } else {
+            knownSpecIds = service.load().context.specIds;
+            warnings.push("spec ids are NOT validated against a spec store");
+          }
+          const binding = validatePlanBinding(tasks, knownSpecIds);
+          if (!binding.ok) throw new Error(binding.errors.join("\n"));
+          service.setPlan(tasks, by || void 0);
+          return text({ ok: true, recorded: "plan", tasks: tasks.length, warnings });
+        }
+        if (!by) throw new Error("record review requires --by <who> (non-empty)");
+        service.recordReviewDone(by);
+        return text({ ok: true, recorded: "review", by, warnings });
+      } catch (error2) {
+        return pipelineFail(error2);
       }
     }
   );
