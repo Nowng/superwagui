@@ -1229,6 +1229,38 @@ function seedDemoStore(): { repo: string; storeRoot: string; cleanup: () => void
 }
 
 describe('review CLI', () => {
+  // v1.2 WS5 OBS-D: --json emits the rows as a parseable JSON array.
+  it('review list --json emits a JSON array of rows (v1.2 WS5 OBS-D)', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stdout, status } = runCli(['review', 'list', '--store', storeRoot, '--json'], process.cwd());
+      expect(status).toBe(0);
+      const rows = JSON.parse(stdout);
+      expect(Array.isArray(rows)).toBe(true);
+      // seedDemoStore seeds one accepted spec; req.calc.bad is rejected at
+      // seed time (bad digest) and never enters the queue.
+      expect(rows).toEqual([
+        { id: 'req.calc.add', status: 'under_review', title: expect.any(String) },
+      ]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('review list --json emits [] for an empty queue (v1.2 WS5 OBS-D)', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    try {
+      const { stdout, status } = runCli(
+        ['review', 'list', '--store', storeRoot, '--status', 'superseded', '--json'],
+        process.cwd(),
+      );
+      expect(status).toBe(0);
+      expect(JSON.parse(stdout)).toEqual([]);
+    } finally {
+      cleanup();
+    }
+  });
+
   it('lists under_review specs seeded from candidates', () => {
     const { storeRoot, cleanup } = seedDemoStore();
     try {
@@ -1518,7 +1550,10 @@ describe('dossier CLI', () => {
       expect(status).toBe(0);
       expect(stdout).toContain('dossier:');
       expect(existsSync(join(outDir, 'index.html'))).toBe(true);
-      expect(existsSync(join(outDir, 'dossier', 'index.md'))).toBe(true);
+      // v1.2 WS5 OBS-C: flat layout — markdown lands directly in outDir.
+      expect(existsSync(join(outDir, 'index.md'))).toBe(true);
+      expect(existsSync(join(outDir, 'modules'))).toBe(true);
+      expect(existsSync(join(outDir, 'dossier'))).toBe(false);
     } finally {
       rmSync(outDir, { recursive: true, force: true });
       cleanup();

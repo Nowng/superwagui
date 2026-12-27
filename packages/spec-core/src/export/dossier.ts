@@ -423,7 +423,10 @@ export function exportDossier(storeRoot: string, opts: ExportDossierOptions = {}
     outputs.push(file);
   }
   if (format === "md" || format === "both") {
-    const md = renderMarkdownDossier(data, join(outDir, "dossier"));
+    // v1.2 WS5 OBS-C: flat layout — the markdown report lands directly in
+    // outDir (index.md + modules/), beside the HTML index.html; no dossier/
+    // subdirectory.
+    const md = renderMarkdownDossier(data, outDir);
     outputs.push(md.index, ...md.modules);
   }
   return { data, outputs };

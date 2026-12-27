@@ -134,9 +134,11 @@ describe("wagui MCP server", () => {
     });
     expect(res.items).toBe(1);
     expect(res.outputs.some((p: string) => p.endsWith("index.html"))).toBe(true);
-    expect(res.outputs.some((p: string) => p.endsWith(join("dossier", "index.md")))).toBe(true);
+    expect(res.outputs.some((p: string) => p.endsWith(join(outDir, "index.md")))).toBe(true);
     expect(existsSync(join(outDir, "index.html"))).toBe(true);
-    expect(existsSync(join(outDir, "dossier", "index.md"))).toBe(true);
+    expect(existsSync(join(outDir, "index.md"))).toBe(true);
+    // v1.2 WS5 OBS-C: flat layout — no dossier/ subdirectory.
+    expect(existsSync(join(outDir, "dossier"))).toBe(false);
     const bogus = await call("swg_export_dossier", {
       storeRoot: join(tmpdir(), "definitely-not-a-wagui-store"),
       outDir,

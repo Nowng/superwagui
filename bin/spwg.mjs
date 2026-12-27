@@ -13089,7 +13089,7 @@ function exportDossier(storeRoot, opts = {}) {
     outputs.push(file);
   }
   if (format === "md" || format === "both") {
-    const md = renderMarkdownDossier(data, join5(outDir, "dossier"));
+    const md = renderMarkdownDossier(data, outDir);
     outputs.push(md.index, ...md.modules);
   }
   return { data, outputs };
@@ -13853,7 +13853,7 @@ var COMMAND_FLAGS = {
   plan: ["store"],
   scan: ["out"],
   seed: ["store", "repo", "by", "force"],
-  review: ["store", "repo", "status", "limit", "by", "note", "from"],
+  review: ["store", "repo", "status", "limit", "by", "note", "from", "json"],
   coverage: ["store", "repo", "facts", "kind", "module"],
   dossier: ["store", "out", "format"],
   doctor: ["store", "repo", "facts"]
@@ -14721,6 +14721,13 @@ function runReview(args) {
       process.exit(2);
     }
     const rows = service.nodes().filter((n) => n.status === status).sort((a, b) => a.id.localeCompare(b.id)).slice(0, limit);
+    if (flags["json"] !== void 0) {
+      process.stdout.write(
+        `${JSON.stringify(rows.map((n) => ({ id: n.id, status: n.status, title: n.title })), null, 2)}
+`
+      );
+      return;
+    }
     if (rows.length === 0) {
       process.stdout.write(`review queue empty (status=${status})
 `);

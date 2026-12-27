@@ -512,7 +512,7 @@ export function createWaguiServer(): McpServer {
     "swg_export_dossier",
     {
       description:
-        "Render a spec store into a portable dossier: markdown modules (dossier/) and a self-contained HTML report (index.html). Requires .superwagui/specs/ under the project root storeRoot and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
+        "Render a spec store into a portable dossier: a markdown report (index.md + modules/) and a self-contained HTML report (index.html), written flat into outDir. Requires .superwagui/specs/ under the project root storeRoot and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
       inputSchema: {
         storeRoot: z.string().min(1),
         // N4: outDir is required at the schema level (exportDossier already

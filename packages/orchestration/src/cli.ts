@@ -77,7 +77,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   plan: ['store'],
   scan: ['out'],
   seed: ['store', 'repo', 'by', 'force'],
-  review: ['store', 'repo', 'status', 'limit', 'by', 'note', 'from'],
+  review: ['store', 'repo', 'status', 'limit', 'by', 'note', 'from', 'json'],
   coverage: ['store', 'repo', 'facts', 'kind', 'module'],
   dossier: ['store', 'out', 'format'],
   doctor: ['store', 'repo', 'facts'],
@@ -1042,6 +1042,16 @@ function runReview(args: string[]): void {
       .filter((n) => n.status === status)
       .sort((a, b) => a.id.localeCompare(b.id))
       .slice(0, limit);
+    // v1.2 WS5 OBS-D: --json emits the rows as a JSON array (empty queue ->
+    // []) and nothing else, so `spwg review list --json | jq .` always parses.
+    // The default output stays the human-readable TSV. Presence-based flag,
+    // matching the seed --force convention.
+    if (flags['json'] !== undefined) {
+      process.stdout.write(
+        `${JSON.stringify(rows.map((n) => ({ id: n.id, status: n.status, title: n.title })), null, 2)}\n`,
+      );
+      return;
+    }
     if (rows.length === 0) {
       process.stdout.write(`review queue empty (status=${status})\n`);
       return;
