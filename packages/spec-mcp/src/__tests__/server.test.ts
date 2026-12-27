@@ -97,6 +97,22 @@ describe("wagui MCP server", () => {
     );
   });
 
+  it("disambiguates structured query from full-text search (WS5)", async () => {
+    const { tools } = await client.listTools();
+    const query = tools.find((t) => t.name === "swg_spec_query");
+    const search = tools.find((t) => t.name === "swg_spec_search");
+    // query = structured filtering; must not claim full-text semantics
+    expect(query?.description).toMatch(/structured/i);
+    expect(query?.description).toMatch(/filter/i);
+    expect(query?.description).not.toMatch(/full-text/i);
+    // search = full-text; must not claim structured semantics
+    expect(search?.description).toMatch(/full-text/i);
+    expect(search?.description).not.toMatch(/structured/i);
+    // each points at the other tool for the opposite job
+    expect(query?.description).toMatch(/swg_spec_search/);
+    expect(search?.description).toMatch(/swg_spec_query/);
+  });
+
   it("swg_export_dossier renders a dossier from a store root", async () => {
     const exportStore = mkdtempSync(join(tmpdir(), "wagui-mcp-export-"));
     mkdirSync(join(exportStore, "specs", "requirements"), { recursive: true });

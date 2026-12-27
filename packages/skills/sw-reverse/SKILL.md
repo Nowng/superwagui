@@ -55,6 +55,11 @@ sw validate-plan plan.json
 > **Performance**: `sw review confirm` spawns a process per call (~0.4 s each).
 > For large batches (100+ specs) prefer the MCP tool `swg_review_submit`
 > (in-process), or expect the loop to take several minutes.
+>
+> **Finding existing specs**: before seeding, use `swg_spec_search`
+> (full-text) to check whether a requirement is already recorded; use
+> `swg_spec_query` (structured filter) to list the rework pool by status
+> (`unknown`).
 
 ## Outputs
 

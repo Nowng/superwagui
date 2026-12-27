@@ -86,6 +86,15 @@ pi sw verify [--store <root>] [--test-cmd <cmd>]
 pi sw override <gate> --by <who> --reason <text>
 ```
 
+## Finding specs: query vs search
+
+- `swg_spec_query` — structured filter: narrow nodes by status / type / nature /
+  missing evidence ("all under_review requirements").
+- `swg_spec_search` — full-text (or substring) search over node content
+  ("specs that mention rate limiting").
+
+Rule of thumb: know the attribute value → query; know the words → search.
+
 ## Red Flags
 
 These thoughts mean STOP — you're rationalizing:

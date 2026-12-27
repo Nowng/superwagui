@@ -31506,7 +31506,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_spec_query",
     {
-      description: "Query spec nodes by status/type/nature or missing evidence.",
+      description: "Structured filter over spec nodes by status, type, nature, or missing evidence. For word-based discovery, use swg_spec_search.",
       inputSchema: {
         status: external_exports.array(external_exports.string()).optional(),
         type: external_exports.array(external_exports.string()).optional(),
@@ -31532,7 +31532,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_spec_search",
     {
-      description: "Full-text (or substring fallback) search over spec nodes.",
+      description: "Full-text (or substring fallback) search over spec node content. For attribute-based narrowing, use swg_spec_query.",
       inputSchema: { query: external_exports.string().min(1), limit: external_exports.number().int().positive().optional() }
     },
     (args) => {

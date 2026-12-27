@@ -148,7 +148,8 @@ export function createWaguiServer(): McpServer {
   server.registerTool(
     "swg_spec_query",
     {
-      description: "Query spec nodes by status/type/nature or missing evidence.",
+      description:
+        "Structured filter over spec nodes by status, type, nature, or missing evidence. For word-based discovery, use swg_spec_search.",
       inputSchema: {
         status: z.array(z.string()).optional(),
         type: z.array(z.string()).optional(),
@@ -175,7 +176,8 @@ export function createWaguiServer(): McpServer {
   server.registerTool(
     "swg_spec_search",
     {
-      description: "Full-text (or substring fallback) search over spec nodes.",
+      description:
+        "Full-text (or substring fallback) search over spec node content. For attribute-based narrowing, use swg_spec_query.",
       inputSchema: { query: z.string().min(1), limit: z.number().int().positive().optional() },
     },
     (args) => {

@@ -59,8 +59,10 @@ check that can reject.
    - Create typed edges between related specs with `swg_spec_link` (type must be
      one of `satisfies`, `tested_by`, `supersedes`, `derives_from`,
      `related_to`; specs commonly use `satisfies`).
-4. **Read-back confirmation**: `swg_spec_query` to confirm every id exists in the
-   store.
+4. **Read-back confirmation**: `swg_spec_get` per id to confirm every id exists
+   in the store. Tool selection: `swg_spec_query` is the structured filter
+   (status/type/nature listings); `swg_spec_search` is full-text discovery —
+   use query for attribute-based listing, search for word-based lookup.
 
 ## Outputs
 - `spec_ids: string[]` (all spec ids created/updated in this run).
