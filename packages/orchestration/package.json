@@ -9,6 +9,7 @@
     "sw-status": "./src/cli.ts"
   },
   "dependencies": {
+    "@superwagui/app-service": "workspace:*",
     "@superwagui/core": "workspace:*",
     "@superwagui/spec-core": "workspace:*"
   },

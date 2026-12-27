@@ -7376,7 +7376,7 @@ var require_dist = __commonJS({
 // packages/orchestration/src/cli.ts
 import { execFileSync } from "node:child_process";
 import { existsSync as existsSync7, readFileSync as readFileSync8, statSync as statSync3 } from "node:fs";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -13087,7 +13087,41 @@ function exportDossier(storeRoot, opts = {}) {
   return { data, outputs };
 }
 
-// packages/orchestration/src/spec-binding.ts
+// packages/app-service/src/state-machine.ts
+var PIPELINE_STATES = [
+  "IDLE",
+  "CLARIFYING",
+  "DESIGN_REVIEW",
+  "SPEC_BINDING",
+  "PLANNING",
+  "READY_TO_IMPLEMENT",
+  "IMPLEMENTING",
+  "VERIFYING",
+  "REVIEWING",
+  "FINISHING",
+  "DONE"
+];
+var LEGAL_TRANSITIONS2 = {
+  IDLE: ["CLARIFYING"],
+  CLARIFYING: ["DESIGN_REVIEW"],
+  DESIGN_REVIEW: ["SPEC_BINDING", "CLARIFYING"],
+  SPEC_BINDING: ["PLANNING"],
+  PLANNING: ["READY_TO_IMPLEMENT"],
+  READY_TO_IMPLEMENT: ["IMPLEMENTING"],
+  IMPLEMENTING: ["VERIFYING"],
+  VERIFYING: ["REVIEWING", "IMPLEMENTING"],
+  REVIEWING: ["FINISHING", "VERIFYING"],
+  FINISHING: ["DONE"],
+  DONE: []
+};
+function canAdvance(from, to) {
+  return (LEGAL_TRANSITIONS2[from] ?? []).includes(to);
+}
+function legalNext(from) {
+  return [...LEGAL_TRANSITIONS2[from] ?? []];
+}
+
+// packages/app-service/src/spec-binding.ts
 var SPEC_ID_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
 var BIND_STATUSES = ["generated", "under_review"];
 var SPEC_TYPES = ["requirement", "design-decision", "impl-note", "test-case", "constraint"];
@@ -13198,7 +13232,7 @@ function validatePlanBinding(tasks, knownSpecIds) {
   return { ok: errors.length === 0, errors };
 }
 
-// packages/orchestration/src/gates.ts
+// packages/app-service/src/gates.ts
 function hasValidOverride(ctx, gate) {
   return ctx.overrides.some(
     (o) => o.gate === gate && o.by.trim().length > 0 && o.reason.trim().length > 0 && o.at.trim().length > 0
@@ -13268,45 +13302,11 @@ var GATE_BY_TARGET = {
   DONE: ["citations_ok", "no_blocking_drift"]
 };
 
-// packages/orchestration/src/pipeline.ts
+// packages/app-service/src/pipeline.ts
 import { readFileSync as readFileSync7, writeFileSync as writeFileSync4, mkdirSync as mkdirSync6, renameSync as renameSync2 } from "node:fs";
 import { dirname as dirname6 } from "node:path";
 
-// packages/orchestration/src/state-machine.ts
-var PIPELINE_STATES = [
-  "IDLE",
-  "CLARIFYING",
-  "DESIGN_REVIEW",
-  "SPEC_BINDING",
-  "PLANNING",
-  "READY_TO_IMPLEMENT",
-  "IMPLEMENTING",
-  "VERIFYING",
-  "REVIEWING",
-  "FINISHING",
-  "DONE"
-];
-var LEGAL_TRANSITIONS2 = {
-  IDLE: ["CLARIFYING"],
-  CLARIFYING: ["DESIGN_REVIEW"],
-  DESIGN_REVIEW: ["SPEC_BINDING", "CLARIFYING"],
-  SPEC_BINDING: ["PLANNING"],
-  PLANNING: ["READY_TO_IMPLEMENT"],
-  READY_TO_IMPLEMENT: ["IMPLEMENTING"],
-  IMPLEMENTING: ["VERIFYING"],
-  VERIFYING: ["REVIEWING", "IMPLEMENTING"],
-  REVIEWING: ["FINISHING", "VERIFYING"],
-  FINISHING: ["DONE"],
-  DONE: []
-};
-function canAdvance(from, to) {
-  return (LEGAL_TRANSITIONS2[from] ?? []).includes(to);
-}
-function legalNext(from) {
-  return [...LEGAL_TRANSITIONS2[from] ?? []];
-}
-
-// packages/orchestration/src/verification.ts
+// packages/app-service/src/verification.ts
 var CHECK_GATE = {
   tests: "tests_pass",
   citations: "citations_ok",
@@ -13359,7 +13359,7 @@ function applyVerification(report) {
   };
 }
 
-// packages/orchestration/src/pipeline.ts
+// packages/app-service/src/pipeline.ts
 function requireWho(method, by) {
   if (typeof by !== "string" || by.trim().length === 0) {
     throw new Error(`${method} requires a non-empty by`);
@@ -13538,6 +13538,10 @@ var Pipeline = class _Pipeline {
   }
 };
 
+// packages/app-service/src/pipeline-service.ts
+import { join as join6 } from "node:path";
+var SESSION_RELATIVE = join6(".superwagui", "session.json");
+
 // packages/orchestration/src/reverse-seed.ts
 function firstSentence(statement) {
   const trimmed = statement.trim();
@@ -13580,7 +13584,7 @@ function seedCandidates(candidates, repoRoot) {
 }
 
 // packages/orchestration/src/cli.ts
-var SESSION_RELATIVE = join6(".superwagui", "session.json");
+var SESSION_RELATIVE2 = join7(".superwagui", "session.json");
 var SUBCOMMANDS = [
   "status",
   "validate-specs",
@@ -13797,7 +13801,7 @@ function parseFlags(args, known, cmd) {
   return { positionals, flags };
 }
 function loadSession() {
-  const sessionPath = join6(process.cwd(), SESSION_RELATIVE);
+  const sessionPath = join7(process.cwd(), SESSION_RELATIVE2);
   if (!existsSync7(sessionPath)) return { pipeline: new Pipeline(), sessionPath };
   try {
     return { pipeline: Pipeline.load(sessionPath), sessionPath };
@@ -13841,7 +13845,7 @@ function runDoctor(args) {
     failures++;
     lines.push(`FAIL ${message}`);
   };
-  const sessionPath = join6(process.cwd(), SESSION_RELATIVE);
+  const sessionPath = join7(process.cwd(), SESSION_RELATIVE2);
   if (!existsSync7(sessionPath)) {
     warn("session: no session file in cwd \u2014 a fresh IDLE pipeline is assumed; run `sw advance <STATE>` to start work here");
   } else {

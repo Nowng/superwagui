@@ -7,6 +7,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      '@superwagui/app-service': resolve(import.meta.dirname, 'packages/app-service/src/index.ts'),
       '@superwagui/core': resolve(import.meta.dirname, 'packages/core/src/index.ts'),
       '@superwagui/orchestration': resolve(import.meta.dirname, 'packages/orchestration/src/index.ts'),
       '@superwagui/spec-core': resolve(import.meta.dirname, 'packages/spec-core/src/index.ts'),

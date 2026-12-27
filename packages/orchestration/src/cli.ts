@@ -40,12 +40,19 @@ import {
   scanRepo,
   verifyStoreSpecs,
 } from '@superwagui/spec-core';
-import { GATES, GATE_BY_TARGET, OVERRIDABLE_GATES, evaluateGates } from './gates.js';
-import { Pipeline } from './pipeline.js';
+import {
+  GATES,
+  GATE_BY_TARGET,
+  OVERRIDABLE_GATES,
+  PIPELINE_STATES,
+  Pipeline,
+  evaluateGates,
+  legalNext,
+  runVerification,
+  validatePlanBinding,
+  validateSpecDrafts,
+} from '@superwagui/app-service';
 import { seedCandidates } from './reverse-seed.js';
-import { PIPELINE_STATES, legalNext } from './state-machine.js';
-import { validatePlanBinding, validateSpecDrafts } from './spec-binding.js';
-import { runVerification } from './verification.js';
 import type { PipelineState, TaskBinding } from '@superwagui/core';
 
 const SESSION_RELATIVE = join('.superwagui', 'session.json');

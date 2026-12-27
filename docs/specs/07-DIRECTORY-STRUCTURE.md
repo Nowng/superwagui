@@ -18,8 +18,9 @@ superwagui/
 │
 ├── packages/
 │   ├── core/                        # Shared types (TaskBinding, etc.)
+│   ├── app-service/                 # Application service layer: pipeline semantics (v1.1 WS1)
 │   ├── spec-core/                   # wagui core vendored: spec store, EARS, citations
-│   ├── orchestration/               # State machine, gates, pipeline, sw CLI
+│   ├── orchestration/               # sw CLI thin shell: parsing, exit codes, output
 │   ├── spec-mcp/                    # wagui mcp vendored: swg_* tools
 │   └── skills/                      # sw-* wrapper skills + vendored superpowers skills
 │
@@ -38,6 +39,7 @@ superwagui/
 │
 └── tests/
     ├── orchestration/               # State machine, gates, pipeline, CLI
+    ├── app-service/                 # PipelineService tests
     └── extensions/                  # Harness template tests
 ```
 
@@ -75,8 +77,9 @@ superpowers and wagui". Execution approach:
 
 | Path | Responsibility |
 |------|------|
-| `packages/orchestration/src/state-machine.ts` | Defines the pipeline states and legal transitions |
-| `packages/orchestration/src/gates.ts` | Implements all mandatory gates |
+| `packages/app-service/src/state-machine.ts` | Defines the pipeline states and legal transitions |
+| `packages/app-service/src/gates.ts` | Implements all mandatory gates |
+| `packages/app-service/src/pipeline-service.ts` | PipelineService: shared session/advance/override/status semantics (v1.1 WS1) |
 | `packages/skills/sw-*/SKILL.md` | Complete instructions for each wrapper skill |
 | `extensions/pi/` | pi registration and MCP mounting |
 | `extensions/pi/index.ts` | pi's SessionStart injection (session_start hook) |

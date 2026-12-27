@@ -41,7 +41,7 @@
     "build": "pnpm -r --if-present build",
     "build:bundle": "node scripts/build-bundle.mjs",
     "test": "vitest run",
-    "typecheck": "tsc -b packages/core packages/orchestration && tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/spec-core/tsconfig.json && tsc --noEmit -p packages/spec-mcp/tsconfig.json"
+    "typecheck": "tsc -b packages/core packages/app-service packages/orchestration && tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/spec-core/tsconfig.json && tsc --noEmit -p packages/spec-mcp/tsconfig.json"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

@@ -3,6 +3,7 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
+      "@superwagui/app-service": ["packages/app-service/src/index.ts"],
       "@superwagui/core": ["packages/core/src/index.ts"],
       "@superwagui/orchestration": ["packages/orchestration/src/index.ts"],
       "@superwagui/spec-core": ["packages/spec-core/src/index.ts"],

@@ -1,0 +1,14 @@
+{
+  "name": "@superwagui/app-service",
+  "version": "0.0.1",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@superwagui/core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "~5.7.0"
+  }
+}
