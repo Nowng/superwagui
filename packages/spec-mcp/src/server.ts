@@ -5,15 +5,9 @@ import {
   SpecNodeSchema,
   SpecStore,
   SpecStoreError,
-  checkDrift,
   checkSourcePathPrefix,
   computeCoverage,
-  defaultFactsPath,
   exportDossier,
-  factsAreStale,
-  factsMigrationHint,
-  loadFacts,
-  looksLikeCodeRoot,
   parseSpecNode,
   sampleForReview,
   scanRepo,
@@ -22,6 +16,7 @@ import {
   type SpecNode,
   type Status,
 } from "@superwagui/spec-core";
+import { SpecService } from "@superwagui/app-service";
 
 // Module-level store cache keyed by root; `current` is the store used by tools 2-8.
 const stores = new Map<string, SpecStore>();
@@ -315,28 +310,28 @@ export function createWaguiServer(): McpServer {
     (args) => {
       try {
         const store = openStore(args.root);
-        // W-9: resolve against the source root (v1.1 WS0: current default only).
-        // v1.1 WS0: a legacy facts/facts.json alone surfaces a migration hint
-        // (recommend swg_scan); the legacy file is never read or moved.
-        const factsPath = args.factsPath ?? defaultFactsPath(store.sourceRoot);
-        const migrationHint = args.factsPath ? null : factsMigrationHint(store.sourceRoot, "swg_scan");
-        if (migrationHint) return text({ migrationHint });
-        // B-3: rescan when facts are missing OR stale (source files newer
-        // than the facts file) — stale facts hide in-place code edits.
-        if (factsAreStale(store.sourceRoot, factsPath)) {
-          if (!looksLikeCodeRoot(store.sourceRoot)) {
-            return text({
-              denominator: 0,
-              covered: 0,
-              gaps: [],
-              byModule: {},
-              warning:
-                "sourceRoot does not look like a code repo; skipped auto-scan (no facts.json written). Pass factsPath explicitly or fix the store's sourceRoot.",
-            });
-          }
-          scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
+        // v1.1 WS1/T5: the shared SpecService owns the facts sequence
+        // (W-9 path resolution, WS0 migration hint, B-3 stale auto-rescan);
+        // this handler only formats the outcome. The hint stays ahead of the
+        // rescan side effect, exactly like the pre-service behavior.
+        const service = new SpecService({ store });
+        const hint = args.factsPath ? null : service.migrationHint(store.sourceRoot, "swg_scan");
+        if (hint) return text({ migrationHint: hint });
+        const resolution = service.resolveFacts({
+          sourceRoot: store.sourceRoot,
+          ...(args.factsPath ? { factsPath: args.factsPath } : {}),
+        });
+        if (resolution.facts === null) {
+          return text({
+            denominator: 0,
+            covered: 0,
+            gaps: [],
+            byModule: {},
+            warning:
+              "sourceRoot does not look like a code repo; skipped auto-scan (no facts.json written). Pass factsPath explicitly or fix the store's sourceRoot.",
+          });
         }
-        const facts = loadFacts(factsPath).facts;
+        const facts = resolution.facts;
         const nodes = store.list().map((file) => file.node);
         const report = computeCoverage(facts, nodes, {
           ...(args.module !== undefined ? { module: args.module } : {}),
@@ -370,33 +365,29 @@ export function createWaguiServer(): McpServer {
     (args) => {
       try {
         const store = openStore(args.root);
-        // W-9: resolve against the source root (v1.1 WS0: current default only).
-        // v1.1 WS0: a legacy facts/facts.json alone surfaces a migration hint
-        // (recommend swg_scan); the legacy file is never read or moved.
-        const factsPath = args.factsPath ?? defaultFactsPath(store.sourceRoot);
-        const migrationHint = args.factsPath ? null : factsMigrationHint(store.sourceRoot, "swg_scan");
-        if (migrationHint) return text({ migrationHint });
-        // B-3: rescan when facts are missing OR stale (source files newer
-        // than the facts file) — stale facts hide in-place code edits.
-        if (factsAreStale(store.sourceRoot, factsPath)) {
-          if (!looksLikeCodeRoot(store.sourceRoot)) {
-            return text({
-              clean: 0,
-              unverifiableIds: [],
-              drift: [],
-              warning:
-                "sourceRoot does not look like a code repo; skipped auto-scan (no facts.json written). Pass factsPath explicitly or fix the store's sourceRoot.",
-            });
-          }
-          scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
+        // v1.1 WS1/T5: facts resolution (W-9/WS0/B-3) lives in SpecService;
+        // driftGate runs it plus checkDrift. The hint stays ahead of the
+        // rescan side effect, exactly like the pre-service behavior.
+        const service = new SpecService({ store });
+        const hint = args.factsPath ? null : service.migrationHint(store.sourceRoot, "swg_scan");
+        if (hint) return text({ migrationHint: hint });
+        const { report, resolution } = service.driftGate({
+          sourceRoot: store.sourceRoot,
+          ...(args.factsPath ? { factsPath: args.factsPath } : {}),
+        });
+        if (!report) {
+          return text({
+            clean: 0,
+            unverifiableIds: [],
+            drift: [],
+            warning:
+              "sourceRoot does not look like a code repo; skipped auto-scan (no facts.json written). Pass factsPath explicitly or fix the store's sourceRoot.",
+          });
         }
-        const facts = loadFacts(factsPath).facts;
-        const nodes = store.list().map((file) => file.node);
-        const report = checkDrift(nodes, facts, store.sourceRoot);
         if (report.drift.length > 0 && report.drift.every((d) => d.kind === "missing")) {
           const mismatch = checkSourcePathPrefix(
-            facts.map((f) => f.file),
-            nodes.flatMap((n) => n.sources.map((s) => s.path)),
+            (resolution.facts ?? []).map((f) => f.file),
+            store.list().map((file) => file.node).flatMap((n) => n.sources.map((s) => s.path)),
           );
           if (mismatch) return text({ ...report, warning: mismatch });
         }

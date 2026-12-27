@@ -20,25 +20,21 @@
 //        npx tsx packages/orchestration/src/cli.ts help
 // Loads .superwagui/session.json from the current working directory; with no
 // session file, reports a fresh IDLE pipeline.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   SpecStore,
   SpecStoreError,
   StatusSchema,
-  checkDrift,
   computeCoverage,
   defaultFactsPath,
   exportDossier,
-  factsAreStale,
   factsMigrationHint,
   loadFacts,
   looksLikeCodeRoot,
   newestSourceMtime,
   parseCandidates,
   scanRepo,
-  verifyStoreSpecs,
 } from '@superwagui/spec-core';
 import {
   GATES,
@@ -46,6 +42,7 @@ import {
   OVERRIDABLE_GATES,
   PIPELINE_STATES,
   Pipeline,
+  SpecService,
   evaluateGates,
   legalNext,
   runVerification,
@@ -433,17 +430,14 @@ function runVerify(args: string[]): void {
     }
   }
   const testsCwd = repoRoot ?? store?.sourceRoot ?? process.cwd();
+  // v1.1 WS1/T5: the verify gates + facts resolution live in the shared
+  // SpecService; the store lifecycle (open/close, m6 failure capture) and
+  // output formatting stay with the CLI.
+  const service = new SpecService(store ? { store } : {});
 
   const report = runVerification({
-    runTests: () => {
-      try {
-        execFileSync(testCmd, { shell: true, stdio: 'pipe', cwd: testsCwd });
-        return { passed: true, detail: `test command succeeded: ${testCmd} (cwd ${testsCwd})` };
-      } catch (e) {
-        const status = (e as { status?: number }).status;
-        return { passed: false, detail: `test command failed (exit ${status ?? 'n/a'}): ${testCmd}` };
-      }
-    },
+    // v1.1 WS1/T5: the tests gate itself lives in SpecService.
+    runTests: () => service.testsGate(testCmd, testsCwd),
     verifyCitations: () => {
       if (!storeRoot) {
         return {
@@ -456,16 +450,8 @@ function runVerify(args: string[]): void {
         // crashing the whole verify run with a stack trace.
         return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
-      const nodes = store.list().map((f) => f.node);
-      const { verdicts, passRate } = verifyStoreSpecs(nodes, store.sourceRoot);
-      const failing = verdicts.filter((v) => v.status !== 'verified');
-      return {
-        passed: failing.length === 0 && passRate.total > 0,
-        detail: `citations verified ${passRate.passed}/${passRate.total}${
-          passRate.total === 0 ? ' (store has no specs)' : ''
-        }`,
-        failingIds: failing.map((v) => v.specId),
-      };
+      // v1.1 WS1/T5: the citations gate itself lives in SpecService.
+      return service.citationsGate();
     },
     checkDrift: () => {
       if (!storeRoot) {
@@ -477,35 +463,27 @@ function runVerify(args: string[]): void {
       if (!store) {
         return { passed: false, detail: `store open failed: ${storeOpenFailure}` };
       }
-      const nodes = store.list().map((f) => f.node);
-      // W-9: honour --facts; otherwise resolve the facts file against the
-      // store's source root (v1.1 WS0: current default only) instead of
-      // the store directory.
-      const explicitFacts = flags['facts'];
-      const factsPath = explicitFacts ? explicitFacts : defaultFactsPath(store.sourceRoot);
-      // v1.1 WS0: surface a migration hint when only the legacy facts file exists.
-      if (!explicitFacts) {
-        const hint = factsMigrationHint(store.sourceRoot, `\`sw scan ${store.sourceRoot}\``);
-        if (hint) process.stderr.write(`warning: ${hint}\n`);
+      // v1.1 WS0: surface a migration hint when only the legacy facts file
+      // exists — warn before any auto-rescan side effect (order preserved).
+      const hint = flags['facts']
+        ? null
+        : service.migrationHint(store.sourceRoot, `\`sw scan ${store.sourceRoot}\``);
+      if (hint) process.stderr.write(`warning: ${hint}\n`);
+      // v1.1 WS1/T5: W-9 path resolution + the B-3 stale auto-rescan live in
+      // SpecService.driftGate; this gate only formats the outcome.
+      const { report } = service.driftGate({
+        ...(flags['facts'] ? { factsPath: flags['facts'] } : {}),
+      });
+      if (!report) {
+        return {
+          passed: false,
+          detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked — fix the store sourceRoot or provide a code repo, then re-run verify`,
+        };
       }
-      // B-3 fix: rescan when facts are missing OR stale — facts older than
-      // the newest source file make digest checks pass against outdated
-      // content (false negatives on in-place edits).
-      if (factsAreStale(store.sourceRoot, factsPath)) {
-        if (!looksLikeCodeRoot(store.sourceRoot)) {
-          return {
-            passed: false,
-            detail: `sourceRoot (${store.sourceRoot}) does not look like a code repo; drift cannot be checked — fix the store sourceRoot or provide a code repo, then re-run verify`,
-          };
-        }
-        scanRepo({ repoRoot: store.sourceRoot, outPath: factsPath, incremental: true });
-      }
-      const facts = loadFacts(factsPath).facts;
-      const drift = checkDrift(nodes, facts, store.sourceRoot);
       return {
-        passed: drift.drift.length === 0,
-        detail: `drift: ${drift.drift.length} finding(s), ${drift.clean} clean, ${drift.unverifiableIds.length} unverifiable`,
-        driftKinds: [...new Set(drift.drift.map((d) => d.kind))],
+        passed: report.drift.length === 0,
+        detail: `drift: ${report.drift.length} finding(s), ${report.clean} clean, ${report.unverifiableIds.length} unverifiable`,
+        driftKinds: [...new Set(report.drift.map((d) => d.kind))],
       };
     },
   });

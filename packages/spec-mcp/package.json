@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
+    "@superwagui/app-service": "workspace:*",
     "@superwagui/spec-core": "workspace:*",
     "zod": "^3.23.0"
   },

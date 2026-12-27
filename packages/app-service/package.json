@@ -6,7 +6,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@superwagui/core": "workspace:*"
+    "@superwagui/core": "workspace:*",
+    "@superwagui/spec-core": "workspace:*"
   },
   "devDependencies": {
     "typescript": "~5.7.0"
