@@ -158,7 +158,7 @@ The following events must be written to the audit trail:
    SessionStart bootstrap prompts.
    Do not assume the agent can be physically blocked from writing code; the blocking point is at
    the "APIs that completion declarations and state advancement must pass through".
-5. See `docs/superpowers/specs/2026-12-26-superwagui-design.md` for the full design.
+5. See `docs/superwagui/specs/2026-12-26-superwagui-design.md` for the full design.
 
 
 1. Do not reinvent a store format incompatible with wagui; prefer compatibility with the existing SQLite + Markdown structure.
@@ -180,4 +180,4 @@ The strategy was revised from "relying on the external wagui MCP (the original A
    `wg_verify_citations` / `wg_check_drift` mentioned above are
    `swg_verify_citations` / `swg_check_drift`).
 3. **Licensing**: MIT vendoring is legal; see the root `NOTICE.md` for the declaration.
-4. Execution plan: `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`.
+4. Execution plan: `docs/superwagui/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`.

@@ -69,7 +69,7 @@ superpowers and wagui". Execution approach:
 - wagui mcp → `packages/spec-mcp/` (@superwagui/spec-mcp); 16 tools renamed
   `wg_*` → `swg_*`, with zero changes to handler logic and the core state machine/confirmed gate
 - superpowers' 15 skills → `packages/skills/` (original names kept)
-- See the root `NOTICE.md` for attribution; see `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md` for details
+- See the root `NOTICE.md` for attribution; see `docs/superwagui/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md` for details
 
 (The original proposal "use Option A for MVP" has been superseded by the decision above.)
 

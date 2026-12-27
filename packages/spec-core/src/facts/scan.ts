@@ -26,6 +26,8 @@ export type FactsFile = { generatedAt: string; fileCount: number; facts: FactNod
 
 type CacheEntry = { sha256: string; facts: FactNode[] };
 
+// `.wagui` is a foreign-legacy exclusion: leftover wagui installations must
+// not be scanned as superwagui sources (superwagui's own state dir is `.superwagui`).
 export const DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui", ".superwagui"];
 
 /** Current default facts location (W-8): `<repo>/.superwagui/facts.json`. */

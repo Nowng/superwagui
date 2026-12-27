@@ -119,7 +119,7 @@ Known limitation: actual injection verification at the pi session level requires
 ## Phase 7 Acceptance (Phase 7 plan proposal, 2026-12-26)
 
 > Spec gap record: Phase 7 has only a bulleted list in 08 and no dedicated spec document; the criteria below are
-> proposed by `docs/plans/2026-12-26-phase-7-multi-harness-polish.md`, recorded per execution rule 4.
+> proposed by `docs/superwagui/plans/2026-12-26-phase-7-multi-harness-polish.md`, recorded per execution rule 4.
 
 - [x] `spwg help` lists all subcommands; unknown subcommands get approximate suggestions; a corrupted session file gives an actionable error message
   - `spwg help` lists 15 subcommands (cli.ts SUBCOMMANDS); unknown → editDistance approximate suggestion (cli.ts suggestSubcommand); corrupt session → `session file corrupt` actionable error (cli.ts:247/320) + tests cli.test.ts:1128/1170 (commit 59341ac)

@@ -1,7 +1,7 @@
 # NOTICE
 
 superwagui bundles code and skills from two MIT-licensed upstream projects.
-Vendoring decision: Phase 2.5 (see `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`)
+Vendoring decision: Phase 2.5 (see `docs/superwagui/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`)
 — users install superwagui only, without installing superpowers or wagui separately.
 
 ## wagui

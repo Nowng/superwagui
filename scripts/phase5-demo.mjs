@@ -4,7 +4,7 @@
 //   example (examples/counter-service) is the development subject.
 // Exit 0 = all steps passed (prints PHASE5 DEMO PASS), non-zero = a step failed.
 //
-// Story (mirrors docs/plans/2026-12-26-phase-5-examples.md Task 5):
+// Story (mirrors docs/superwagui/plans/2026-12-26-phase-5-examples.md Task 5):
 //  1. fresh workspace + example docs → `spwg status` reports IDLE
 //  2. `spwg advance CLARIFYING` then `spwg advance DESIGN_REVIEW` (the bootstrap's
 //     forced first steps — never write code first)

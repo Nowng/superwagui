@@ -49,4 +49,4 @@ Top 3：
 
 ---
 
-*本文件为规划输入；具体设计以 superwagui pipeline 的 DESIGN 阶段产出为准（docs/superpowers/specs/）。*
+*本文件为规划输入；具体设计以 superwagui pipeline 的 DESIGN 阶段产出为准（docs/superwagui/specs/）。*

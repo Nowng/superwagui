@@ -2,7 +2,7 @@
 
 - **Branch**: `phase-4-bootstrap`
 - **Date**: 2026-12-26
-- **Source of truth**: `docs/specs/08-IMPLEMENTATION-PHASES.md` (Phase 4 section), `docs/specs/09-ACCEPTANCE-CRITERIA.md` (Phase 4 acceptance), `docs/superpowers/specs/2026-12-26-superwagui-design.md` (dual-track enforcement decision)
+- **Source of truth**: `docs/specs/08-IMPLEMENTATION-PHASES.md` (Phase 4 section), `docs/specs/09-ACCEPTANCE-CRITERIA.md` (Phase 4 acceptance), `docs/superwagui/specs/2026-12-26-superwagui-design.md` (dual-track enforcement decision)
 
 ## Goal
 

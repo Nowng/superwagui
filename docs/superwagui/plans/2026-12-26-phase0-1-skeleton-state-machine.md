@@ -8,7 +8,7 @@
 
 **Tech Stack:** Node ≥22, pnpm workspaces, TypeScript ~5.x (strict), vitest, tsx for running the CLI. No other dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-superwagui-design.md` (approved design, approach C). Idea specs: `docs/specs/00-README.md` … `docs/specs/10-CODING-AGENT-INSTRUCTIONS.md`.
+**Spec:** `docs/superwagui/specs/2026-12-26-superwagui-design.md` (approved design, approach C). Idea specs: `docs/specs/00-README.md` … `docs/specs/10-CODING-AGENT-INSTRUCTIONS.md`.
 
 ## Global Constraints
 
@@ -60,12 +60,12 @@ Then `git add -A && git commit -m "chore: baseline import of idea specs and desi
 - [ ] **Step 2: Move idea specs into docs/specs/**
 
 Run: `mkdir -p docs/specs && git mv ideas/* docs/specs/ && rmdir ideas`
-Then update the two references in `docs/superpowers/specs/2026-12-26-superwagui-design.md`: `ideas/00` → `docs/specs/00-README.md` style paths (grep for `ideas/` and fix each occurrence). Commit: `docs: relocate idea specs to docs/specs/`.
+Then update the two references in `docs/superwagui/specs/2026-12-26-superwagui-design.md`: `ideas/00` → `docs/specs/00-README.md` style paths (grep for `ideas/` and fix each occurrence). Commit: `docs: relocate idea specs to docs/specs/`.
 
 - [ ] **Step 3: LICENSE + README**
 
 `LICENSE`: standard MIT text, copyright `superwagui contributors`, year 2026.
-`README.md`: one-paragraph project summary (superpowers process discipline + wagui spec truthfulness under one enforced pipeline), links to `docs/specs/` and `docs/superpowers/specs/`, a "Progress" checklist mirroring `docs/specs/09-ACCEPTANCE-CRITERIA.md` phases 0–7 (Phase 0/1 unchecked for now). Commit: `docs: add MIT license and project README`.
+`README.md`: one-paragraph project summary (superpowers process discipline + wagui spec truthfulness under one enforced pipeline), links to `docs/specs/` and `docs/superwagui/specs/`, a "Progress" checklist mirroring `docs/specs/09-ACCEPTANCE-CRITERIA.md` phases 0–7 (Phase 0/1 unchecked for now). Commit: `docs: add MIT license and project README`.
 
 - [ ] **Step 4: Root workspace config**
 

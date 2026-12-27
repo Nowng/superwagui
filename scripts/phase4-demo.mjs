@@ -3,7 +3,7 @@
 //   workspace defaults to a fresh mkdtemp directory.
 // Exit 0 = all steps passed (prints PHASE4 DEMO PASS), non-zero = any step failed.
 //
-// Story (mirrors docs/plans/2026-12-26-phase-4-bootstrap.md Task 5):
+// Story (mirrors docs/superwagui/plans/2026-12-26-phase-4-bootstrap.md Task 5):
 //  1. fresh workspace → `spwg status` reports IDLE
 //  2. a new development request arrives → the bootstrap declares the first
 //     mechanical step is `spwg advance CLARIFYING` (never write code first)

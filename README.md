@@ -18,12 +18,12 @@ gate fails — e.g. tasks without `spec_ids`, broken citations, or blocking drif
   (e.g. `swg_store_open`, `swg_spec_upsert`, `swg_verify_citations`) to avoid
   namespace collisions. superpowers' 15 process skills are vendored into
   `packages/skills/` under their original names. See `NOTICE.md` for
-  attributions and `docs/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`.
+  attributions and `docs/superwagui/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`.
 - The vendored wagui core's state machine and `confirmed` citation-verified
   gate are **never modified** (the iron rule from the original Approach C
   decision is preserved); superwagui keeps its own orchestration-level
   pipeline state and spec maturity view.
-  See `docs/superpowers/specs/2026-12-26-superwagui-design.md`.
+  See `docs/superwagui/specs/2026-12-26-superwagui-design.md`.
 - Upstream reference trees (superpowers, wagui) are **not** committed; if you
   need to cross-reference the originals during development, clone them under
   `repo/` (e.g. `git clone git@github.com:Nowng/wagui.git repo/wagui`).
@@ -31,8 +31,8 @@ gate fails — e.g. tasks without `spec_ids`, broken citations, or blocking drif
 ## Spec documents
 
 - Idea specs: `docs/specs/00-README.md` … `docs/specs/10-CODING-AGENT-INSTRUCTIONS.md`
-- Approved design: `docs/superpowers/specs/2026-12-26-superwagui-design.md`
-- Implementation plans: `docs/superpowers/plans/`, `docs/plans/`
+- Approved design: `docs/superwagui/specs/2026-12-26-superwagui-design.md`
+- Implementation plans: `docs/superwagui/plans/`
 
 ## Progress
 
@@ -142,8 +142,9 @@ conflicts, not just clutter:
 - **Competing skills** — upstream `superpowers` skills (`brainstorming`,
   `writing-plans`, `executing-plans`, …) overlap the `spwg-*` pipeline skills;
   the model may pick an upstream variant and skip the spec gates.
-- **Two pipeline state machines** — superwagui drives one `.wagui/` state per
-  repository; a leftover wagui installation can read or write competing state.
+- **Two pipeline state machines** — superwagui drives one `.superwagui/` state per
+  repository; a leftover wagui installation drives a separate `.wagui/` state
+  and can read or write competing state.
 - **LLM confusion** — overlapping instructions and tool surfaces make the model
   mix workflows from different packages mid-task.
 

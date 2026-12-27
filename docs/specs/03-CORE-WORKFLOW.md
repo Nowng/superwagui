@@ -228,7 +228,7 @@ The fast path was removed in v1.1 (WS0): there is no shortcut command, skill,
 or context field for skipping pipeline stages. Every change goes through the
 normal flow; very small changes still run the final tests and (if there are
 related specs) drift/citation checks like everything else. Historical records
-of the former `sw fastpath` command live in docs/plans/ and docs/specs/08.
+of the former `sw fastpath` command live in docs/superwagui/plans/ and docs/specs/08.
 
 ## 3.4 Error and Rollback Rules
 

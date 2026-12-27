@@ -2,7 +2,7 @@
 
 - **Branch**: `phase-5-examples`
 - **Date**: 2026-12-26
-- **Source of truth**: `docs/specs/08-IMPLEMENTATION-PHASES.md` (Phase 5 section), `docs/specs/09-ACCEPTANCE-CRITERIA.md` (Phase 5 acceptance), `docs/superpowers/specs/2026-12-26-superwagui-design.md` (happy path definition)
+- **Source of truth**: `docs/specs/08-IMPLEMENTATION-PHASES.md` (Phase 5 section), `docs/specs/09-ACCEPTANCE-CRITERIA.md` (Phase 5 acceptance), `docs/superwagui/specs/2026-12-26-superwagui-design.md` (happy path definition)
 
 ## Goal
 

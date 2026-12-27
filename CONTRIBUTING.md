@@ -36,7 +36,7 @@ The repo is a pnpm workspace:
 | `packages/skills` | Vendored + superwagui process skills (`spwg-*`) |
 | `extensions/` | Harness integrations (pi extension, Claude Code / Cursor templates) |
 | `docs/specs/` | The specification document set (start at `00-README.md`) |
-| `docs/plans/` | Per-phase implementation plans |
+| `docs/superwagui/plans/` | Per-phase implementation plans |
 | `examples/`, `scripts/` | Demo workspaces and benchmark scripts |
 | `tests/` | Vitest suites mirroring the packages |
 
@@ -66,7 +66,7 @@ sources, rebuild it before running affected tests.
 ## Development workflow
 
 1. Phases proceed one at a time; each phase gets a plan
-   (`docs/plans/YYYY-MM-DD-phase-N-*.md`) committed first, then a branch
+   (`docs/superwagui/plans/YYYY-MM-DD-phase-N-*.md`) committed first, then a branch
    (e.g. `phase-7-multi-harness-polish`), then task-by-task commits.
 2. Every task ends green: `pnpm test` + `pnpm typecheck` before committing.
 3. Acceptance criteria live in `docs/specs/09-ACCEPTANCE-CRITERIA.md`; check
