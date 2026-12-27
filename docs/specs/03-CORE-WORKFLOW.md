@@ -18,13 +18,13 @@ User Request
 [3] SPEC_BINDING        ← Write into / link to the Spec Store (mandatory)
     │
     ▼
-[4] PLANNING            ← writing-plans skill (mandatory)
+[4] PLANNING            ← sw-plan-with-specs skill (mandatory)
     │                     every task must have spec_ids
     ▼
 [5] READY_TO_IMPLEMENT  ← plan approved + all tasks have a verified spec
     │
     ▼
-[6] IMPLEMENTING        ← TDD + subagent-driven-development
+[6] IMPLEMENTING        ← TDD + harness delegation
     │                     during implementation, wg-implement / reverse capabilities may be invoked
     ▼
 [7] VERIFYING           ← tests + citation verify + drift check (mandatory)
@@ -106,7 +106,7 @@ User Request
 ### Stage 4: PLANNING
 
 **Must execute**:
-- writing-plans skill.
+- sw-plan-with-specs skill.
 - Break the work into small tasks.
 - **Every task must include a `spec_ids` field** (at least one).
 
@@ -152,7 +152,7 @@ Only after all pass is entering IMPLEMENTING allowed.
 
 **Must follow**:
 - Use the test-driven-development skill (RED → GREEN → REFACTOR).
-- Prefer subagent-driven-development or executing-plans.
+- Prefer harness delegation for independent, parallelizable tasks.
 - During implementation, refer to the content and citations of the corresponding specs.
 
 **Allowed wagui capabilities**:

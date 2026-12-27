@@ -13,18 +13,20 @@
 | Skill | Source | Role in superwagui | Enforcement |
 |-------|------|------------------------|----------|
 | brainstorming | superpowers | Stage 1: clarify requirements and produce the Design | Mandatory (new features / behavior changes) |
-| writing-plans | superpowers | Stage 4: generate tasks with spec_ids | Mandatory |
 | test-driven-development | superpowers | Stage 6 implementation discipline | Mandatory |
-| subagent-driven-development | superpowers | One of the Stage 6 execution approaches | Strongly recommended |
-| executing-plans | superpowers | Another Stage 6 execution approach | Optional |
 | using-git-worktrees | superpowers | Isolate the workspace before implementation | Strongly recommended |
 | requesting-code-review | superpowers | Stage 8 | Mandatory |
 | receiving-code-review | superpowers | Handle review results | Recommended |
 | finishing-a-development-branch | superpowers | Stage 9 | Mandatory |
 | systematic-debugging | superpowers | Used when debugging | As needed |
-| verification-before-completion | superpowers | Verification before completion | Recommended; integrated with VERIFYING |
 | diagnosing-superpowers | superpowers | Diagnose process problems | As needed |
-| using-superpowers | superpowers | Loaded at startup | Mandatory (SessionStart) |
+
+> v1.1 pruning: `writing-plans`, `executing-plans`, and
+> `subagent-driven-development` were removed (their roles are covered by
+> `sw-plan-with-specs` plus harness delegation); `verification-before-completion`
+> was removed (covered by `sw-verify-before-finish`); `using-superpowers` was
+> removed (the bootstrap injects `sw-using-superwagui`); and
+> `dispatching-parallel-agents` was removed (covered by harness delegation).
 
 ### B. Spec Skills / Tools (mainly from wagui; built into superwagui since Phase 2.5, tool names `wg_*` → `swg_*`)
 
@@ -58,7 +60,7 @@ These are the new skills or wrappers the integration layer must provide:
 |-----------------------|------|
 | `sw-using-superwagui` | Loaded at session start; declares that the superwagui process is in use and injects mandatory check rules |
 | `sw-bind-design-to-specs` | Turns the approved Design into / links Spec Store nodes, outputting `spec_ids[]` |
-| `sw-plan-with-specs` | Wraps writing-plans, forces every task to carry `spec_ids`, and verifies after output |
+| `sw-plan-with-specs` | Forces every task to carry `spec_ids`, and verifies after output (owns the plan-format rules; docs/specs/03 Stage 4) |
 | `sw-verify-before-finish` | Uniformly runs tests + citation verify + drift check, as the gate for VERIFYING / FINISHING |
 | `sw-pipeline-status` | Reports the current pipeline status, gates passed, and blocking reasons |
 | `sw-reverse` | Runs reverse engineering on an existing codebase: scan → mine → seed → review, turning the current code into a managed spec |
@@ -69,8 +71,7 @@ These are the new skills or wrappers the integration layer must provide:
 
 **Must**:
 1. Load `sw-using-superwagui` (or an equivalent bootstrap).
-2. Load the spirit of superpowers' `using-superpowers` (check related skills).
-3. If a Spec Store is detected in the project, automatically `wg_store_open` or prompt to open it.
+2. If a Spec Store is detected in the project, automatically `wg_store_open` or prompt to open it.
 
 ### When the user makes a new development request
 
@@ -83,7 +84,7 @@ These are the new skills or wrappers the integration layer must provide:
 
 **Must**:
 1. Trigger `sw-bind-design-to-specs`.
-2. Only after successfully obtaining `spec_ids[]` may writing-plans be entered.
+2. Only after successfully obtaining `spec_ids[]` may PLANNING (`sw-plan-with-specs`) be entered.
 
 ### After the Plan is generated
 

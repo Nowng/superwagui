@@ -67,7 +67,7 @@ Orchestration must implement the following gates (block if not passed):
 1. `on_user_message` → judged as a new development request
 2. Enter CLARIFYING (brainstorming) mandatorily
 3. After Design approval, automatically enter SPEC_BINDING
-4. Automatically require writing-plans (with spec_ids)
+4. Automatically require `sw-plan-with-specs` (with spec_ids)
 5. After entering implementation, automatically run `sw-verify-before-finish` before finishing
 
 ### Scenario B: The user says "fix this bug"

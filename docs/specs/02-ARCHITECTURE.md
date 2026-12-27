@@ -17,9 +17,9 @@ User Request
 │   (from superpowers)   │       │   (from wagui)             │
 │                        │       │                            │
 │ - brainstorming        │       │ - Spec Store (SQLite+MD)   │
-│ - writing-plans        │       │ - tree-sitter extraction   │
+│ - sw-plan-with-specs   │       │ - tree-sitter extraction   │
 │ - TDD                  │       │ - citation verification    │
-│ - subagent-driven-dev  │       │ - drift detection          │
+│ - harness delegation   │       │ - drift detection          │
 │ - code-review          │       │ - coverage                 │
 │ - git-worktrees        │       │ - MCP tools (swg_*)         │
 │ - finishing-branch     │       │ - review queue             │
@@ -78,7 +78,7 @@ User Request
 2. Orchestration triggers brainstorming
 3. Produce a Design Document (human approval)
 4. Orchestration invokes wagui capabilities, converting the Design into / linking to Spec Store nodes
-5. writing-plans generates tasks; each task must carry `spec_ids[]`
+5. sw-plan-with-specs generates tasks; each task must carry `spec_ids[]`
 6. Enter implementation: TDD + reverse/implement skill as needed
 7. Run citation verify / drift check during or after implementation
 8. code review
@@ -102,7 +102,7 @@ IDLE
   → CLARIFYING          (brainstorming)
   → DESIGN_REVIEW       (waiting for human design approval)
   → SPEC_BINDING        (bind/write the design into the Spec Store)
-  → PLANNING            (writing-plans)
+  → PLANNING            (sw-plan-with-specs)
   → READY_TO_IMPLEMENT  (plan approved, and all tasks have spec_ids)
   → IMPLEMENTING        (TDD + subagent)
   → VERIFYING           (citation / drift / tests)

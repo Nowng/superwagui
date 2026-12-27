@@ -20,8 +20,9 @@ Vendoring decision: Phase 2.5 (see `docs/plans/2026-12-26-phase-2.5-vendor-swg-m
 
 - Source: https://github.com/obra/superpowers (reference tree: `repo/superpowers`)
 - License: MIT — Copyright (c) 2025 Jesse Vincent
-- Vendored as: `packages/skills/` (15 process skills, kept under their original
-  names: brainstorming, writing-plans, test-driven-development, etc.)
+- Vendored as: `packages/skills/` (9 vendored process skills + 6 `sw-*` pipeline
+  skills; vendored ones kept under their original names: brainstorming,
+  test-driven-development, systematic-debugging, etc.)
 
 ## Upstream licenses
 

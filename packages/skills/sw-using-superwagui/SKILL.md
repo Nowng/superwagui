@@ -41,9 +41,9 @@ Then announce "Using [skill] to [purpose]" and follow the skill exactly.
 | CLARIFYING | understand intent, explore options | `brainstorming` | — |
 | DESIGN_REVIEW | human approves the design | present design, get explicit approval | `has_approved_design` |
 | SPEC_BINDING | design → EARS spec candidates in the store | `sw-bind-design-to-specs` | `specs_bound` |
-| PLANNING | write tasks, each with `spec_ids` | `sw-plan-with-specs` (+ `writing-plans`) | `plan_has_spec_ids` |
+| PLANNING | write tasks, each with `spec_ids` | `sw-plan-with-specs` | `plan_has_spec_ids` |
 | READY_TO_IMPLEMENT | isolate workspace | `using-git-worktrees` | — |
-| IMPLEMENTING | TDD, one task at a time | `test-driven-development`, `executing-plans`, `subagent-driven-development` | — |
+| IMPLEMENTING | TDD, one task at a time | `test-driven-development` (+ harness delegation for parallel tasks) | — |
 | VERIFYING | run the real verification | `sw-verify-before-finish` | `tests_pass` |
 | REVIEWING | code review | `requesting-code-review`, `receiving-code-review` | `review_done` |
 | FINISHING | integrate the branch | `finishing-a-development-branch` | — |

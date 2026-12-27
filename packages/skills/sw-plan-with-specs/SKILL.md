@@ -1,6 +1,6 @@
 ---
 name: sw-plan-with-specs
-description: A planning skill based on writing-plans that forces every task to bind spec_ids. Use when the pipeline enters PLANNING after sw-bind-design-to-specs produced spec_ids[].
+description: A planning skill that forces every task to bind spec_ids. Use when the pipeline enters PLANNING after sw-bind-design-to-specs produced spec_ids[].
 ---
 
 # sw-plan-with-specs
@@ -20,8 +20,9 @@ phase's output.
 
 ## How to run
 
-1. Use the `writing-plans` skill to produce the plan body (task decomposition,
-   files, TDD steps, etc. follow writing-plans' rules).
+1. Produce the plan body: decompose the approved Design into small, verifiable
+   tasks (RED→GREEN sized, each with an explicit `verification` command),
+   following the task format in `docs/specs/03-CORE-WORKFLOW.md` (Stage 4).
 2. Every task must be in `TaskBinding` shape (docs/specs/05 §5.2):
    ```json
    {

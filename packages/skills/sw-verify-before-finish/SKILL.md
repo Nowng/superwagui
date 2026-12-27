@@ -10,8 +10,8 @@ description: Use before claiming any work complete, fixed, or passing, or before
 Claiming "done" without evidence is the failure mode this skill exists to
 prevent. In superwagui, "done" has a mechanical definition: the `sw verify`
 report must pass. This skill wires that report into your completion habit —
-adapted from superpowers' `verification-before-completion`, extended with the
-wagui citation/drift gates that superpowers does not have.
+adapted from superpowers' verification skill (pruned from this package in
+v1.1), extended with the wagui citation/drift gates that superpowers does not have.
 
 **Core rule: no success claim without a passing verification report.**
 
