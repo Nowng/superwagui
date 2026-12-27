@@ -511,7 +511,9 @@ function runVerify(args: string[]): void {
         driftKinds: [...new Set(report.drift.map((d) => d.kind))],
       };
     },
-  });
+    // v1.2 WS4 OBS-A: pass the session's overrides for annotation only —
+    // verify stays purely diagnostic; consumption stays at `advance`.
+  }, pipeline.context.overrides);
 
   store?.close();
   pipeline.recordVerification(report);

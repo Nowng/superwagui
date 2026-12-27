@@ -135,7 +135,7 @@ function demoNode(path: string, startLine: number, endLine: number, digest: stri
   };
 }
 
-type ParsedCheck = { id: string; passed: boolean; detail?: string; suggestions: string[] };
+type ParsedCheck = { id: string; passed: boolean; detail?: string; suggestions: string[]; annotation?: string };
 
 function checksById(report: { checks: ParsedCheck[] }): Record<string, ParsedCheck> {
   return Object.fromEntries(report.checks.map((c) => [c.id, c]));
@@ -281,6 +281,45 @@ describe('verify CLI', () => {
       expect(session.ctx.testsPassed).toBe(true);
       expect(session.ctx.citationsPassed).toBe(false);
       expect(session.ctx.driftPassed).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  // v1.2 WS4 OBS-A acceptance: after recording an override, `spwg verify`
+  // annotates the failing gate's line — and stays purely diagnostic (the
+  // override survives the verify run; consumption stays at `advance`).
+  it('OBS-A: an active override annotates the failing citations line and survives verify', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const rec = runCli(['override', 'citations_ok', '--by', 'alice', '--reason', 'accepted risk'], dir);
+      expect(rec.status).toBe(0);
+      const { stdout, status } = runCli(['verify', '--test-cmd', 'true'], dir);
+      expect(status).toBe(1); // citations fail: no store in the workspace
+      const report = JSON.parse(stdout);
+      const byId = checksById(report);
+      expect(byId.citations.passed).toBe(false);
+      expect(byId.citations.annotation).toBe('(override active: by=alice reason=accepted risk)');
+      expect(report.overrideSummary).toBe('1 override(s) active');
+      // OBS-B: the failing citations suggestions carry the CLI rework path.
+      expect(byId.citations.suggestions.join(' ')).toContain('review rework');
+      // Purely diagnostic: verify must not consume the override.
+      const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
+      expect(session.ctx.overrides).toHaveLength(1);
+      expect(session.ctx.overrides[0].by).toBe('alice');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('OBS-A: without overrides, no annotation and no summary appear', () => {
+    const { dir, cleanup } = makeWorkspace();
+    try {
+      const { stdout } = runCli(['verify', '--test-cmd', 'true'], dir);
+      const report = JSON.parse(stdout);
+      const byId = checksById(report);
+      expect(byId.citations.annotation).toBeUndefined();
+      expect(report.overrideSummary).toBeUndefined();
     } finally {
       cleanup();
     }
