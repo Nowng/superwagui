@@ -14,7 +14,7 @@
 //        npx tsx packages/orchestration/src/cli.ts review list [--store <root>] [--status <status>] [--limit <n>]
 //        npx tsx packages/orchestration/src/cli.ts review confirm <id> --store <root> [--repo <repoRoot>] --by <who> [--note <text>]
 //        npx tsx packages/orchestration/src/cli.ts review reject <id> --store <root> --by <who> --note <reason>
-//        npx tsx packages/orchestration/src/cli.ts coverage --store <root> --facts <facts.json> [--module <m>] [--kind <k>]
+//        npx tsx packages/orchestration/src/cli.ts coverage --store <root> [--repo <root>] [--facts <facts.json>] [--module <m>] [--kind <k>]
 //        npx tsx packages/orchestration/src/cli.ts dossier --store <root> --out <dir> [--format md|html|both]
 //        npx tsx packages/orchestration/src/cli.ts doctor [--store <root>] [--repo <root>] [--facts <file>]
 //        npx tsx packages/orchestration/src/cli.ts help
@@ -67,7 +67,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   scan: ['out'],
   seed: ['store', 'repo', 'by', 'force'],
   review: ['store', 'repo', 'status', 'limit', 'by', 'note'],
-  coverage: ['store', 'facts', 'kind', 'module'],
+  coverage: ['store', 'repo', 'facts', 'kind', 'module'],
   dossier: ['store', 'out', 'format'],
   fastpath: ['by', 'reason', 'store', 'scope'],
   doctor: ['store', 'repo', 'facts'],
@@ -98,9 +98,9 @@ usage: sw <subcommand> [args]
   review list|confirm|reject ...     process the review queue
   fastpath --by <who> --reason <text> [--store <r>] [--scope <f,f>]
                                      record a fast-path decision (strict criteria, audit)
-  coverage --store <r> --facts <f>   spec coverage report
+  coverage --store <r> [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
   dossier --store <r> --out <dir>    export the spec store as a dossier
-  doctor [--store <r>] [--repo <r>]  diagnose session/store/facts health
+  doctor [--store <r>] [--repo <r>] [--facts <f>]  diagnose session/store/facts health
   help                               show this help
 `;
 
@@ -317,9 +317,13 @@ function runDoctor(args: string[]): void {
     process.stderr.write(`doctor takes no positional arguments, got: ${positionals.join(', ')}\n`);
     process.exit(2);
   }
-  const repoRoot = flags.repo ?? process.cwd();
+  let repoRoot = flags.repo ?? process.cwd();
   // W-8/W-9: resolve the current default first, legacy facts/ as fallback.
-  const factsPath = flags.facts ?? resolveFactsPath(repoRoot);
+  // F5/W-2: once the store section below opens, a bare open honors the
+  // persisted sourceRoot — repoRoot/factsPath are re-resolved against it so
+  // `sw doctor --store X` checks the code root the store actually references
+  // instead of silently falling back to cwd.
+  let factsPath = flags.facts ?? resolveFactsPath(repoRoot);
   const lines: string[] = ['sw doctor — pipeline diagnostics'];
   let failures = 0;
   let warnings = 0;
@@ -355,6 +359,12 @@ function runDoctor(args: string[]): void {
   } else {
     try {
       const store = SpecStore.open(flags.store);
+      // F5/W-2: prefer the store's (persisted) sourceRoot for facts checks
+      // unless --repo explicitly overrides it.
+      if (!flags.repo) {
+        repoRoot = store.sourceRoot;
+        if (!flags.facts) factsPath = resolveFactsPath(repoRoot);
+      }
       const nodes = store.list().map((f) => f.node);
       const byStatus = new Map<string, number>();
       for (const node of nodes) byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
@@ -907,9 +917,8 @@ const COVERAGE_KINDS = ['function', 'macro', 'class'] as const;
 function runCoverage(args: string[]): void {
   const { flags } = parseFlags(args, COMMAND_FLAGS.coverage, 'coverage');
   const storeRoot = flags['store'];
-  const factsPath = flags['facts'];
-  if (!storeRoot || !factsPath) {
-    process.stderr.write('coverage requires --store <root> and --facts <facts.json>\n');
+  if (!storeRoot) {
+    process.stderr.write('coverage requires --store <root>\n');
     process.exit(2);
   }
   const kind = flags['kind'];
@@ -917,18 +926,22 @@ function runCoverage(args: string[]): void {
     process.stderr.write(`invalid --kind value: ${kind} (expected function, macro, or class)\n`);
     process.exit(2);
   }
-  let facts;
-  try {
-    facts = loadFacts(factsPath);
-  } catch (error) {
-    process.stderr.write(`coverage failed: ${(error as Error).message}\n`);
-    process.exit(1);
-  }
+  // Open the store first: a bare open honors the persisted sourceRoot (W-2),
+  // and facts resolve against --repo ?? store sourceRoot (W-9/F5 pattern),
+  // so --facts is now optional like verify/doctor.
   let store;
   try {
     store = SpecStore.open(storeRoot);
   } catch (error) {
     process.stderr.write(`${(error as Error).message}\n`);
+    process.exit(1);
+  }
+  const factsPath = flags['facts'] ?? resolveFactsPath(flags['repo'] ?? store.sourceRoot);
+  let facts;
+  try {
+    facts = loadFacts(factsPath);
+  } catch (error) {
+    process.stderr.write(`coverage failed: ${(error as Error).message}\n`);
     process.exit(1);
   }
   const report = computeCoverage(facts.facts, store.list().map((f) => f.node), {

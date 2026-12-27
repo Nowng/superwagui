@@ -1233,6 +1233,28 @@ describe('review CLI', () => {
     }
   });
 
+  it('confirms from an unrelated cwd via the persisted sourceRoot, no --repo (F5)', () => {
+    const { storeRoot, cleanup } = seedDemoStore();
+    const otherCwd = mkdtempSync(join(tmpdir(), 'sw-cli-cold-'));
+    try {
+      // seedDemoStore seeds with --repo repo → sourceRoot persisted (W-2).
+      // Confirming from an unrelated cwd without --repo must still resolve
+      // citations against the persisted sourceRoot — the original F5
+      // cold-cache failure (bare open used to fall back to the store root).
+      const { stdout, status } = runCli(
+        ['review', 'confirm', 'req.calc.add', '--store', storeRoot, '--by', 'alice'],
+        otherCwd,
+      );
+      expect(status).toBe(0);
+      expect(stdout).toContain('confirmed: req.calc.add by=alice');
+      const store = SpecStore.open(storeRoot);
+      expect(store.list().find((f) => f.node.id === 'req.calc.add')!.node.status).toBe('confirmed');
+    } finally {
+      cleanup();
+      rmSync(otherCwd, { recursive: true, force: true });
+    }
+  });
+
   it('rejects confirm when citations do not resolve against the store root', () => {
     const { dir: repo, cleanup: cleanupRepo } = makeCodeRepo();
     const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-review-'));
@@ -1248,10 +1270,10 @@ describe('review CLI', () => {
         },
       ];
       const file = writeJson(repo, 'candidates.json', candidates);
-      // Seed WITHOUT --repo: nothing is persisted, so the store root itself
-      // is the sourceRoot (W-2) — calc.js is missing there and confirm must
-      // be rejected. (Stores seeded WITH --repo keep resolving against the
-      // persisted repo; that is the intended W-2 behavior.)
+      // Seed WITHOUT --repo: seed persists repoRoot ?? cwd (W-2) — here the
+      // test-runner cwd, where calc.js is missing, so the citation cannot
+      // resolve and confirm must be rejected. (Stores seeded WITH --repo
+      // keep resolving against the persisted repo; intended W-2 behavior.)
       const seeded = runCli(['seed', file, '--store', storeRoot], process.cwd());
       expect(seeded.status).toBe(0);
       const { stdout, status } = runCli(
@@ -1358,20 +1380,52 @@ describe('coverage CLI', () => {
     }
   });
 
-  it('exits 2 when --store or --facts is missing, or --kind is invalid', () => {
+  it('exits 2 when --store is missing or --kind is invalid', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
     try {
       const noStore = runCliFull(['coverage', '--facts', 'x.json'], dir);
       expect(noStore.status).toBe(2);
       expect(noStore.stderr).toContain('--store');
-      const noFacts = runCliFull(['coverage', '--store', dir], dir);
-      expect(noFacts.status).toBe(2);
-      expect(noFacts.stderr).toContain('--facts');
       const badKind = runCliFull(['coverage', '--store', dir, '--facts', 'x.json', '--kind', 'nope'], dir);
       expect(badKind.status).toBe(2);
       expect(badKind.stderr).toContain('invalid --kind');
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('resolves facts from the store sourceRoot when --facts is omitted (W-9/F5)', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      // seedDemoStore seeds with --repo repo → the store persists sourceRoot.
+      scanRepo({ repoRoot: repo, outPath: join(repo, '.superwagui', 'facts.json') });
+      // No --facts and no --repo: facts must resolve under the persisted
+      // sourceRoot (repo), not the unrelated cwd.
+      const { stdout, status } = runCli(['coverage', '--store', storeRoot], process.cwd());
+      expect(status).toBe(0);
+      expect(stdout).toContain('coverage: covered 1 / denominator 2 (1 gap(s))');
+      expect(stdout).toContain('byModule: calc.js 1/2');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('honors --repo over the persisted sourceRoot for facts resolution', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    const other = mkdtempSync(join(tmpdir(), 'sw-cli-cov-'));
+    try {
+      // Legacy facts location: resolution via the persisted sourceRoot must
+      // fall back to facts/facts.json (W-8/W-9 pattern).
+      scanRepo({ repoRoot: repo, outPath: join(repo, 'facts', 'facts.json') });
+      const viaPersisted = runCli(['coverage', '--store', storeRoot], process.cwd());
+      expect(viaPersisted.status).toBe(0);
+      // --repo pointing at a repo without any facts file → loud failure.
+      const viaOverride = runCliFull(['coverage', '--store', storeRoot, '--repo', other], process.cwd());
+      expect(viaOverride.status).toBe(1);
+      expect(viaOverride.stderr).toContain('coverage failed');
+    } finally {
+      cleanup();
+      rmSync(other, { recursive: true, force: true });
     }
   });
 });
@@ -1532,6 +1586,24 @@ describe('sw doctor CLI', () => {
       expect(stdout).toContain('under_review=1');
       expect(stdout).toContain('unknown=1');
       expect(stdout).toContain('unknown pool: 1');
+    } finally {
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('resolves facts against the store persisted sourceRoot, not cwd (F5/W-2)', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      scanRepo({ repoRoot: repo, outPath: join(repo, '.superwagui', 'facts.json') });
+      // No --repo: doctor must check facts under the store's persisted
+      // sourceRoot (repo), not the unrelated cwd.
+      const { stdout, status } = runCli(['doctor', '--store', storeRoot], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('OK   facts:');
+      expect(stdout).not.toContain('WARN facts:');
+      expect(stdout).not.toContain('may be stale');
     } finally {
       cleanup();
       rmSync(dir, { recursive: true, force: true });

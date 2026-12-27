@@ -13631,7 +13631,7 @@ var COMMAND_FLAGS = {
   scan: ["out"],
   seed: ["store", "repo", "by", "force"],
   review: ["store", "repo", "status", "limit", "by", "note"],
-  coverage: ["store", "facts", "kind", "module"],
+  coverage: ["store", "repo", "facts", "kind", "module"],
   dossier: ["store", "out", "format"],
   fastpath: ["by", "reason", "store", "scope"],
   doctor: ["store", "repo", "facts"]
@@ -13661,9 +13661,9 @@ usage: sw <subcommand> [args]
   review list|confirm|reject ...     process the review queue
   fastpath --by <who> --reason <text> [--store <r>] [--scope <f,f>]
                                      record a fast-path decision (strict criteria, audit)
-  coverage --store <r> --facts <f>   spec coverage report
+  coverage --store <r> [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
   dossier --store <r> --out <dir>    export the spec store as a dossier
-  doctor [--store <r>] [--repo <r>]  diagnose session/store/facts health
+  doctor [--store <r>] [--repo <r>] [--facts <f>]  diagnose session/store/facts health
   help                               show this help
 `;
 function editDistance(a, b) {
@@ -13859,8 +13859,8 @@ function runDoctor(args) {
 `);
     process.exit(2);
   }
-  const repoRoot = flags.repo ?? process.cwd();
-  const factsPath = flags.facts ?? resolveFactsPath(repoRoot);
+  let repoRoot = flags.repo ?? process.cwd();
+  let factsPath = flags.facts ?? resolveFactsPath(repoRoot);
   const lines = ["sw doctor \u2014 pipeline diagnostics"];
   let failures = 0;
   let warnings = 0;
@@ -13900,6 +13900,10 @@ function runDoctor(args) {
   } else {
     try {
       const store = SpecStore.open(flags.store);
+      if (!flags.repo) {
+        repoRoot = store.sourceRoot;
+        if (!flags.facts) factsPath = resolveFactsPath(repoRoot);
+      }
       const nodes = store.list().map((f) => f.node);
       const byStatus = /* @__PURE__ */ new Map();
       for (const node of nodes) byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
@@ -14424,9 +14428,8 @@ var COVERAGE_KINDS = ["function", "macro", "class"];
 function runCoverage(args) {
   const { flags } = parseFlags(args, COMMAND_FLAGS.coverage, "coverage");
   const storeRoot = flags["store"];
-  const factsPath = flags["facts"];
-  if (!storeRoot || !factsPath) {
-    process.stderr.write("coverage requires --store <root> and --facts <facts.json>\n");
+  if (!storeRoot) {
+    process.stderr.write("coverage requires --store <root>\n");
     process.exit(2);
   }
   const kind = flags["kind"];
@@ -14435,19 +14438,20 @@ function runCoverage(args) {
 `);
     process.exit(2);
   }
-  let facts;
-  try {
-    facts = loadFacts(factsPath);
-  } catch (error) {
-    process.stderr.write(`coverage failed: ${error.message}
-`);
-    process.exit(1);
-  }
   let store;
   try {
     store = SpecStore.open(storeRoot);
   } catch (error) {
     process.stderr.write(`${error.message}
+`);
+    process.exit(1);
+  }
+  const factsPath = flags["facts"] ?? resolveFactsPath(flags["repo"] ?? store.sourceRoot);
+  let facts;
+  try {
+    facts = loadFacts(factsPath);
+  } catch (error) {
+    process.stderr.write(`coverage failed: ${error.message}
 `);
     process.exit(1);
   }
