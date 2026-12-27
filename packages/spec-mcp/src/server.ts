@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
@@ -19,7 +20,9 @@ import {
 } from "@superwagui/spec-core";
 import {
   PIPELINE_STATES,
+  NoPlanError,
   PipelineService,
+  PlanCoverage,
   SessionCorruptError,
   SpecService,
   validatePlanBinding,
@@ -85,7 +88,7 @@ function pipelineFail(error: unknown) {
 }
 
 /**
- * Build the wagui MCP server with the 21 swg_ tools.
+ * Build the wagui MCP server with the 22 swg_ tools.
  * Thin handlers only: validation and business rules live in
  * @superwagui/spec-core and the shared @superwagui/app-service SpecService
  * and PipelineService (v1.1 WS1); handlers keep zod schemas and MCP
@@ -880,6 +883,33 @@ export function createWaguiServer(): McpServer {
         if (!by) throw new Error("record review requires --by <who> (non-empty)");
         service.recordReviewDone(by);
         return text({ ok: true, recorded: "review", by, warnings });
+      } catch (error) {
+        return pipelineFail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "swg_plan_coverage",
+    {
+      description:
+        "Plan↔spec traceability report (mirrors `sw plan coverage`): unbound specs — in the store, referenced by no recorded plan task, grouped by status (deleted/superseded excluded) — plus plan-referenced spec ids absent from the store. `root` is the session root (default: cwd); `store` is the spec store root (default: <root>/.superwagui/specs). Fails loudly (isError) when no plan is recorded.",
+      inputSchema: {
+        root: z.string().min(1).optional(),
+        store: z.string().min(1).optional(),
+      },
+    },
+    async (args) => {
+      try {
+        const root = args.root ?? process.cwd();
+        const service = new PipelineService(root);
+        const tasks = service.load().context.tasks;
+        // Loud-failure (v1-1.ws4.coverage-loud-failure): never an empty report.
+        if (tasks.length === 0) throw new NoPlanError();
+        const storeRoot = args.store ?? join(root, ".superwagui", "specs");
+        const store = openStore(storeRoot);
+        const report = new PlanCoverage({ tasks, store }).coverage();
+        return text(report);
       } catch (error) {
         return pipelineFail(error);
       }

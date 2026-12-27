@@ -42,6 +42,8 @@ import {
   OVERRIDABLE_GATES,
   PIPELINE_STATES,
   Pipeline,
+  NoPlanError,
+  PlanCoverage,
   SpecService,
   evaluateGates,
   legalNext,
@@ -57,7 +59,7 @@ const SESSION_RELATIVE = join('.superwagui', 'session.json');
 /** Subcommand names, in help order. */
 const SUBCOMMANDS = [
   'status', 'validate-specs', 'validate-plan', 'verify', 'override', 'advance',
-  'record', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'help',
+  'record', 'plan', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'help',
 ] as const;
 
 /** Known flags per subcommand. parseFlags rejects unknown --flags (W-10)
@@ -68,6 +70,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   override: ['by', 'reason'],
   advance: [],
   record: ['by', 'ids', 'store', 'file'],
+  plan: ['store'],
   scan: ['out'],
   seed: ['store', 'repo', 'by', 'force'],
   review: ['store', 'repo', 'status', 'limit', 'by', 'note', 'from'],
@@ -94,6 +97,7 @@ usage: sw <subcommand> [args]
                                      record a gate override (audit)
   advance <STATE>                    advance pipeline state (gates enforced)
   record design|specs|plan|review    record upstream decisions
+  plan coverage [--store <r>]         plan↔spec traceability (unbound specs by status, orphaned refs)
   scan <repo> [--out <facts.json>]   extract code facts (default <repo>/.superwagui/facts.json)
   seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
@@ -205,6 +209,10 @@ function main(argv: string[]): void {
   }
   if (subcommand === 'record') {
     runRecord(argv.slice(1));
+    return;
+  }
+  if (subcommand === 'plan') {
+    runPlan(argv.slice(1));
     return;
   }
   if (subcommand === 'scan') {
@@ -690,6 +698,69 @@ function runRecord(args: string[]): void {
   pipeline.recordReviewDone(by);
   pipeline.save(sessionPath);
   process.stdout.write(`review recorded: done by=${by}\n`);
+}
+
+// ── sw plan ────────────────────────────────────────────────────────────
+
+// v1.1 WS4/T11: plan↔spec traceability. Formatting lives here; the report
+// itself comes from the shared PlanCoverage service (v1-1.ws4.plan-coverage).
+function runPlan(args: string[]): void {
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.plan, 'plan');
+  const action = positionals[0];
+  if (action !== 'coverage' || positionals.length > 1) {
+    process.stderr.write('plan requires an action: "coverage"\n');
+    process.exit(2);
+  }
+  // Loud-failure first (v1-1.ws4.coverage-loud-failure): an empty plan is
+  // rejected before any store resolution, with the shared service's message.
+  const { pipeline } = loadSession();
+  const tasks = pipeline.context.tasks;
+  if (tasks.length === 0) {
+    process.stderr.write(`${new NoPlanError().message}\n`);
+    process.exit(1);
+  }
+  // --store is optional (design WS4): default to the conventional in-repo store.
+  const storeRoot = flags['store'] ?? join(process.cwd(), '.superwagui', 'specs');
+  const store = openStoreOrExit(storeRoot);
+  try {
+    const report = new PlanCoverage({ tasks, store }).coverage();
+    const lines: string[] = [
+      `sw plan coverage — ${report.totals.planTasks} plan task(s), ${report.totals.specs} store spec(s)`,
+      '',
+      'unbound by status (in store, referenced by no plan task):',
+    ];
+    const groups = Object.entries(report.unboundByStatus);
+    if (groups.length === 0) {
+      lines.push('  (none)');
+    } else {
+      for (const [status, group] of groups) {
+        lines.push(`  ${status} (${group.length}):`);
+        for (const spec of group) lines.push(`    ${spec.id} — ${spec.title}`);
+      }
+    }
+    lines.push('', 'orphaned (referenced by plan, absent from store):');
+    if (report.orphaned.length === 0) {
+      lines.push('  (none)');
+    } else {
+      for (const orphan of report.orphaned) {
+        lines.push(`  ${orphan.id} — referenced by: ${orphan.referencedBy.join(', ')}`);
+      }
+    }
+    lines.push(
+      '',
+      `totals: specs=${report.totals.specs}, planTasks=${report.totals.planTasks}, ` +
+        `unbound=${report.totals.unbound}, orphaned=${report.totals.orphaned}`,
+    );
+    process.stdout.write(`${lines.join('\n')}\n`);
+  } catch (error) {
+    if (error instanceof NoPlanError) {
+      process.stderr.write(`${error.message}\n`);
+      process.exit(1);
+    }
+    throw error;
+  } finally {
+    store.close();
+  }
 }
 
 function runScan(args: string[]): void {

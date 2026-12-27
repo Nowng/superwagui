@@ -67,7 +67,7 @@ const callJson = async (name: string, args: Record<string, unknown> = {}) => {
 };
 
 describe("wagui MCP server", () => {
-  it("lists exactly the 21 swg_ tools", async () => {
+  it("lists exactly the 22 swg_ tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -77,6 +77,7 @@ describe("wagui MCP server", () => {
         "swg_pipeline_advance",
         "swg_pipeline_record",
         "swg_pipeline_status",
+        "swg_plan_coverage",
         "swg_reverse_report",
         "swg_review_queue",
         "swg_review_rework",
@@ -1365,5 +1366,51 @@ describe("per-call root resolution (v1.1 WS3/T10)", () => {
     } finally {
       process.chdir(prev);
     }
+  });
+});
+
+describe("swg_plan_coverage (v1-1.ws4)", () => {
+  // A plan referencing a spec id that is no longer in the store cannot be
+  // produced through swg_pipeline_record (binding validation rejects
+  // unknown ids) — write the session directly, mirroring a plan recorded
+  // before the spec was removed.
+  const writePlanSession = (root: string, specIds: string[]) => {
+    mkdirSync(join(root, ".superwagui"), { recursive: true });
+    writeFileSync(
+      sessionFile(root),
+      JSON.stringify({
+        state: "IMPLEMENTING",
+        ctx: {
+          designApproved: false,
+          specIds: [],
+          tasks: [{ task_id: "t1", title: "T1", files: [], spec_ids: specIds, verification: "pnpm test" }],
+          overrides: [],
+        },
+      }),
+    );
+  };
+
+  it("fails loudly when no plan is recorded", async () => {
+    const root = pipeRoot();
+    const storeRoot = pipeRoot();
+    const store = SpecStore.open(storeRoot, { create: true });
+    store.close();
+    const res = await call("swg_plan_coverage", { root, store: storeRoot });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("no plan recorded");
+  });
+
+  it("reports unbound specs grouped by status and orphaned refs", async () => {
+    const root = pipeRoot();
+    const storeRoot = pipeRoot();
+    const store = SpecStore.open(storeRoot, { create: true });
+    store.upsert({ ...NODE, id: "req.bound" }, { by: "test" });
+    store.upsert({ ...NODE, id: "req.free", title: "Free spec" }, { by: "test" });
+    store.close();
+    writePlanSession(root, ["req.bound", "req.ghost"]);
+    const report = await callJson("swg_plan_coverage", { root, store: storeRoot });
+    expect(report.unboundByStatus.generated.map((u: { id: string }) => u.id)).toEqual(["req.free"]);
+    expect(report.orphaned).toEqual([{ id: "req.ghost", referencedBy: ["t1"] }]);
+    expect(report.totals).toEqual({ specs: 2, planTasks: 1, unbound: 1, orphaned: 1 });
   });
 });

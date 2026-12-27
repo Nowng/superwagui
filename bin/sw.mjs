@@ -13350,11 +13350,11 @@ function runVerification(deps) {
   return { ok: checks.every((c) => c.passed), checks };
 }
 function applyVerification(report) {
-  const byId = new Map(report.checks.map((c) => [c.id, c]));
+  const byId2 = new Map(report.checks.map((c) => [c.id, c]));
   return {
-    testsPassed: byId.get("tests")?.passed,
-    citationsPassed: byId.get("citations")?.passed,
-    driftPassed: byId.get("drift")?.passed
+    testsPassed: byId2.get("tests")?.passed,
+    citationsPassed: byId2.get("citations")?.passed,
+    driftPassed: byId2.get("drift")?.passed
   };
 }
 
@@ -13695,6 +13695,56 @@ var SpecService = class {
   }
 };
 
+// packages/app-service/src/plan-coverage.ts
+var TERMINAL_STATUSES = ["deleted", "superseded"];
+var STATUS_ORDER = ["generated", "under_review", "confirmed", "unknown"];
+var NoPlanError = class extends Error {
+  constructor() {
+    super("no plan recorded \u2014 run `sw record plan` first");
+    this.name = "NoPlanError";
+  }
+};
+var byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+var PlanCoverage = class {
+  tasks;
+  store;
+  constructor(opts) {
+    this.tasks = opts.tasks;
+    this.store = opts.store;
+  }
+  coverage() {
+    if (this.tasks.length === 0) throw new NoPlanError();
+    const nodes = this.store.list().map((file) => file.node);
+    const referenced = /* @__PURE__ */ new Set();
+    for (const task of this.tasks) {
+      for (const id of task.spec_ids) referenced.add(id);
+    }
+    const unboundByStatus = {};
+    for (const status of STATUS_ORDER) {
+      if (TERMINAL_STATUSES.includes(status)) continue;
+      const group = nodes.filter((n) => n.status === status && !referenced.has(n.id)).map((n) => ({ id: n.id, status: n.status, title: n.title })).sort(byId);
+      if (group.length > 0) unboundByStatus[status] = group;
+    }
+    const storeIds = new Set(nodes.map((n) => n.id));
+    const orphanedMap = /* @__PURE__ */ new Map();
+    for (const task of this.tasks) {
+      for (const id of task.spec_ids) {
+        if (storeIds.has(id)) continue;
+        const refs = orphanedMap.get(id) ?? [];
+        if (!refs.includes(task.task_id)) refs.push(task.task_id);
+        orphanedMap.set(id, refs);
+      }
+    }
+    const orphaned = [...orphanedMap.entries()].map(([id, referencedBy]) => ({ id, referencedBy: [...referencedBy].sort() })).sort(byId);
+    const unbound = Object.values(unboundByStatus).reduce((sum, group) => sum + group.length, 0);
+    return {
+      unboundByStatus,
+      orphaned,
+      totals: { specs: nodes.length, planTasks: this.tasks.length, unbound, orphaned: orphaned.length }
+    };
+  }
+};
+
 // packages/orchestration/src/reverse-seed.ts
 function firstSentence(statement) {
   const trimmed = statement.trim();
@@ -13746,6 +13796,7 @@ var SUBCOMMANDS = [
   "override",
   "advance",
   "record",
+  "plan",
   "scan",
   "seed",
   "review",
@@ -13759,6 +13810,7 @@ var COMMAND_FLAGS = {
   override: ["by", "reason"],
   advance: [],
   record: ["by", "ids", "store", "file"],
+  plan: ["store"],
   scan: ["out"],
   seed: ["store", "repo", "by", "force"],
   review: ["store", "repo", "status", "limit", "by", "note", "from"],
@@ -13784,6 +13836,7 @@ usage: sw <subcommand> [args]
                                      record a gate override (audit)
   advance <STATE>                    advance pipeline state (gates enforced)
   record design|specs|plan|review    record upstream decisions
+  plan coverage [--store <r>]         plan\u2194spec traceability (unbound specs by status, orphaned refs)
   scan <repo> [--out <facts.json>]   extract code facts (default <repo>/.superwagui/facts.json)
   seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
@@ -13890,6 +13943,10 @@ function main(argv) {
   }
   if (subcommand === "record") {
     runRecord(argv.slice(1));
+    return;
+  }
+  if (subcommand === "plan") {
+    runPlan(argv.slice(1));
     return;
   }
   if (subcommand === "scan") {
@@ -14322,6 +14379,63 @@ function runRecord(args) {
   pipeline.save(sessionPath);
   process.stdout.write(`review recorded: done by=${by}
 `);
+}
+function runPlan(args) {
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.plan, "plan");
+  const action = positionals[0];
+  if (action !== "coverage" || positionals.length > 1) {
+    process.stderr.write('plan requires an action: "coverage"\n');
+    process.exit(2);
+  }
+  const { pipeline } = loadSession();
+  const tasks = pipeline.context.tasks;
+  if (tasks.length === 0) {
+    process.stderr.write(`${new NoPlanError().message}
+`);
+    process.exit(1);
+  }
+  const storeRoot = flags["store"] ?? join7(process.cwd(), ".superwagui", "specs");
+  const store = openStoreOrExit(storeRoot);
+  try {
+    const report = new PlanCoverage({ tasks, store }).coverage();
+    const lines = [
+      `sw plan coverage \u2014 ${report.totals.planTasks} plan task(s), ${report.totals.specs} store spec(s)`,
+      "",
+      "unbound by status (in store, referenced by no plan task):"
+    ];
+    const groups = Object.entries(report.unboundByStatus);
+    if (groups.length === 0) {
+      lines.push("  (none)");
+    } else {
+      for (const [status, group] of groups) {
+        lines.push(`  ${status} (${group.length}):`);
+        for (const spec of group) lines.push(`    ${spec.id} \u2014 ${spec.title}`);
+      }
+    }
+    lines.push("", "orphaned (referenced by plan, absent from store):");
+    if (report.orphaned.length === 0) {
+      lines.push("  (none)");
+    } else {
+      for (const orphan of report.orphaned) {
+        lines.push(`  ${orphan.id} \u2014 referenced by: ${orphan.referencedBy.join(", ")}`);
+      }
+    }
+    lines.push(
+      "",
+      `totals: specs=${report.totals.specs}, planTasks=${report.totals.planTasks}, unbound=${report.totals.unbound}, orphaned=${report.totals.orphaned}`
+    );
+    process.stdout.write(`${lines.join("\n")}
+`);
+  } catch (error) {
+    if (error instanceof NoPlanError) {
+      process.stderr.write(`${error.message}
+`);
+      process.exit(1);
+    }
+    throw error;
+  } finally {
+    store.close();
+  }
 }
 function runScan(args) {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.scan, "scan");

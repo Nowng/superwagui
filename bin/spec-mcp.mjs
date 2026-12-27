@@ -20778,6 +20778,7 @@ var StdioServerTransport = class {
 
 // packages/spec-mcp/src/server.ts
 import { existsSync as existsSync8, readFileSync as readFileSync8 } from "node:fs";
+import { join as join8 } from "node:path";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -30894,11 +30895,11 @@ import { dirname as dirname7 } from "node:path";
 
 // packages/app-service/src/verification.ts
 function applyVerification(report) {
-  const byId = new Map(report.checks.map((c) => [c.id, c]));
+  const byId2 = new Map(report.checks.map((c) => [c.id, c]));
   return {
-    testsPassed: byId.get("tests")?.passed,
-    citationsPassed: byId.get("citations")?.passed,
-    driftPassed: byId.get("drift")?.passed
+    testsPassed: byId2.get("tests")?.passed,
+    citationsPassed: byId2.get("citations")?.passed,
+    driftPassed: byId2.get("drift")?.passed
   };
 }
 
@@ -31356,6 +31357,56 @@ var SpecService = class {
     });
     const report = resolution.facts === null ? null : checkDrift(this.nodes(), resolution.facts, sourceRoot);
     return { report, resolution };
+  }
+};
+
+// packages/app-service/src/plan-coverage.ts
+var TERMINAL_STATUSES = ["deleted", "superseded"];
+var STATUS_ORDER = ["generated", "under_review", "confirmed", "unknown"];
+var NoPlanError = class extends Error {
+  constructor() {
+    super("no plan recorded \u2014 run `sw record plan` first");
+    this.name = "NoPlanError";
+  }
+};
+var byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+var PlanCoverage = class {
+  tasks;
+  store;
+  constructor(opts) {
+    this.tasks = opts.tasks;
+    this.store = opts.store;
+  }
+  coverage() {
+    if (this.tasks.length === 0) throw new NoPlanError();
+    const nodes = this.store.list().map((file) => file.node);
+    const referenced = /* @__PURE__ */ new Set();
+    for (const task of this.tasks) {
+      for (const id of task.spec_ids) referenced.add(id);
+    }
+    const unboundByStatus = {};
+    for (const status of STATUS_ORDER) {
+      if (TERMINAL_STATUSES.includes(status)) continue;
+      const group = nodes.filter((n) => n.status === status && !referenced.has(n.id)).map((n) => ({ id: n.id, status: n.status, title: n.title })).sort(byId);
+      if (group.length > 0) unboundByStatus[status] = group;
+    }
+    const storeIds = new Set(nodes.map((n) => n.id));
+    const orphanedMap = /* @__PURE__ */ new Map();
+    for (const task of this.tasks) {
+      for (const id of task.spec_ids) {
+        if (storeIds.has(id)) continue;
+        const refs = orphanedMap.get(id) ?? [];
+        if (!refs.includes(task.task_id)) refs.push(task.task_id);
+        orphanedMap.set(id, refs);
+      }
+    }
+    const orphaned = [...orphanedMap.entries()].map(([id, referencedBy]) => ({ id, referencedBy: [...referencedBy].sort() })).sort(byId);
+    const unbound = Object.values(unboundByStatus).reduce((sum, group) => sum + group.length, 0);
+    return {
+      unboundByStatus,
+      orphaned,
+      totals: { specs: nodes.length, planTasks: this.tasks.length, unbound, orphaned: orphaned.length }
+    };
   }
 };
 
@@ -32093,6 +32144,30 @@ function createWaguiServer() {
         if (!by) throw new Error("record review requires --by <who> (non-empty)");
         service.recordReviewDone(by);
         return text({ ok: true, recorded: "review", by, warnings });
+      } catch (error2) {
+        return pipelineFail(error2);
+      }
+    }
+  );
+  server2.registerTool(
+    "swg_plan_coverage",
+    {
+      description: "Plan\u2194spec traceability report (mirrors `sw plan coverage`): unbound specs \u2014 in the store, referenced by no recorded plan task, grouped by status (deleted/superseded excluded) \u2014 plus plan-referenced spec ids absent from the store. `root` is the session root (default: cwd); `store` is the spec store root (default: <root>/.superwagui/specs). Fails loudly (isError) when no plan is recorded.",
+      inputSchema: {
+        root: external_exports.string().min(1).optional(),
+        store: external_exports.string().min(1).optional()
+      }
+    },
+    async (args) => {
+      try {
+        const root = args.root ?? process.cwd();
+        const service = new PipelineService(root);
+        const tasks = service.load().context.tasks;
+        if (tasks.length === 0) throw new NoPlanError();
+        const storeRoot = args.store ?? join8(root, ".superwagui", "specs");
+        const store = openStore(storeRoot);
+        const report = new PlanCoverage({ tasks, store }).coverage();
+        return text(report);
       } catch (error2) {
         return pipelineFail(error2);
       }

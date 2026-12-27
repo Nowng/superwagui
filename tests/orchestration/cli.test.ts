@@ -1470,7 +1470,7 @@ describe('sw help / suggestions CLI', () => {
     try {
       const { stdout, status } = runCli(['help'], dir);
       expect(status).toBe(0);
-      for (const cmd of ['status', 'validate-specs', 'validate-plan', 'verify', 'override', 'advance', 'record', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'help']) {
+      for (const cmd of ['status', 'validate-specs', 'validate-plan', 'verify', 'override', 'advance', 'record', 'plan', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'help']) {
         expect(stdout).toContain(cmd);
       }
       expect(stdout).toContain('usage: sw');
@@ -2100,6 +2100,84 @@ describe('review supersede (v1.1 WS2)', () => {
       expect(stderr).toContain('review requires --by <who>');
     } finally {
       cleanup();
+    }
+  });
+});
+
+describe('plan coverage CLI (v1-1.ws4)', () => {
+  it('exits 1 with a loud message when no plan is recorded', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { status, stderr } = runCliFull(['plan', 'coverage'], dir);
+      expect(status).toBe(1);
+      expect(stderr).toContain('no plan recorded — run `sw record plan` first');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports unbound and orphaned specs grouped by status', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    const storeRoot = mkdtempSync(join(tmpdir(), 'sw-cli-store-'));
+    try {
+      const p = new Pipeline({
+        state: 'IMPLEMENTING',
+        tasks: [
+          { task_id: 't1', title: 'T1', files: [], spec_ids: ['req.a', 'req.ghost'], verification: 'pnpm test' },
+          { task_id: 't2', title: 'T2', files: [], spec_ids: [], verification: 'pnpm test' },
+        ],
+      });
+      p.save(join(dir, '.superwagui', 'session.json'));
+      const node = (id: string, status: SpecNode['status']): SpecNode => ({
+        id,
+        type: 'requirement',
+        ears: null,
+        status,
+        nature: 'technical',
+        origin: 'explicit',
+        confidence: 0.9,
+        title: `the ${id} requirement`,
+        sources: [],
+        edges: [],
+        review: [],
+      });
+      const store = SpecStore.open(storeRoot, { create: true });
+      store.upsert(node('req.a', 'under_review'), { by: 'test' });
+      store.upsert(node('req.b', 'generated'), { by: 'test' });
+      store.close();
+      const { stdout, status } = runCliFull(['plan', 'coverage', '--store', storeRoot], dir);
+      expect(status).toBe(0);
+      expect(stdout).toContain('generated (1)');
+      expect(stdout).toContain('req.b');
+      expect(stdout).not.toContain('req.a');
+      expect(stdout).toContain('req.ghost');
+      expect(stdout).toContain('referenced by: t1');
+      expect(stdout).toContain('totals: specs=2, planTasks=2, unbound=1, orphaned=1');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(storeRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 on an unknown plan action', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { status, stderr } = runCliFull(['plan', 'bogus'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('plan requires an action');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exits 2 when plan is called without an action', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-'));
+    try {
+      const { status, stderr } = runCliFull(['plan'], dir);
+      expect(status).toBe(2);
+      expect(stderr).toContain('plan requires an action');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
