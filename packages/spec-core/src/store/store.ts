@@ -47,6 +47,11 @@ export type UpsertOptions = { body?: string; by?: string; note?: string };
 /** How a store instance resolved its sourceRoot (W-2). */
 export type SourceRootOrigin = "explicit" | "persisted" | "root";
 
+/** The spec content directory for a project root (v1.2 WS3): `<projectRoot>/.superwagui/specs/`. */
+export function specsDirFor(projectRoot: string): string {
+  return join(projectRoot, ".superwagui", "specs");
+}
+
 const TYPE_DIRS: Record<SpecType, string> = {
   requirement: "requirements",
   constraint: "requirements",
@@ -106,11 +111,17 @@ export class SpecStore {
     public readonly sourceRootOrigin: SourceRootOrigin = "root",
   ) {}
 
-  static open(root: string, opts: { sourceRoot?: string; create?: boolean } = {}): SpecStore {
-    const specsDir = join(root, "specs");
+  /**
+   * Open the store at `projectRoot` — the project directory, i.e. the
+   * directory containing `.superwagui/` (v1.2 WS3). Spec files live in
+   * `<projectRoot>/.superwagui/specs/`; every surface passes the project
+   * root, so this one convention is enforced in exactly one place.
+   */
+  static open(projectRoot: string, opts: { sourceRoot?: string; create?: boolean } = {}): SpecStore {
+    const specsDir = specsDirFor(projectRoot);
     if (!existsSync(specsDir) && !opts.create) {
       throw new SpecStoreError(
-        `not a store: ${root} has no specs/ — pass an existing store root, or create: true`,
+        `not a store: ${projectRoot} has no .superwagui/specs/ — pass the project root (the directory containing .superwagui/), or create: true`,
         "invalid",
       );
     }
@@ -145,11 +156,11 @@ export class SpecStore {
       sourceRoot = persisted;
       origin = "persisted";
     } else {
-      sourceRoot = root;
+      sourceRoot = projectRoot;
       origin = "root";
     }
     return new SpecStore(
-      root,
+      projectRoot,
       sourceRoot,
       specsDir,
       eventLogPath,

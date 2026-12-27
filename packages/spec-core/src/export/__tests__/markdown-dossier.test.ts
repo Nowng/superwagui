@@ -53,11 +53,11 @@ const NODES: SpecNode[] = [
 
 function makeStore(): { root: string; outDir: string } {
   const root = mkdtempSync(join(tmpdir(), "dossier-md-"));
-  mkdirSync(join(root, "specs", "requirements"), { recursive: true });
-  mkdirSync(join(root, "specs", "impl"), { recursive: true });
+  mkdirSync(join(root, ".superwagui", "specs", "requirements"), { recursive: true });
+  mkdirSync(join(root, ".superwagui", "specs", "impl"), { recursive: true });
   for (const node of NODES) {
     const dir = node.type === "requirement" || node.type === "constraint" ? "requirements" : "impl";
-    writeFileSync(join(root, "specs", dir, `${node.id}.md`), specToMarkdown({ node, body: `BODY OF ${node.id}` }));
+    writeFileSync(join(root, ".superwagui", "specs", dir, `${node.id}.md`), specToMarkdown({ node, body: `BODY OF ${node.id}` }));
   }
   return { root, outDir: join(root, "out") };
 }

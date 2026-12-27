@@ -11,3 +11,4 @@ export * from './verification.js';
 export * from './pipeline-service.js';
 export * from './spec-service.js';
 export * from './plan-coverage.js';
+export * from './discovery.js';

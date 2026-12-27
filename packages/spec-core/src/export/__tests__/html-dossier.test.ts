@@ -49,11 +49,11 @@ const GRAPH: { generatedAt: string; nodes: GraphNode[] } = {
 
 function makeData(): DossierData {
   const root = mkdtempSync(join(tmpdir(), "dossier-html-"));
-  mkdirSync(join(root, "specs", "requirements"), { recursive: true });
-  mkdirSync(join(root, "specs", "impl"), { recursive: true });
+  mkdirSync(join(root, ".superwagui", "specs", "requirements"), { recursive: true });
+  mkdirSync(join(root, ".superwagui", "specs", "impl"), { recursive: true });
   for (const node of NODES) {
     const dir = node.type === "requirement" ? "requirements" : "impl";
-    writeFileSync(join(root, "specs", dir, `${node.id}.md`), specToMarkdown({ node, body: `BODY OF ${node.id}` }));
+    writeFileSync(join(root, ".superwagui", "specs", dir, `${node.id}.md`), specToMarkdown({ node, body: `BODY OF ${node.id}` }));
   }
   const data = loadDossierData(root);
   data.graph = GRAPH;

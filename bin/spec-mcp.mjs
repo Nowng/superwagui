@@ -20778,7 +20778,6 @@ var StdioServerTransport = class {
 
 // packages/spec-mcp/src/server.ts
 import { existsSync as existsSync8, readFileSync as readFileSync8 } from "node:fs";
-import { join as join8 } from "node:path";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -30084,6 +30083,9 @@ var SpecStoreError = class extends Error {
   }
   code;
 };
+function specsDirFor(projectRoot) {
+  return join5(projectRoot, ".superwagui", "specs");
+}
 var TYPE_DIRS = {
   requirement: "requirements",
   constraint: "requirements",
@@ -30132,11 +30134,17 @@ var SpecStore = class _SpecStore {
   index = null;
   entries = /* @__PURE__ */ new Map();
   loaded = false;
-  static open(root, opts = {}) {
-    const specsDir = join5(root, "specs");
+  /**
+   * Open the store at `projectRoot` — the project directory, i.e. the
+   * directory containing `.superwagui/` (v1.2 WS3). Spec files live in
+   * `<projectRoot>/.superwagui/specs/`; every surface passes the project
+   * root, so this one convention is enforced in exactly one place.
+   */
+  static open(projectRoot, opts = {}) {
+    const specsDir = specsDirFor(projectRoot);
     if (!existsSync5(specsDir) && !opts.create) {
       throw new SpecStoreError(
-        `not a store: ${root} has no specs/ \u2014 pass an existing store root, or create: true`,
+        `not a store: ${projectRoot} has no .superwagui/specs/ \u2014 pass the project root (the directory containing .superwagui/), or create: true`,
         "invalid"
       );
     }
@@ -30171,11 +30179,11 @@ var SpecStore = class _SpecStore {
       sourceRoot = persisted;
       origin = "persisted";
     } else {
-      sourceRoot = root;
+      sourceRoot = projectRoot;
       origin = "root";
     }
     return new _SpecStore(
-      root,
+      projectRoot,
       sourceRoot,
       specsDir,
       eventLogPath,
@@ -30465,9 +30473,9 @@ function collectSpecFiles(dir) {
 }
 function loadDossierData(storeRoot) {
   const root = resolve3(storeRoot);
-  const specsDir = join6(root, "specs");
+  const specsDir = specsDirFor(root);
   if (!existsSync6(specsDir) || !statSync2(specsDir).isDirectory()) {
-    throw new Error(`invalid store root: ${storeRoot} (expected a directory containing specs/)`);
+    throw new Error(`invalid project root: ${storeRoot} (expected a directory containing .superwagui/specs)`);
   }
   const byStatus = { ...ZERO_STATUSES };
   const byType = { ...ZERO_TYPES };
@@ -30486,7 +30494,7 @@ function loadDossierData(storeRoot) {
       sources: node.sources,
       edges: node.edges,
       body,
-      relPath: relative4(root, abs)
+      relPath: relative4(specsDir, abs)
     });
     byStatus[node.status] += 1;
     byType[node.type] += 1;
@@ -30733,12 +30741,12 @@ function exportDossier(storeRoot, opts = {}) {
   if (!opts.outDir) throw new Error("outDir is required");
   const data = loadDossierData(storeRoot);
   data.generatedAt = opts.generatedAt ?? (/* @__PURE__ */ new Date()).toISOString();
-  const graphPath = join6(storeRoot, "specs", "_graph", "graph.json");
+  const graphPath = join6(specsDirFor(storeRoot), "_graph", "graph.json");
   if (existsSync6(graphPath)) {
     try {
       data.graph = JSON.parse(readFileSync6(graphPath, "utf-8"));
     } catch {
-      throw new Error(`invalid specs/_graph/graph.json in ${storeRoot}: not valid JSON`);
+      throw new Error(`invalid .superwagui/specs/_graph/graph.json in ${storeRoot}: not valid JSON`);
     }
   }
   const outDir = resolve3(opts.outDir);
@@ -31460,7 +31468,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_store_open",
     {
-      description: "Open (or reuse) a SpecStore at root and make it current for the spec tools.",
+      description: "Open (or reuse) the SpecStore at the project root `root` (the directory containing .superwagui/) and make it current for the spec tools.",
       inputSchema: {
         root: external_exports.string().min(1),
         sourceRoot: external_exports.string().optional(),
@@ -31830,7 +31838,7 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_export_dossier",
     {
-      description: "Render a spec store into a portable dossier: markdown modules (dossier/) and a self-contained HTML report (index.html). Requires specs/ under storeRoot and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
+      description: "Render a spec store into a portable dossier: markdown modules (dossier/) and a self-contained HTML report (index.html). Requires .superwagui/specs/ under the project root storeRoot and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
       inputSchema: {
         storeRoot: external_exports.string().min(1),
         // N4: outDir is required at the schema level (exportDossier already
@@ -32164,7 +32172,7 @@ function createWaguiServer() {
         const service = new PipelineService(root);
         const tasks = service.load().context.tasks;
         if (tasks.length === 0) throw new NoPlanError();
-        const storeRoot = args.store ?? join8(root, ".superwagui", "specs");
+        const storeRoot = args.store ?? root;
         const store = openStore(storeRoot);
         const report = new PlanCoverage({ tasks, store }).coverage();
         return text(report);

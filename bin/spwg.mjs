@@ -7374,8 +7374,8 @@ var require_dist = __commonJS({
 });
 
 // packages/orchestration/src/cli.ts
-import { existsSync as existsSync7, readFileSync as readFileSync8, statSync as statSync3 } from "node:fs";
-import { join as join7 } from "node:path";
+import { existsSync as existsSync8, readFileSync as readFileSync8, statSync as statSync3 } from "node:fs";
+import { join as join8 } from "node:path";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -12414,6 +12414,9 @@ var SpecStoreError = class extends Error {
   }
   code;
 };
+function specsDirFor(projectRoot) {
+  return join4(projectRoot, ".superwagui", "specs");
+}
 var TYPE_DIRS = {
   requirement: "requirements",
   constraint: "requirements",
@@ -12462,11 +12465,17 @@ var SpecStore = class _SpecStore {
   index = null;
   entries = /* @__PURE__ */ new Map();
   loaded = false;
-  static open(root, opts = {}) {
-    const specsDir = join4(root, "specs");
+  /**
+   * Open the store at `projectRoot` — the project directory, i.e. the
+   * directory containing `.superwagui/` (v1.2 WS3). Spec files live in
+   * `<projectRoot>/.superwagui/specs/`; every surface passes the project
+   * root, so this one convention is enforced in exactly one place.
+   */
+  static open(projectRoot, opts = {}) {
+    const specsDir = specsDirFor(projectRoot);
     if (!existsSync5(specsDir) && !opts.create) {
       throw new SpecStoreError(
-        `not a store: ${root} has no specs/ \u2014 pass an existing store root, or create: true`,
+        `not a store: ${projectRoot} has no .superwagui/specs/ \u2014 pass the project root (the directory containing .superwagui/), or create: true`,
         "invalid"
       );
     }
@@ -12501,11 +12510,11 @@ var SpecStore = class _SpecStore {
       sourceRoot = persisted;
       origin = "persisted";
     } else {
-      sourceRoot = root;
+      sourceRoot = projectRoot;
       origin = "root";
     }
     return new _SpecStore(
-      root,
+      projectRoot,
       sourceRoot,
       specsDir,
       eventLogPath,
@@ -12795,9 +12804,9 @@ function collectSpecFiles(dir) {
 }
 function loadDossierData(storeRoot) {
   const root = resolve3(storeRoot);
-  const specsDir = join5(root, "specs");
+  const specsDir = specsDirFor(root);
   if (!existsSync6(specsDir) || !statSync2(specsDir).isDirectory()) {
-    throw new Error(`invalid store root: ${storeRoot} (expected a directory containing specs/)`);
+    throw new Error(`invalid project root: ${storeRoot} (expected a directory containing .superwagui/specs)`);
   }
   const byStatus = { ...ZERO_STATUSES };
   const byType = { ...ZERO_TYPES };
@@ -12816,7 +12825,7 @@ function loadDossierData(storeRoot) {
       sources: node.sources,
       edges: node.edges,
       body,
-      relPath: relative3(root, abs)
+      relPath: relative3(specsDir, abs)
     });
     byStatus[node.status] += 1;
     byType[node.type] += 1;
@@ -13063,12 +13072,12 @@ function exportDossier(storeRoot, opts = {}) {
   if (!opts.outDir) throw new Error("outDir is required");
   const data = loadDossierData(storeRoot);
   data.generatedAt = opts.generatedAt ?? (/* @__PURE__ */ new Date()).toISOString();
-  const graphPath = join5(storeRoot, "specs", "_graph", "graph.json");
+  const graphPath = join5(specsDirFor(storeRoot), "_graph", "graph.json");
   if (existsSync6(graphPath)) {
     try {
       data.graph = JSON.parse(readFileSync6(graphPath, "utf-8"));
     } catch {
-      throw new Error(`invalid specs/_graph/graph.json in ${storeRoot}: not valid JSON`);
+      throw new Error(`invalid .superwagui/specs/_graph/graph.json in ${storeRoot}: not valid JSON`);
     }
   }
   const outDir = resolve3(opts.outDir);
@@ -13745,6 +13754,21 @@ var PlanCoverage = class {
   }
 };
 
+// packages/app-service/src/discovery.ts
+import { existsSync as existsSync7 } from "node:fs";
+import { dirname as dirname7, join as join7, resolve as resolve4 } from "node:path";
+var PROJECT_MARKER = ".superwagui";
+function discoverProjectRoot(startDir = process.cwd()) {
+  const start = resolve4(startDir);
+  let dir = start;
+  for (; ; ) {
+    if (existsSync7(join7(dir, PROJECT_MARKER))) return dir;
+    const parent = dirname7(dir);
+    if (parent === dir) return start;
+    dir = parent;
+  }
+}
+
 // packages/orchestration/src/reverse-seed.ts
 function firstSentence(statement) {
   const trimmed = statement.trim();
@@ -13787,7 +13811,7 @@ function seedCandidates(candidates, repoRoot) {
 }
 
 // packages/orchestration/src/cli.ts
-var SESSION_RELATIVE2 = join7(".superwagui", "session.json");
+var SESSION_RELATIVE2 = join8(".superwagui", "session.json");
 var SUBCOMMANDS = [
   "status",
   "validate-specs",
@@ -13838,13 +13862,17 @@ usage: spwg <subcommand> [args]
   record design|specs|plan|review    record upstream decisions
   plan coverage [--store <r>]         plan\u2194spec traceability (unbound specs by status, orphaned refs)
   scan <repo> [--out <facts.json>]   extract code facts (default <repo>/.superwagui/facts.json)
-  seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
+  seed <candidates.json> [--store <r>] [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
-  coverage --store <r> [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
-  dossier --store <r> --out <dir>    export the spec store as a dossier
+  coverage [--store <r>] [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
+  dossier [--store <r>] --out <dir>    export the spec store as a dossier
   doctor [--store <r>] [--repo <r>] [--facts <f>]  diagnose session/store/facts health
   help                               show this help
+
+--store <r> is optional everywhere: it is the project root (the directory
+containing .superwagui/). When omitted, the project root is discovered by
+walking up from the current directory.
 `;
 function editDistance(a, b) {
   const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -13876,7 +13904,7 @@ function suggestSubcommand(input, known = SUBCOMMANDS) {
   return bestDistance <= 2 ? best : null;
 }
 function readJsonFile(file) {
-  if (!existsSync7(file)) {
+  if (!existsSync8(file)) {
     process.stdout.write(`file not found: ${file}
 `);
     return { ok: false };
@@ -14011,8 +14039,8 @@ function parseFlags(args, known, cmd) {
   return { positionals, flags };
 }
 function loadSession() {
-  const sessionPath = join7(process.cwd(), SESSION_RELATIVE2);
-  if (!existsSync7(sessionPath)) return { pipeline: new Pipeline(), sessionPath };
+  const sessionPath = join8(discoverProjectRoot(), SESSION_RELATIVE2);
+  if (!existsSync8(sessionPath)) return { pipeline: new Pipeline(), sessionPath };
   try {
     return { pipeline: Pipeline.load(sessionPath), sessionPath };
   } catch (error) {
@@ -14055,9 +14083,9 @@ function runDoctor(args) {
     failures++;
     lines.push(`FAIL ${message}`);
   };
-  const sessionPath = join7(process.cwd(), SESSION_RELATIVE2);
-  if (!existsSync7(sessionPath)) {
-    warn("session: no session file in cwd \u2014 a fresh IDLE pipeline is assumed; run `spwg advance <STATE>` to start work here");
+  const sessionPath = join8(discoverProjectRoot(), SESSION_RELATIVE2);
+  if (!existsSync8(sessionPath)) {
+    warn("session: no session file at the discovered project root \u2014 a fresh IDLE pipeline is assumed; run `spwg advance <STATE>` to start work here");
   } else {
     try {
       const status = Pipeline.load(sessionPath).status();
@@ -14075,33 +14103,34 @@ function runDoctor(args) {
       fail(`session: corrupt file ${sessionPath} \u2014 ${error.message}. Fix or delete it to start a fresh session.`);
     }
   }
-  if (!flags.store) {
-    lines.push("SKIP store: pass --store <root> to check the spec store");
-  } else {
-    try {
-      const store = SpecStore.open(flags.store);
-      if (!flags.repo) {
-        repoRoot = store.sourceRoot;
-        if (!flags.facts) factsPath = defaultFactsPath(repoRoot);
-      }
-      const nodes = store.list().map((f) => f.node);
-      const byStatus = /* @__PURE__ */ new Map();
-      for (const node of nodes) byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
-      const counts = [...byStatus.entries()].sort().map(([s, n]) => `${s}=${n}`).join(", ");
-      ok(`store: ${nodes.length} spec(s) at ${flags.store}${counts ? ` \u2014 ${counts}` : ""}`);
-      const unknownCount = byStatus.get("unknown") ?? 0;
-      if (unknownCount > 0) {
-        warn(`unknown pool: ${unknownCount} unknown spec(s) \u2014 rework or delete per docs/specs/11-REVERSE-PATH.md`);
-      }
-      store.close();
-    } catch (error) {
-      fail(`store: cannot open ${flags.store} \u2014 ${error.message}`);
+  const storeTarget = flags.store ?? discoverProjectRoot();
+  try {
+    const store = SpecStore.open(storeTarget);
+    if (!flags.repo) {
+      repoRoot = store.sourceRoot;
+      if (!flags.facts) factsPath = defaultFactsPath(repoRoot);
+    }
+    const nodes = store.list().map((f) => f.node);
+    const byStatus = /* @__PURE__ */ new Map();
+    for (const node of nodes) byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
+    const counts = [...byStatus.entries()].sort().map(([s, n]) => `${s}=${n}`).join(", ");
+    ok(`store: ${nodes.length} spec(s) at ${storeTarget}${counts ? ` \u2014 ${counts}` : ""}`);
+    const unknownCount = byStatus.get("unknown") ?? 0;
+    if (unknownCount > 0) {
+      warn(`unknown pool: ${unknownCount} unknown spec(s) \u2014 rework or delete per docs/specs/11-REVERSE-PATH.md`);
+    }
+    store.close();
+  } catch (error) {
+    if (flags.store) {
+      fail(`store: cannot open ${storeTarget} \u2014 ${error.message}`);
+    } else {
+      lines.push(`SKIP store: no .superwagui/specs/ at ${storeTarget} \u2014 run \`spwg seed\` / \`spwg review\` to create one, or pass --store <projectRoot>`);
     }
   }
   const migrationHint = flags.facts ? null : factsMigrationHint(repoRoot, `\`spwg scan ${repoRoot}\``);
   if (migrationHint) {
     warn(`facts: ${migrationHint}`);
-  } else if (!existsSync7(factsPath)) {
+  } else if (!existsSync8(factsPath)) {
     warn(`facts: ${factsPath} missing \u2014 run \`spwg scan ${repoRoot}\` if you need coverage/drift`);
   } else {
     try {
@@ -14126,18 +14155,18 @@ function runVerify(args) {
 `);
     process.exit(2);
   }
-  const storeRoot = flags["store"];
   const repoRoot = flags["repo"];
   const testCmd = flags["test-cmd"] ?? "pnpm test";
   const { pipeline, sessionPath } = loadSession();
+  const discoveredRoot = discoverProjectRoot();
+  let storeRoot = flags["store"];
   let store;
   let storeOpenFailure;
-  if (storeRoot) {
-    try {
-      store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
-    } catch (error) {
-      storeOpenFailure = error.message;
-    }
+  try {
+    store = SpecStore.open(storeRoot ?? discoveredRoot, repoRoot ? { sourceRoot: repoRoot } : {});
+    storeRoot = storeRoot ?? discoveredRoot;
+  } catch (error) {
+    if (storeRoot) storeOpenFailure = error.message;
   }
   const testsCwd = repoRoot ?? store?.sourceRoot ?? process.cwd();
   const service = new SpecService(store ? { store } : {});
@@ -14148,7 +14177,7 @@ function runVerify(args) {
       if (!storeRoot) {
         return {
           passed: false,
-          detail: "no store root given \u2014 citations cannot be verified"
+          detail: `no spec store found at ${discoveredRoot} \u2014 citations cannot be verified (pass --store <projectRoot>)`
         };
       }
       if (!store) {
@@ -14160,7 +14189,7 @@ function runVerify(args) {
       if (!storeRoot) {
         return {
           passed: false,
-          detail: "no store root given \u2014 drift cannot be checked"
+          detail: `no spec store found at ${discoveredRoot} \u2014 drift cannot be checked (pass --store <projectRoot>)`
         };
       }
       if (!store) {
@@ -14309,9 +14338,19 @@ function runRecord(args) {
       process.stderr.write("record specs requires --ids a,b,c (non-empty)\n");
       process.exit(2);
     }
-    const storeRoot = flags["store"];
-    if (storeRoot) {
-      const store = openStoreOrExit(storeRoot);
+    const explicitStore = flags["store"];
+    const storeRoot = explicitStore ?? discoverProjectRoot();
+    let store;
+    if (explicitStore) {
+      store = openStoreOrExit(storeRoot);
+    } else {
+      try {
+        store = SpecStore.open(storeRoot);
+      } catch {
+        store = void 0;
+      }
+    }
+    if (store) {
       const known = new Set(store.list().map((f) => f.node.id));
       store.close();
       const missing = ids.filter((id) => !known.has(id));
@@ -14322,7 +14361,7 @@ function runRecord(args) {
       }
     } else {
       process.stderr.write(
-        "warning: record specs without --store \u2014 ids are NOT validated against a spec store\n"
+        "warning: no spec store found at the project root \u2014 ids are NOT validated against a spec store\n"
       );
     }
     pipeline.bindSpecs(ids, by || void 0);
@@ -14344,16 +14383,26 @@ function runRecord(args) {
 `);
       process.exit(1);
     }
-    const storeRoot = flags["store"];
+    const explicitStore = flags["store"];
+    const storeRoot = explicitStore ?? discoverProjectRoot();
     let knownSpecIds;
-    if (storeRoot) {
-      const store = openStoreOrExit(storeRoot);
+    let store;
+    if (explicitStore) {
+      store = openStoreOrExit(storeRoot);
+    } else {
+      try {
+        store = SpecStore.open(storeRoot);
+      } catch {
+        store = void 0;
+      }
+    }
+    if (store) {
       knownSpecIds = store.list().map((f) => f.node.id);
       store.close();
     } else {
       knownSpecIds = pipeline.context.specIds;
       process.stderr.write(
-        "warning: record plan without --store \u2014 spec ids are NOT validated against a spec store\n"
+        "warning: no spec store found at the project root \u2014 spec ids are NOT validated against a spec store\n"
       );
     }
     const tasks = parsed.value;
@@ -14394,7 +14443,7 @@ function runPlan(args) {
 `);
     process.exit(1);
   }
-  const storeRoot = flags["store"] ?? join7(process.cwd(), ".superwagui", "specs");
+  const storeRoot = flags["store"] ?? discoverProjectRoot();
   const store = openStoreOrExit(storeRoot);
   try {
     const report = new PlanCoverage({ tasks, store }).coverage();
@@ -14481,12 +14530,8 @@ function runSeed(args) {
     process.stderr.write("seed requires exactly one <candidates.json> argument\n");
     process.exit(2);
   }
-  const storeRoot = flags["store"];
-  if (!storeRoot) {
-    process.stderr.write("seed requires --store <root>\n");
-    process.exit(2);
-  }
-  const repoRoot = flags["repo"] ?? process.cwd();
+  const storeRoot = flags["store"] ?? discoverProjectRoot();
+  const repoRoot = flags["repo"] ?? discoverProjectRoot();
   const parsed = readJsonFile(file);
   if (!parsed.ok) process.exit(2);
   let candidates;
@@ -14575,11 +14620,7 @@ function runReview(args) {
 `);
     process.exit(2);
   }
-  const storeRoot = flags["store"];
-  if (!storeRoot) {
-    process.stderr.write("review requires --store <root>\n");
-    process.exit(2);
-  }
+  const storeRoot = flags["store"] ?? discoverProjectRoot();
   let store;
   try {
     const repoRoot = flags["repo"];
@@ -14717,11 +14758,7 @@ function runReview(args) {
 var COVERAGE_KINDS = ["function", "macro", "class"];
 function runCoverage(args) {
   const { flags } = parseFlags(args, COMMAND_FLAGS.coverage, "coverage");
-  const storeRoot = flags["store"];
-  if (!storeRoot) {
-    process.stderr.write("coverage requires --store <root>\n");
-    process.exit(2);
-  }
+  const storeRoot = flags["store"] ?? discoverProjectRoot();
   const kind = flags["kind"];
   if (kind !== void 0 && !COVERAGE_KINDS.includes(kind)) {
     process.stderr.write(`invalid --kind value: ${kind} (expected function, macro, or class)
@@ -14732,13 +14769,13 @@ function runCoverage(args) {
   try {
     store = SpecStore.open(storeRoot);
   } catch (error) {
-    process.stderr.write(`${error.message}
+    process.stderr.write(`coverage failed: ${error.message}
 `);
     process.exit(1);
   }
   const service = new SpecService({ store });
   const factsRoot = flags["repo"] ?? store.sourceRoot;
-  if (flags["facts"] && !existsSync7(flags["facts"])) {
+  if (flags["facts"] && !existsSync8(flags["facts"])) {
     process.stderr.write(`coverage failed: facts file not found: ${flags["facts"]}
 `);
     process.exit(1);
@@ -14792,12 +14829,12 @@ function runCoverage(args) {
 }
 function runDossier(args) {
   const { flags } = parseFlags(args, COMMAND_FLAGS.dossier, "dossier");
-  const storeRoot = flags["store"];
   const outDir = flags["out"];
-  if (!storeRoot || !outDir) {
-    process.stderr.write("dossier requires --store <root> and --out <dir>\n");
+  if (!outDir) {
+    process.stderr.write("dossier requires --out <dir>\n");
     process.exit(2);
   }
+  const storeRoot = flags["store"] ?? discoverProjectRoot();
   const format = flags["format"] ?? "both";
   if (format !== "md" && format !== "html" && format !== "both") {
     process.stderr.write(`invalid --format value: ${format} (expected md, html, or both)

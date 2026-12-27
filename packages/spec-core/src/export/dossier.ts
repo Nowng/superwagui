@@ -12,6 +12,7 @@ import { join, relative, resolve } from "node:path";
 import { StatusSchema, SpecTypeSchema } from "../models/index.js";
 import type { Edge, Ears, Nature, Origin, Source, SpecType, Status } from "../models/index.js";
 import { markdownToSpec } from "../store/markdown.js";
+import { specsDirFor } from "../store/store.js";
 
 export interface DossierItem {
   id: string;
@@ -73,12 +74,12 @@ function collectSpecFiles(dir: string): string[] {
   return out;
 }
 
-/** Load all spec items from a store root (a directory containing `specs/`). */
+/** Load all spec items from a project root (a directory containing `.superwagui/`; specs live in `.superwagui/specs/`, v1.2 WS3). */
 export function loadDossierData(storeRoot: string): DossierData {
   const root = resolve(storeRoot);
-  const specsDir = join(root, "specs");
+  const specsDir = specsDirFor(root);
   if (!existsSync(specsDir) || !statSync(specsDir).isDirectory()) {
-    throw new Error(`invalid store root: ${storeRoot} (expected a directory containing specs/)`);
+    throw new Error(`invalid project root: ${storeRoot} (expected a directory containing .superwagui/specs)`);
   }
   const byStatus = { ...ZERO_STATUSES };
   const byType = { ...ZERO_TYPES };
@@ -97,7 +98,7 @@ export function loadDossierData(storeRoot: string): DossierData {
       sources: node.sources,
       edges: node.edges,
       body,
-      relPath: relative(root, abs),
+      relPath: relative(specsDir, abs),
     });
     byStatus[node.status] += 1;
     byType[node.type] += 1;
@@ -405,12 +406,12 @@ export function exportDossier(storeRoot: string, opts: ExportDossierOptions = {}
   if (!opts.outDir) throw new Error("outDir is required");
   const data = loadDossierData(storeRoot);
   data.generatedAt = opts.generatedAt ?? new Date().toISOString();
-  const graphPath = join(storeRoot, "specs", "_graph", "graph.json");
+  const graphPath = join(specsDirFor(storeRoot), "_graph", "graph.json");
   if (existsSync(graphPath)) {
     try {
       data.graph = JSON.parse(readFileSync(graphPath, "utf-8"));
     } catch {
-      throw new Error(`invalid specs/_graph/graph.json in ${storeRoot}: not valid JSON`);
+      throw new Error(`invalid .superwagui/specs/_graph/graph.json in ${storeRoot}: not valid JSON`);
     }
   }
   const outDir = resolve(opts.outDir);

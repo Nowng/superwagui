@@ -270,9 +270,9 @@ describe('verify CLI', () => {
       const byId = checksById(report);
       expect(byId.tests.passed).toBe(true);
       expect(byId.citations.passed).toBe(false);
-      expect(byId.citations.detail).toContain('no store root');
+      expect(byId.citations.detail).toContain('no spec store found');
       expect(byId.drift.passed).toBe(false);
-      expect(byId.drift.detail).toContain('no store root');
+      expect(byId.drift.detail).toContain('no spec store found');
       // The report must tell a human exactly which override to record.
       expect(byId.citations.suggestions.join(' ')).toContain('spwg override citations_ok');
       expect(byId.drift.suggestions.join(' ')).toContain('spwg override no_blocking_drift');
@@ -1011,13 +1011,43 @@ describe('seed CLI', () => {
     }
   });
 
-  it('exits 2 when --store is missing', () => {
-    const { dir, cleanup } = makeCodeRepo();
+  it('seeds into the discovered project root when --store is omitted (WS3)', () => {
+    const { dir: repo, cleanup } = makeCodeRepo();
     try {
-      const file = writeJson(dir, 'candidates.json', []);
-      const { stderr, status } = runCliFull(['seed', file], process.cwd());
-      expect(status).toBe(2);
-      expect(stderr).toContain('--store');
+      // First seed: bare code repo — discovery falls back to startDir and
+      // creates <repo>/.superwagui/specs.
+      const add = scanFactsFor(repo, 'add');
+      const first = [
+        {
+          id: 'req.calc.add',
+          type: 'requirement',
+          ears: 'event',
+          statement: 'WHEN add is called WITH two numbers THE SYSTEM SHALL return their sum.',
+          sources: [{ path: 'calc.js', startLine: add.startLine, endLine: add.endLine, digest: add.digest }],
+        },
+      ];
+      const file1 = writeJson(repo, 'candidates.json', first);
+      expect(runCli(['seed', file1], repo).status).toBe(0);
+      // Second seed from a nested subdir with NO flags: walk-up must find
+      // the same project root and land in the same store.
+      const nested = join(repo, 'src', 'deep');
+      mkdirSync(nested, { recursive: true });
+      const sub = scanFactsFor(repo, 'sub');
+      const second = [
+        {
+          id: 'req.calc.sub',
+          type: 'requirement',
+          ears: 'event',
+          statement: 'WHEN sub is called WITH two numbers THE SYSTEM SHALL return their difference.',
+          sources: [{ path: 'calc.js', startLine: sub.startLine, endLine: sub.endLine, digest: sub.digest }],
+        },
+      ];
+      const file2 = writeJson(repo, 'candidates.json', second);
+      const { stdout, status } = runCli(['seed', file2], nested);
+      expect(status).toBe(0);
+      expect(stdout).toContain('seeded req.calc.sub: under_review');
+      expect(existsSync(join(repo, '.superwagui', 'specs', 'requirements', 'req.calc.add.md'))).toBe(true);
+      expect(existsSync(join(repo, '.superwagui', 'specs', 'requirements', 'req.calc.sub.md'))).toBe(true);
     } finally {
       cleanup();
     }
@@ -1043,7 +1073,8 @@ describe('seed CLI', () => {
       const { stdout, status } = runCli(['seed', file, '--store', storeRoot, '--repo', repo], process.cwd());
       expect(status).toBe(1);
       expect(stdout).toContain('invalid candidate id: "My Spec!!"');
-      expect(existsSync(join(storeRoot, 'specs'))).toBe(false);
+      // WS3: id validation happens before the store is touched at all.
+      expect(existsSync(join(storeRoot, '.superwagui'))).toBe(false);
     } finally {
       cleanup();
       rmSync(storeRoot, { recursive: true, force: true });
@@ -1097,7 +1128,8 @@ describe('seed CLI', () => {
     const { dir: repo, cleanup } = makeCodeRepo();
     const storeRoot = mkdtempSync(join(tmpdir(), 'spwg-cli-seed-'));
     try {
-      writeFileSync(join(storeRoot, 'specs'), 'x'); // a file where the store dir is needed
+      mkdirSync(join(storeRoot, '.superwagui'), { recursive: true });
+      writeFileSync(join(storeRoot, '.superwagui', 'specs'), 'x'); // a file where the store dir is needed
       const add = scanFactsFor(repo, 'add');
       const candidates = [
         {
@@ -1332,15 +1364,18 @@ describe('review CLI', () => {
     }
   });
 
-  it('exits 2 without an action or --store', () => {
+  it('exits 2 without an action, exits 1 when the discovered root has no store', () => {
     const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
       const noAction = runCliFull(['review'], dir);
       expect(noAction.status).toBe(2);
       expect(noAction.stderr).toContain('review requires an action');
+      // WS3: --store is optional — without it, discovery falls back to cwd,
+      // which has no store here, so the run fails loudly (exit 1) instead of
+      // a usage error (the old "requires --store" exit 2 is retired).
       const noStore = runCliFull(['review', 'list'], dir);
-      expect(noStore.status).toBe(2);
-      expect(noStore.stderr).toContain('--store');
+      expect(noStore.status).toBe(1);
+      expect(noStore.stderr).toContain('not a store');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1380,12 +1415,14 @@ describe('coverage CLI', () => {
     }
   });
 
-  it('exits 2 when --store is missing or --kind is invalid', () => {
+  it('exits 1 when the discovered root has no store, exits 2 on invalid --kind', () => {
     const dir = mkdtempSync(join(tmpdir(), 'spwg-cli-'));
     try {
+      // WS3: --store is optional — discovery falls back to cwd, which has
+      // no store here, so the run fails loudly (exit 1), not with a usage error.
       const noStore = runCliFull(['coverage', '--facts', 'x.json'], dir);
-      expect(noStore.status).toBe(2);
-      expect(noStore.stderr).toContain('--store');
+      expect(noStore.status).toBe(1);
+      expect(noStore.stderr).toContain('coverage failed');
       const badKind = runCliFull(['coverage', '--store', dir, '--facts', 'x.json', '--kind', 'nope'], dir);
       expect(badKind.status).toBe(2);
       expect(badKind.stderr).toContain('invalid --kind');

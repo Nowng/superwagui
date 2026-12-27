@@ -39,14 +39,14 @@ const IMPL: SpecNode = {
 
 function makeStore(): string {
   const root = mkdtempSync(join(tmpdir(), "dossier-fixture-"));
-  mkdirSync(join(root, "specs", "requirements"), { recursive: true });
-  mkdirSync(join(root, "specs", "impl"), { recursive: true });
-  mkdirSync(join(root, "specs", "_meta"), { recursive: true });
-  mkdirSync(join(root, "specs", "_graph"), { recursive: true });
-  writeFileSync(join(root, "specs", "requirements", "req.demo.timeout.md"), specToMarkdown({ node: REQ, body: "REQ BODY" }));
-  writeFileSync(join(root, "specs", "impl", "impl.demo.parser.md"), specToMarkdown({ node: IMPL, body: "IMPL BODY" }));
-  writeFileSync(join(root, "specs", "_meta", "events.jsonl"), '{"at":"2026-12-01","by":"agent","action":"create","id":"req.demo.timeout"}\n');
-  writeFileSync(join(root, "specs", "_graph", "graph.json"), JSON.stringify({ generatedAt: "2026-12-01", nodes: [] }));
+  mkdirSync(join(root, ".superwagui", "specs", "requirements"), { recursive: true });
+  mkdirSync(join(root, ".superwagui", "specs", "impl"), { recursive: true });
+  mkdirSync(join(root, ".superwagui", "specs", "_meta"), { recursive: true });
+  mkdirSync(join(root, ".superwagui", "specs", "_graph"), { recursive: true });
+  writeFileSync(join(root, ".superwagui", "specs", "requirements", "req.demo.timeout.md"), specToMarkdown({ node: REQ, body: "REQ BODY" }));
+  writeFileSync(join(root, ".superwagui", "specs", "impl", "impl.demo.parser.md"), specToMarkdown({ node: IMPL, body: "IMPL BODY" }));
+  writeFileSync(join(root, ".superwagui", "specs", "_meta", "events.jsonl"), '{"at":"2026-12-01","by":"agent","action":"create","id":"req.demo.timeout"}\n');
+  writeFileSync(join(root, ".superwagui", "specs", "_graph", "graph.json"), JSON.stringify({ generatedAt: "2026-12-01", nodes: [] }));
   return root;
 }
 
@@ -69,7 +69,7 @@ describe("loadDossierData", () => {
     expect(req.body).toBe("REQ BODY");
     expect(req.sources).toHaveLength(2);
     expect(req.sources[1].digest).toBe("sha256:bbb");
-    expect(req.relPath).toBe(join("specs", "requirements", "req.demo.timeout.md"));
+    expect(req.relPath).toBe(join("requirements", "req.demo.timeout.md"));
     const impl = data.items.find((i) => i.id === "impl.demo.parser")!;
     expect(impl.edges).toEqual([{ type: "satisfies", to: "req.demo.timeout" }]);
     expect(data.counts.total).toBe(2);
@@ -89,11 +89,11 @@ describe("loadDossierData", () => {
     }
   });
 
-  it("throws a loud error when the root has no specs/ directory", () => {
+  it("throws a loud error when the root has no .superwagui/specs directory", () => {
     const root = mkdtempSync(join(tmpdir(), "dossier-bad-"));
     created.push(root);
     expect(() => loadDossierData(root)).toThrow(
-      `invalid store root: ${root} (expected a directory containing specs/)`,
+      `invalid project root: ${root} (expected a directory containing .superwagui/specs)`,
     );
   });
 });

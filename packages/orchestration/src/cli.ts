@@ -10,16 +10,19 @@
 //        npx tsx packages/orchestration/src/cli.ts record plan --file <plan.json> [--store <root>]
 //        npx tsx packages/orchestration/src/cli.ts record review --by <who>
 //        npx tsx packages/orchestration/src/cli.ts scan <repo> [--out <facts.json>]
-//        npx tsx packages/orchestration/src/cli.ts seed <candidates.json> --store <root> [--repo <repoRoot>] [--by <who>] [--force]
+//        npx tsx packages/orchestration/src/cli.ts seed <candidates.json> [--store <root>] [--repo <repoRoot>] [--by <who>] [--force]
 //        npx tsx packages/orchestration/src/cli.ts review list [--store <root>] [--status <status>] [--limit <n>]
-//        npx tsx packages/orchestration/src/cli.ts review confirm <id> --store <root> [--repo <repoRoot>] --by <who> [--note <text>]
-//        npx tsx packages/orchestration/src/cli.ts review reject <id> --store <root> --by <who> --note <reason>
-//        npx tsx packages/orchestration/src/cli.ts coverage --store <root> [--repo <root>] [--facts <facts.json>] [--module <m>] [--kind <k>]
-//        npx tsx packages/orchestration/src/cli.ts dossier --store <root> --out <dir> [--format md|html|both]
+//        npx tsx packages/orchestration/src/cli.ts review confirm <id> [--store <root>] [--repo <repoRoot>] --by <who> [--note <text>]
+//        npx tsx packages/orchestration/src/cli.ts review reject <id> [--store <root>] --by <who> --note <reason>
+//        npx tsx packages/orchestration/src/cli.ts coverage [--store <root>] [--repo <root>] [--facts <facts.json>] [--module <m>] [--kind <k>]
+//        npx tsx packages/orchestration/src/cli.ts dossier [--store <root>] --out <dir> [--format md|html|both]
 //        npx tsx packages/orchestration/src/cli.ts doctor [--store <root>] [--repo <root>] [--facts <file>]
 //        npx tsx packages/orchestration/src/cli.ts help
-// Loads .superwagui/session.json from the current working directory; with no
-// session file, reports a fresh IDLE pipeline.
+// --store is optional everywhere: it is the project root (the directory
+// containing .superwagui/). When omitted, the project root is discovered by
+// walking up from the current directory. Loads .superwagui/session.json from
+// the discovered project root; with no session file, reports a fresh IDLE
+// pipeline.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -45,6 +48,7 @@ import {
   NoPlanError,
   PlanCoverage,
   SpecService,
+  discoverProjectRoot,
   evaluateGates,
   legalNext,
   runVerification,
@@ -99,13 +103,17 @@ usage: spwg <subcommand> [args]
   record design|specs|plan|review    record upstream decisions
   plan coverage [--store <r>]         plan↔spec traceability (unbound specs by status, orphaned refs)
   scan <repo> [--out <facts.json>]   extract code facts (default <repo>/.superwagui/facts.json)
-  seed <candidates.json> --store <r> [--repo <r>] [--by <who>] [--force]
+  seed <candidates.json> [--store <r>] [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
-  coverage --store <r> [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
-  dossier --store <r> --out <dir>    export the spec store as a dossier
+  coverage [--store <r>] [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
+  dossier [--store <r>] --out <dir>    export the spec store as a dossier
   doctor [--store <r>] [--repo <r>] [--facts <f>]  diagnose session/store/facts health
   help                               show this help
+
+--store <r> is optional everywhere: it is the project root (the directory
+containing .superwagui/). When omitted, the project root is discovered by
+walking up from the current directory.
 `;
 
 /** Edit distance for near-miss subcommand suggestions. */
@@ -287,7 +295,9 @@ function parseFlags(
 }
 
 function loadSession(): { pipeline: Pipeline; sessionPath: string } {
-  const sessionPath = join(process.cwd(), SESSION_RELATIVE);
+  // v1.2 WS3: the session lives at the discovered project root (walk-up from
+  // cwd), not at cwd itself.
+  const sessionPath = join(discoverProjectRoot(), SESSION_RELATIVE);
   if (!existsSync(sessionPath)) return { pipeline: new Pipeline(), sessionPath };
   try {
     return { pipeline: Pipeline.load(sessionPath), sessionPath };
@@ -336,10 +346,10 @@ function runDoctor(args: string[]): void {
   const warn = (message: string): void => { warnings++; lines.push(`WARN ${message}`); };
   const fail = (message: string): void => { failures++; lines.push(`FAIL ${message}`); };
 
-  // session + gates
-  const sessionPath = join(process.cwd(), SESSION_RELATIVE);
+  // session + gates — v1.2 WS3: discovered project root, not cwd.
+  const sessionPath = join(discoverProjectRoot(), SESSION_RELATIVE);
   if (!existsSync(sessionPath)) {
-    warn('session: no session file in cwd — a fresh IDLE pipeline is assumed; run `spwg advance <STATE>` to start work here');
+    warn('session: no session file at the discovered project root — a fresh IDLE pipeline is assumed; run `spwg advance <STATE>` to start work here');
   } else {
     try {
       const status = Pipeline.load(sessionPath).status();
@@ -358,30 +368,34 @@ function runDoctor(args: string[]): void {
     }
   }
 
-  // spec store
-  if (!flags.store) {
-    lines.push('SKIP store: pass --store <root> to check the spec store');
-  } else {
-    try {
-      const store = SpecStore.open(flags.store);
-      // F5/W-2: prefer the store's (persisted) sourceRoot for facts checks
-      // unless --repo explicitly overrides it.
-      if (!flags.repo) {
-        repoRoot = store.sourceRoot;
-        if (!flags.facts) factsPath = defaultFactsPath(repoRoot);
-      }
-      const nodes = store.list().map((f) => f.node);
-      const byStatus = new Map<string, number>();
-      for (const node of nodes) byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
-      const counts = [...byStatus.entries()].sort().map(([s, n]) => `${s}=${n}`).join(', ');
-      ok(`store: ${nodes.length} spec(s) at ${flags.store}${counts ? ` — ${counts}` : ''}`);
-      const unknownCount = byStatus.get('unknown') ?? 0;
-      if (unknownCount > 0) {
-        warn(`unknown pool: ${unknownCount} unknown spec(s) — rework or delete per docs/specs/11-REVERSE-PATH.md`);
-      }
-      store.close();
-    } catch (error) {
-      fail(`store: cannot open ${flags.store} — ${(error as Error).message}`);
+  // spec store — v1.2 WS3: --store is optional; the default is the discovered
+  // project root (walk-up from cwd), and SpecStore.open resolves
+  // <projectRoot>/.superwagui/specs itself.
+  const storeTarget = flags.store ?? discoverProjectRoot();
+  try {
+    const store = SpecStore.open(storeTarget);
+    // F5/W-2: prefer the store's (persisted) sourceRoot for facts checks
+    // unless --repo explicitly overrides it.
+    if (!flags.repo) {
+      repoRoot = store.sourceRoot;
+      if (!flags.facts) factsPath = defaultFactsPath(repoRoot);
+    }
+    const nodes = store.list().map((f) => f.node);
+    const byStatus = new Map<string, number>();
+    for (const node of nodes) byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
+    const counts = [...byStatus.entries()].sort().map(([s, n]) => `${s}=${n}`).join(', ');
+    ok(`store: ${nodes.length} spec(s) at ${storeTarget}${counts ? ` — ${counts}` : ''}`);
+    const unknownCount = byStatus.get('unknown') ?? 0;
+    if (unknownCount > 0) {
+      warn(`unknown pool: ${unknownCount} unknown spec(s) — rework or delete per docs/specs/11-REVERSE-PATH.md`);
+    }
+    store.close();
+  } catch (error) {
+    if (flags.store) {
+      fail(`store: cannot open ${storeTarget} — ${(error as Error).message}`);
+    } else {
+      // No explicit --store: a missing store is informational, not a failure.
+      lines.push(`SKIP store: no .superwagui/specs/ at ${storeTarget} — run \`spwg seed\` / \`spwg review\` to create one, or pass --store <projectRoot>`);
     }
   }
 
@@ -419,23 +433,26 @@ function runVerify(args: string[]): void {
     process.stderr.write(`verify takes no positional arguments (got: ${positionals.join(', ')})\n`);
     process.exit(2);
   }
-  const storeRoot = flags['store'];
   const repoRoot = flags['repo'];
   const testCmd = flags['test-cmd'] ?? 'pnpm test';
   const { pipeline, sessionPath } = loadSession();
 
   // Open the store once for all gates. The tests gate needs the repo root
   // (B-2 fix: run tests in the repo, not in whatever cwd verify was invoked
-  // from); citations and drift need the store itself. A bad --store value is
-  // remembered and reported cleanly by each gate that needs it (m6).
+  // from); citations and drift need the store itself. v1.2 WS3: --store is
+  // optional — the default is the discovered project root (walk-up from
+  // cwd). A bad explicit --store value is remembered and reported cleanly by
+  // each gate that needs it (m6); when discovery finds no store, storeRoot
+  // stays undefined and the store-dependent gates report `no spec store found`.
+  const discoveredRoot = discoverProjectRoot();
+  let storeRoot: string | undefined = flags['store'];
   let store: SpecStore | undefined;
   let storeOpenFailure: string | undefined;
-  if (storeRoot) {
-    try {
-      store = SpecStore.open(storeRoot, repoRoot ? { sourceRoot: repoRoot } : {});
-    } catch (error) {
-      storeOpenFailure = (error as Error).message;
-    }
+  try {
+    store = SpecStore.open(storeRoot ?? discoveredRoot, repoRoot ? { sourceRoot: repoRoot } : {});
+    storeRoot = storeRoot ?? discoveredRoot;
+  } catch (error) {
+    if (storeRoot) storeOpenFailure = (error as Error).message;
   }
   const testsCwd = repoRoot ?? store?.sourceRoot ?? process.cwd();
   // v1.1 WS1/T5: the verify gates + facts resolution live in the shared
@@ -450,7 +467,7 @@ function runVerify(args: string[]): void {
       if (!storeRoot) {
         return {
           passed: false,
-          detail: 'no store root given — citations cannot be verified',
+          detail: `no spec store found at ${discoveredRoot} — citations cannot be verified (pass --store <projectRoot>)`,
         };
       }
       if (!store) {
@@ -465,7 +482,7 @@ function runVerify(args: string[]): void {
       if (!storeRoot) {
         return {
           passed: false,
-          detail: 'no store root given — drift cannot be checked',
+          detail: `no spec store found at ${discoveredRoot} — drift cannot be checked (pass --store <projectRoot>)`,
         };
       }
       if (!store) {
@@ -625,10 +642,24 @@ function runRecord(args: string[]): void {
       process.stderr.write('record specs requires --ids a,b,c (non-empty)\n');
       process.exit(2);
     }
-    const storeRoot = flags['store'];
-    if (storeRoot) {
+    // v1.2 WS3: --store is optional — the default is the discovered project
+    // root (walk-up from cwd). An explicit --store that fails to open is still
+    // a hard error (m6); when discovery finds no store, ids bind unvalidated
+    // and we say so loudly (m7).
+    const explicitStore = flags['store'];
+    const storeRoot = explicitStore ?? discoverProjectRoot();
+    let store: SpecStore | undefined;
+    if (explicitStore) {
+      store = openStoreOrExit(storeRoot);
+    } else {
+      try {
+        store = SpecStore.open(storeRoot);
+      } catch {
+        store = undefined;
+      }
+    }
+    if (store) {
       // Verify every id actually exists in the store before binding.
-      const store = openStoreOrExit(storeRoot);
       const known = new Set(store.list().map((f) => f.node.id));
       store.close();
       const missing = ids.filter((id) => !known.has(id));
@@ -637,9 +668,9 @@ function runRecord(args: string[]): void {
         process.exit(1);
       }
     } else {
-      // m7: without --store the ids bind unvalidated — say so loudly.
+      // m7: without a store the ids bind unvalidated — say so loudly.
       process.stderr.write(
-        'warning: record specs without --store — ids are NOT validated against a spec store\n',
+        'warning: no spec store found at the project root — ids are NOT validated against a spec store\n',
       );
     }
     pipeline.bindSpecs(ids, by || undefined);
@@ -662,18 +693,31 @@ function runRecord(args: string[]): void {
     }
     // knownSpecIds: prefer the store's ids when --store is given, otherwise
     // fall back to the ids already bound in the session (empty = bind first).
-    const storeRoot = flags['store'];
+    // v1.2 WS3: --store is optional — the default is the discovered project
+    // root (walk-up from cwd). Explicit --store stays a hard error when it
+    // fails (m6); discovery without a store falls back to session-bound ids.
+    const explicitStore = flags['store'];
+    const storeRoot = explicitStore ?? discoverProjectRoot();
     let knownSpecIds: string[];
-    if (storeRoot) {
-      const store = openStoreOrExit(storeRoot);
+    let store: SpecStore | undefined;
+    if (explicitStore) {
+      store = openStoreOrExit(storeRoot);
+    } else {
+      try {
+        store = SpecStore.open(storeRoot);
+      } catch {
+        store = undefined;
+      }
+    }
+    if (store) {
       knownSpecIds = store.list().map((f) => f.node.id);
       store.close();
     } else {
       knownSpecIds = pipeline.context.specIds;
-      // m7: without --store the plan is validated only against ids bound in
+      // m7: without a store the plan is validated only against ids bound in
       // this session — which may themselves be unvalidated. Say so loudly.
       process.stderr.write(
-        'warning: record plan without --store — spec ids are NOT validated against a spec store\n',
+        'warning: no spec store found at the project root — spec ids are NOT validated against a spec store\n',
       );
     }
     const tasks = parsed.value as TaskBinding[];
@@ -719,8 +763,10 @@ function runPlan(args: string[]): void {
     process.stderr.write(`${new NoPlanError().message}\n`);
     process.exit(1);
   }
-  // --store is optional (design WS4): default to the conventional in-repo store.
-  const storeRoot = flags['store'] ?? join(process.cwd(), '.superwagui', 'specs');
+  // --store is optional (design WS4; v1.2 WS3): the default is the discovered
+  // project root — the old join(cwd, '.superwagui', 'specs') default produced
+  // the double-specs bug and is retired.
+  const storeRoot = flags['store'] ?? discoverProjectRoot();
   const store = openStoreOrExit(storeRoot);
   try {
     const report = new PlanCoverage({ tasks, store }).coverage();
@@ -807,12 +853,12 @@ function runSeed(args: string[]): void {
     process.stderr.write('seed requires exactly one <candidates.json> argument\n');
     process.exit(2);
   }
-  const storeRoot = flags['store'];
-  if (!storeRoot) {
-    process.stderr.write('seed requires --store <root>\n');
-    process.exit(2);
-  }
-  const repoRoot = flags['repo'] ?? process.cwd();
+  // v1.2 WS3: --store is optional — the default is the discovered project root.
+  const storeRoot = flags['store'] ?? discoverProjectRoot();
+  // v1.2 WS3: citations are verified against the discovered project root by
+  // default, so a seed run from a nested subdirectory still resolves sources
+  // relative to the repo (the old cwd default only worked from the repo root).
+  const repoRoot = flags['repo'] ?? discoverProjectRoot();
   const parsed = readJsonFile(file);
   if (!parsed.ok) process.exit(2);
   let candidates;
@@ -900,11 +946,8 @@ function runReview(args: string[]): void {
     process.stderr.write(`review ${action} takes at most one <id> argument\n`);
     process.exit(2);
   }
-  const storeRoot = flags['store'];
-  if (!storeRoot) {
-    process.stderr.write('review requires --store <root>\n');
-    process.exit(2);
-  }
+  // v1.2 WS3: --store is optional — the default is the discovered project root.
+  const storeRoot = flags['store'] ?? discoverProjectRoot();
   let store;
   try {
     // --repo matters for confirm: the confirmed gate re-verifies citations
@@ -1056,11 +1099,8 @@ const COVERAGE_KINDS = ['function', 'macro', 'class'] as const;
 
 function runCoverage(args: string[]): void {
   const { flags } = parseFlags(args, COMMAND_FLAGS.coverage, 'coverage');
-  const storeRoot = flags['store'];
-  if (!storeRoot) {
-    process.stderr.write('coverage requires --store <root>\n');
-    process.exit(2);
-  }
+  // v1.2 WS3: --store is optional — the default is the discovered project root.
+  const storeRoot = flags['store'] ?? discoverProjectRoot();
   const kind = flags['kind'];
   if (kind !== undefined && !(COVERAGE_KINDS as readonly string[]).includes(kind)) {
     process.stderr.write(`invalid --kind value: ${kind} (expected function, macro, or class)\n`);
@@ -1073,7 +1113,7 @@ function runCoverage(args: string[]): void {
   try {
     store = SpecStore.open(storeRoot);
   } catch (error) {
-    process.stderr.write(`${(error as Error).message}\n`);
+    process.stderr.write(`coverage failed: ${(error as Error).message}\n`);
     process.exit(1);
   }
   // v1.1 WS1/T6: the shared service owns the facts sequence (WS0 migration
@@ -1128,12 +1168,13 @@ function runCoverage(args: string[]): void {
 
 function runDossier(args: string[]): void {
   const { flags } = parseFlags(args, COMMAND_FLAGS.dossier, 'dossier');
-  const storeRoot = flags['store'];
   const outDir = flags['out'];
-  if (!storeRoot || !outDir) {
-    process.stderr.write('dossier requires --store <root> and --out <dir>\n');
+  if (!outDir) {
+    process.stderr.write('dossier requires --out <dir>\n');
     process.exit(2);
   }
+  // v1.2 WS3: --store is optional — the default is the discovered project root.
+  const storeRoot = flags['store'] ?? discoverProjectRoot();
   const format = flags['format'] ?? 'both';
   if (format !== 'md' && format !== 'html' && format !== 'both') {
     process.stderr.write(`invalid --format value: ${format} (expected md, html, or both)\n`);

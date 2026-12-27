@@ -115,14 +115,14 @@ describe("wagui MCP server", () => {
 
   it("swg_export_dossier renders a dossier from a store root", async () => {
     const exportStore = mkdtempSync(join(tmpdir(), "wagui-mcp-export-"));
-    mkdirSync(join(exportStore, "specs", "requirements"), { recursive: true });
+    mkdirSync(join(exportStore, ".superwagui", "specs", "requirements"), { recursive: true });
     const exportNode: SpecNode = {
       ...NODE,
       id: "req.export-demo",
       sources: [{ path: "target.c", startLine: 1, endLine: 2, digest: "sha256:exportdemo", certainty: "static" }],
     };
     writeFileSync(
-      join(exportStore, "specs", "requirements", "req.export-demo.md"),
+      join(exportStore, ".superwagui", "specs", "requirements", "req.export-demo.md"),
       specToMarkdown({ node: exportNode, body: "Export fixture body." }),
     );
     const outDir = mkdtempSync(join(tmpdir(), "wagui-mcp-export-out-"));
@@ -149,14 +149,42 @@ describe("wagui MCP server", () => {
     try {
       const res = await call("swg_store_open", { root: fresh });
       expect(res.isError).toBe(true);
-      expect(res.content[0].text).toMatch(/not a store|no specs\//);
-      expect(existsSync(join(fresh, "specs"))).toBe(false);
+      expect(res.content[0].text).toMatch(/not a store/);
+      expect(res.content[0].text).toContain(".superwagui/specs");
+      expect(existsSync(join(fresh, ".superwagui"))).toBe(false);
 
       const created = await call("swg_store_open", { root: fresh, create: true });
       expect(created.isError).toBeUndefined();
-      expect(existsSync(join(fresh, "specs", "requirements"))).toBe(true);
+      expect(existsSync(join(fresh, ".superwagui", "specs", "requirements"))).toBe(true);
+      expect(existsSync(join(fresh, "specs"))).toBe(false);
     } finally {
       rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
+  it("swg_store_open treats root as the project root (WS3)", async () => {
+    const repo = pipeRoot();
+    try {
+      const store = SpecStore.open(repo, { create: true });
+      store.upsert({ ...NODE, id: "req.ws3" }, { by: "test" });
+      store.close();
+      const res = await callJson("swg_store_open", { root: repo });
+      expect(res.ok).toBe(true);
+      expect(res.specCount).toBe(1);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("swg_store_open rejects the legacy <root>/specs layout (WS3)", async () => {
+    const legacy = pipeRoot();
+    try {
+      mkdirSync(join(legacy, "specs", "requirements"), { recursive: true });
+      const res = await call("swg_store_open", { root: legacy });
+      expect(res.isError).toBe(true);
+      expect(res.content[0].text).toContain(".superwagui/specs");
+    } finally {
+      rmSync(legacy, { recursive: true, force: true });
     }
   });
 
@@ -1428,5 +1456,20 @@ describe("swg_plan_coverage (v1-1.ws4)", () => {
     expect(report.unboundByStatus.generated.map((u: { id: string }) => u.id)).toEqual(["req.free"]);
     expect(report.orphaned).toEqual([{ id: "req.ghost", referencedBy: ["t1"] }]);
     expect(report.totals).toEqual({ specs: 2, planTasks: 1, unbound: 1, orphaned: 1 });
+  });
+
+  it("defaults the store to the project root (WS3)", async () => {
+    const root = pipeRoot();
+    try {
+      const store = SpecStore.open(root, { create: true });
+      store.upsert({ ...NODE, id: "req.bound" }, { by: "test" });
+      store.close();
+      writePlanSession(root, ["req.bound"]);
+      // No `store` argument: the store must resolve at <root>/.superwagui/specs.
+      const report = await callJson("swg_plan_coverage", { root });
+      expect(report.totals).toEqual({ specs: 1, planTasks: 1, unbound: 0, orphaned: 0 });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

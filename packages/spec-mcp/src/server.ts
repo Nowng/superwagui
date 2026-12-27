@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
@@ -100,7 +99,7 @@ export function createWaguiServer(): McpServer {
   server.registerTool(
     "swg_store_open",
     {
-      description: "Open (or reuse) a SpecStore at root and make it current for the spec tools.",
+      description: "Open (or reuse) the SpecStore at the project root `root` (the directory containing .superwagui/) and make it current for the spec tools.",
       inputSchema: {
         root: z.string().min(1),
         sourceRoot: z.string().optional(),
@@ -513,7 +512,7 @@ export function createWaguiServer(): McpServer {
     "swg_export_dossier",
     {
       description:
-        "Render a spec store into a portable dossier: markdown modules (dossier/) and a self-contained HTML report (index.html). Requires specs/ under storeRoot and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
+        "Render a spec store into a portable dossier: markdown modules (dossier/) and a self-contained HTML report (index.html). Requires .superwagui/specs/ under the project root storeRoot and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
       inputSchema: {
         storeRoot: z.string().min(1),
         // N4: outDir is required at the schema level (exportDossier already
@@ -908,7 +907,9 @@ export function createWaguiServer(): McpServer {
         const tasks = service.load().context.tasks;
         // Loud-failure (v1-1.ws4.coverage-loud-failure): never an empty report.
         if (tasks.length === 0) throw new NoPlanError();
-        const storeRoot = args.store ?? join(root, ".superwagui", "specs");
+        // WS3: args.store (when given) and root are both project roots —
+        // SpecStore.open resolves <projectRoot>/.superwagui/specs itself.
+        const storeRoot = args.store ?? root;
         const store = openStore(storeRoot);
         const report = new PlanCoverage({ tasks, store }).coverage();
         return text(report);

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SpecNode } from "../../models/index.js";
 import { computeDigest } from "../../verify/digest.js";
 import { readEvents } from "../events.js";
-import { SpecStore, SpecStoreError } from "../store.js";
+import { SpecStore, SpecStoreError, specsDirFor } from "../store.js";
 
 const FIXTURE_SRC = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "store-src");
 
@@ -54,8 +54,8 @@ describe("SpecStore", () => {
     const fresh = mkdtempSync(join(tmpdir(), "wagui-store-fresh-"));
     try {
       expect(() => SpecStore.open(fresh)).toThrow(SpecStoreError);
-      expect(() => SpecStore.open(fresh)).toThrow(/not a store.*specs\/|no specs\/.*create: true/s);
-      expect(existsSync(join(fresh, "specs"))).toBe(false);
+      expect(() => SpecStore.open(fresh)).toThrow(/not a store.*\.superwagui\/specs/s);
+      expect(existsSync(join(fresh, ".superwagui", "specs"))).toBe(false);
     } finally {
       rmSync(fresh, { recursive: true, force: true });
     }
@@ -65,7 +65,7 @@ describe("SpecStore", () => {
     const fresh = mkdtempSync(join(tmpdir(), "wagui-store-create-"));
     try {
       const s = SpecStore.open(fresh, { create: true });
-      expect(existsSync(join(fresh, "specs", "requirements"))).toBe(true);
+      expect(existsSync(join(fresh, ".superwagui", "specs", "requirements"))).toBe(true);
       s.close();
     } finally {
       rmSync(fresh, { recursive: true, force: true });
@@ -83,9 +83,9 @@ describe("SpecStore", () => {
   it("creates spec files and events on upsert", () => {
     const { created } = store.upsert(NODE({}));
     expect(created).toBe(true);
-    expect(existsSync(join(store.root, "specs/requirements/req.demo.md"))).toBe(true);
+    expect(existsSync(join(store.root, ".superwagui/specs/requirements/req.demo.md"))).toBe(true);
     expect(
-      readEvents(join(store.root, "specs/_meta/events.jsonl")).filter((e) => e.specId === "req.demo"),
+      readEvents(join(store.root, ".superwagui/specs/_meta/events.jsonl")).filter((e) => e.specId === "req.demo"),
     ).toHaveLength(1);
     expect(store.get("req.demo")!.review[0].action).toBe("create");
   });
@@ -138,7 +138,7 @@ describe("SpecStore", () => {
     expect(store.search("Demo").map((n) => n.id)).toEqual(["req.a", "req.b", "req.c"]);
     store.rebuildIndex();
     expect(store.query({ status: ["generated"] }).map((n) => n.id)).toEqual(before);
-    rmSync(join(store.root, "specs/_meta/index.db"));
+    rmSync(join(store.root, ".superwagui/specs/_meta/index.db"));
     expect(store.query({ status: ["generated"] }).map((n) => n.id)).toEqual(before);
     expect(store.search("Demo").map((n) => n.id)).toEqual(["req.a", "req.b", "req.c"]);
   });
@@ -164,9 +164,9 @@ describe("SpecStore", () => {
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
       );
-    const files = walk(join(store.root, "specs"));
+    const files = walk(join(store.root, ".superwagui", "specs"));
     expect(files.filter((f) => f.includes(".tmp-"))).toEqual([]);
-    expect(readFileSync(join(store.root, "specs/requirements/req.t1.md"), "utf-8")).toContain("Updated");
+    expect(readFileSync(join(store.root, ".superwagui/specs/requirements/req.t1.md"), "utf-8")).toContain("Updated");
   });
 });
 
@@ -236,13 +236,46 @@ describe("sourceRoot persistence (W-2)", () => {
     try {
       const s = SpecStore.open(storeRoot, { sourceRoot: other });
       s.close();
-      const events = readEvents(join(storeRoot, "specs", "_meta", "events.jsonl"));
+      const events = readEvents(join(storeRoot, ".superwagui", "specs", "_meta", "events.jsonl"));
       const last = events.filter((e) => e.action === "source_root_set").at(-1);
       expect(last).toBeDefined();
       expect(last?.specId).toBe("(store)");
       expect(last?.note).toContain(other);
     } finally {
       rmSync(other, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("store path convention (v1-2.ws3)", () => {
+  it("specsDirFor resolves <projectRoot>/.superwagui/specs", () => {
+    expect(specsDirFor("/repo")).toBe(join("/repo", ".superwagui", "specs"));
+  });
+
+  it("open(create:true) creates .superwagui/specs and never <root>/specs", () => {
+    const fresh = mkdtempSync(join(tmpdir(), "wagui-store-ws3-"));
+    try {
+      const s = SpecStore.open(fresh, { create: true });
+      expect(existsSync(join(fresh, ".superwagui", "specs", "requirements"))).toBe(true);
+      expect(existsSync(join(fresh, "specs"))).toBe(false);
+      expect(s.root).toBe(fresh);
+      s.upsert(NODE({}));
+      expect(existsSync(join(fresh, ".superwagui", "specs", "requirements", "req.demo.md"))).toBe(true);
+      s.close();
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects the legacy <root>/specs layout with a hint at .superwagui/specs", () => {
+    const legacy = mkdtempSync(join(tmpdir(), "wagui-store-legacy-"));
+    try {
+      mkdirSync(join(legacy, "specs", "requirements"), { recursive: true });
+      expect(() => SpecStore.open(legacy)).toThrow(/not a store/);
+      expect(() => SpecStore.open(legacy)).toThrow(/\.superwagui\/specs/);
+      expect(existsSync(join(legacy, ".superwagui"))).toBe(false); // never auto-created
+    } finally {
+      rmSync(legacy, { recursive: true, force: true });
     }
   });
 });

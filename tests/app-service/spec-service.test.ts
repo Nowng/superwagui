@@ -39,7 +39,7 @@ function makeCodeRoot(dir: string): string {
 
 function makeStore(dir: string, codeRoot: string): SpecStore {
   const storeDir = join(dir, 'store');
-  mkdirSync(join(storeDir, 'specs'), { recursive: true });
+  mkdirSync(join(storeDir, '.superwagui', 'specs'), { recursive: true });
   return SpecStore.open(storeDir, { sourceRoot: codeRoot });
 }
 
@@ -168,7 +168,7 @@ describe('SpecService — store operations', () => {
     withTempDir((dir) => {
       const codeRoot = makeCodeRoot(dir);
       const storeDir = join(dir, 'store');
-      mkdirSync(join(storeDir, 'specs'), { recursive: true });
+      mkdirSync(join(storeDir, '.superwagui', 'specs'), { recursive: true });
       const service = new SpecService({ root: storeDir, sourceRoot: codeRoot });
       expect(service.sourceRoot).toBe(codeRoot);
       service.close();
@@ -329,7 +329,7 @@ describe('SpecService — verify gates', () => {
   it('driftGate returns a null report when the source root is not a code repo', () => {
     withTempDir((dir) => {
       const storeDir = join(dir, 'store');
-      mkdirSync(join(storeDir, 'specs'), { recursive: true });
+      mkdirSync(join(storeDir, '.superwagui', 'specs'), { recursive: true });
       const emptyRoot = join(dir, 'empty');
       mkdirSync(emptyRoot, { recursive: true });
       const store = SpecStore.open(storeDir, { sourceRoot: emptyRoot });
