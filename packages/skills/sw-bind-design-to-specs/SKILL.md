@@ -49,6 +49,13 @@ check that can reject.
      corresponding to the CLI output (`id`/`title`/`type`/`nature`/`origin`/
      `confidence`/`status`/`sources: []`/`edges: []`/`review: []`), `body` holds
      the EARS statement, `note` marks the source design.
+     The `node` shape is enforced by `SpecNodeSchema` and is visible in the
+     tool's `inputSchema` (tools/list) — build the node against that schema
+     instead of guessing. Watch the two fields LLMs most often get wrong:
+     `ears` is `null` or one of the five pattern names
+     (`ubiquitous`/`event`/`state`/`unwanted`/`optional`) — never a full
+     sentence (the sentence goes in `body`); `status` must be `generated` or
+     `under_review` at bind time.
    - Create typed edges between related specs with `swg_spec_link` (type must be
      one of `satisfies`, `tested_by`, `supersedes`, `derives_from`,
      `related_to`; specs commonly use `satisfies`).

@@ -84,7 +84,9 @@ describe("SpecStore", () => {
     const { created } = store.upsert(NODE({}));
     expect(created).toBe(true);
     expect(existsSync(join(store.root, "specs/requirements/req.demo.md"))).toBe(true);
-    expect(readEvents(join(store.root, "specs/_meta/events.jsonl"))).toHaveLength(1);
+    expect(
+      readEvents(join(store.root, "specs/_meta/events.jsonl")).filter((e) => e.specId === "req.demo"),
+    ).toHaveLength(1);
     expect(store.get("req.demo")!.review[0].action).toBe("create");
   });
 
@@ -165,5 +167,82 @@ describe("SpecStore", () => {
     const files = walk(join(store.root, "specs"));
     expect(files.filter((f) => f.includes(".tmp-"))).toEqual([]);
     expect(readFileSync(join(store.root, "specs/requirements/req.t1.md"), "utf-8")).toContain("Updated");
+  });
+});
+
+describe("sourceRoot persistence (W-2)", () => {
+  it("persists an explicit sourceRoot and a later bare open remembers it", () => {
+    // `store` from beforeEach was opened with an explicit sourceRoot, so
+    // specs/_meta/store.json now records it; a bare open must reuse it.
+    const again = SpecStore.open(storeRoot);
+    try {
+      expect(again.sourceRoot).toBe(sourceRoot);
+      expect(again.sourceRootOrigin).toBe("persisted");
+    } finally {
+      again.close();
+    }
+  });
+
+  it("defaults to root when nothing was ever persisted", () => {
+    const fresh = mkdtempSync(join(tmpdir(), "wagui-store-nopersist-"));
+    try {
+      const s = SpecStore.open(fresh, { create: true });
+      expect(s.sourceRoot).toBe(fresh);
+      expect(s.sourceRootOrigin).toBe("root");
+      s.close();
+      const s2 = SpecStore.open(fresh);
+      expect(s2.sourceRoot).toBe(fresh);
+      expect(s2.sourceRootOrigin).toBe("root");
+      s2.close();
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
+  it("prefers an explicit sourceRoot over the persisted one and updates the record", () => {
+    const other = mkdtempSync(join(tmpdir(), "wagui-store-other-"));
+    try {
+      const s = SpecStore.open(storeRoot, { sourceRoot: other });
+      expect(s.sourceRoot).toBe(other);
+      expect(s.sourceRootOrigin).toBe("explicit");
+      s.close();
+      const s2 = SpecStore.open(storeRoot);
+      expect(s2.sourceRoot).toBe(other);
+      expect(s2.sourceRootOrigin).toBe("persisted");
+      s2.close();
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  it("fails loudly when the persisted sourceRoot path is missing", () => {
+    rmSync(sourceRoot, { recursive: true, force: true });
+    try {
+      expect(() => SpecStore.open(storeRoot)).toThrow(SpecStoreError);
+      expect(() => SpecStore.open(storeRoot)).toThrow(/persisted sourceRoot does not exist/);
+      // An explicit sourceRoot re-points the store and recovers from the bad record.
+      const src2 = mkdtempSync(join(tmpdir(), "wagui-store-recover-"));
+      const s = SpecStore.open(storeRoot, { sourceRoot: src2 });
+      expect(s.sourceRootOrigin).toBe("explicit");
+      s.close();
+      rmSync(src2, { recursive: true, force: true });
+    } finally {
+      rmSync(sourceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("records a source_root_set event when the persisted value changes", () => {
+    const other = mkdtempSync(join(tmpdir(), "wagui-store-ev-"));
+    try {
+      const s = SpecStore.open(storeRoot, { sourceRoot: other });
+      s.close();
+      const events = readEvents(join(storeRoot, "specs", "_meta", "events.jsonl"));
+      const last = events.filter((e) => e.action === "source_root_set").at(-1);
+      expect(last).toBeDefined();
+      expect(last?.specId).toBe("(store)");
+      expect(last?.note).toContain(other);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
   });
 });

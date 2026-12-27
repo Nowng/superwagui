@@ -6,7 +6,7 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type {
   Edge,
   Nature,
@@ -44,6 +44,9 @@ export type SpecQueryFilter = {
 
 export type UpsertOptions = { body?: string; by?: string; note?: string };
 
+/** How a store instance resolved its sourceRoot (W-2). */
+export type SourceRootOrigin = "explicit" | "persisted" | "root";
+
 const TYPE_DIRS: Record<SpecType, string> = {
   requirement: "requirements",
   constraint: "requirements",
@@ -56,6 +59,30 @@ const ALL_STATUS: Status[] = ["generated", "under_review", "confirmed", "superse
 const ALL_TYPES: SpecType[] = ["requirement", "design-decision", "impl-note", "test-case", "constraint"];
 
 const today = (): string => new Date().toISOString().slice(0, 10);
+
+/**
+ * Read the persisted sourceRoot from specs/_meta/store.json (W-2). Returns null
+ * when no record exists; throws (loudly) when the file exists but is unreadable
+ * or malformed — a silent fallback to root would resurrect the old footgun.
+ */
+function readPersistedSourceRoot(metaPath: string): string | null {
+  if (!existsSync(metaPath)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(metaPath, "utf8"));
+  } catch (error) {
+    throw new SpecStoreError(`cannot parse ${metaPath}: ${(error as Error).message}`, "invalid");
+  }
+  const value = (parsed as { sourceRoot?: unknown } | null)?.sourceRoot;
+  if (typeof value !== "string" || value.length === 0) {
+    throw new SpecStoreError(`${metaPath} has no valid "sourceRoot" string field`, "invalid");
+  }
+  return value;
+}
+
+function writePersistedSourceRoot(metaPath: string, sourceRoot: string): void {
+  writeFileSync(metaPath, `${JSON.stringify({ sourceRoot }, null, 2)}\n`, "utf8");
+}
 
 type Entry = { path: string; node: SpecNode; body: string };
 
@@ -76,6 +103,7 @@ export class SpecStore {
     private readonly eventLogPath: string,
     private readonly indexPath: string,
     private readonly graphPath: string,
+    public readonly sourceRootOrigin: SourceRootOrigin = "root",
   ) {}
 
   static open(root: string, opts: { sourceRoot?: string; create?: boolean } = {}): SpecStore {
@@ -89,13 +117,45 @@ export class SpecStore {
     for (const dir of ["requirements", "design", "impl", "tests", "_meta"]) {
       mkdirSync(join(specsDir, dir), { recursive: true });
     }
+    const eventLogPath = join(specsDir, "_meta", "events.jsonl");
+    const metaPath = join(specsDir, "_meta", "store.json");
+    const persisted = readPersistedSourceRoot(metaPath);
+    let sourceRoot: string;
+    let origin: SourceRootOrigin;
+    if (opts.sourceRoot !== undefined) {
+      sourceRoot = resolve(opts.sourceRoot);
+      origin = "explicit";
+      if (persisted !== sourceRoot) {
+        writePersistedSourceRoot(metaPath, sourceRoot);
+        appendEvent(eventLogPath, {
+          at: new Date().toISOString(),
+          specId: "(store)",
+          action: "source_root_set",
+          by: "open",
+          note: persisted === null ? `sourceRoot -> ${sourceRoot}` : `sourceRoot ${persisted} -> ${sourceRoot}`,
+        });
+      }
+    } else if (persisted !== null) {
+      if (!existsSync(persisted)) {
+        throw new SpecStoreError(
+          `persisted sourceRoot does not exist: ${persisted} — restore that path, or pass an explicit sourceRoot to re-point the store`,
+          "invalid",
+        );
+      }
+      sourceRoot = persisted;
+      origin = "persisted";
+    } else {
+      sourceRoot = root;
+      origin = "root";
+    }
     return new SpecStore(
       root,
-      opts.sourceRoot ?? root,
+      sourceRoot,
       specsDir,
-      join(specsDir, "_meta", "events.jsonl"),
+      eventLogPath,
       join(specsDir, "_meta", "index.db"),
       join(specsDir, "_graph", "graph.json"),
+      origin,
     );
   }
 

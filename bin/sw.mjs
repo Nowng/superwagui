@@ -12141,7 +12141,7 @@ import {
   renameSync,
   writeFileSync as writeFileSync2
 } from "node:fs";
-import { dirname as dirname5, join as join4 } from "node:path";
+import { dirname as dirname5, join as join4, resolve as resolve2 } from "node:path";
 
 // packages/spec-core/src/store/events.ts
 import { appendFileSync, existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4 } from "node:fs";
@@ -12380,14 +12380,33 @@ var TYPE_DIRS = {
 var ALL_STATUS = ["generated", "under_review", "confirmed", "superseded", "deleted", "unknown"];
 var ALL_TYPES = ["requirement", "design-decision", "impl-note", "test-case", "constraint"];
 var today = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+function readPersistedSourceRoot(metaPath) {
+  if (!existsSync5(metaPath)) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync5(metaPath, "utf8"));
+  } catch (error) {
+    throw new SpecStoreError(`cannot parse ${metaPath}: ${error.message}`, "invalid");
+  }
+  const value = parsed?.sourceRoot;
+  if (typeof value !== "string" || value.length === 0) {
+    throw new SpecStoreError(`${metaPath} has no valid "sourceRoot" string field`, "invalid");
+  }
+  return value;
+}
+function writePersistedSourceRoot(metaPath, sourceRoot) {
+  writeFileSync2(metaPath, `${JSON.stringify({ sourceRoot }, null, 2)}
+`, "utf8");
+}
 var SpecStore = class _SpecStore {
-  constructor(root, sourceRoot, specsDir, eventLogPath, indexPath, graphPath) {
+  constructor(root, sourceRoot, specsDir, eventLogPath, indexPath, graphPath, sourceRootOrigin = "root") {
     this.root = root;
     this.sourceRoot = sourceRoot;
     this.specsDir = specsDir;
     this.eventLogPath = eventLogPath;
     this.indexPath = indexPath;
     this.graphPath = graphPath;
+    this.sourceRootOrigin = sourceRootOrigin;
   }
   root;
   sourceRoot;
@@ -12395,6 +12414,7 @@ var SpecStore = class _SpecStore {
   eventLogPath;
   indexPath;
   graphPath;
+  sourceRootOrigin;
   index = null;
   entries = /* @__PURE__ */ new Map();
   loaded = false;
@@ -12409,13 +12429,45 @@ var SpecStore = class _SpecStore {
     for (const dir of ["requirements", "design", "impl", "tests", "_meta"]) {
       mkdirSync4(join4(specsDir, dir), { recursive: true });
     }
+    const eventLogPath = join4(specsDir, "_meta", "events.jsonl");
+    const metaPath = join4(specsDir, "_meta", "store.json");
+    const persisted = readPersistedSourceRoot(metaPath);
+    let sourceRoot;
+    let origin;
+    if (opts.sourceRoot !== void 0) {
+      sourceRoot = resolve2(opts.sourceRoot);
+      origin = "explicit";
+      if (persisted !== sourceRoot) {
+        writePersistedSourceRoot(metaPath, sourceRoot);
+        appendEvent(eventLogPath, {
+          at: (/* @__PURE__ */ new Date()).toISOString(),
+          specId: "(store)",
+          action: "source_root_set",
+          by: "open",
+          note: persisted === null ? `sourceRoot -> ${sourceRoot}` : `sourceRoot ${persisted} -> ${sourceRoot}`
+        });
+      }
+    } else if (persisted !== null) {
+      if (!existsSync5(persisted)) {
+        throw new SpecStoreError(
+          `persisted sourceRoot does not exist: ${persisted} \u2014 restore that path, or pass an explicit sourceRoot to re-point the store`,
+          "invalid"
+        );
+      }
+      sourceRoot = persisted;
+      origin = "persisted";
+    } else {
+      sourceRoot = root;
+      origin = "root";
+    }
     return new _SpecStore(
       root,
-      opts.sourceRoot ?? root,
+      sourceRoot,
       specsDir,
-      join4(specsDir, "_meta", "events.jsonl"),
+      eventLogPath,
       join4(specsDir, "_meta", "index.db"),
-      join4(specsDir, "_graph", "graph.json")
+      join4(specsDir, "_graph", "graph.json"),
+      origin
     );
   }
   /** Markdown path for a node, derived from its type (spec §6.4). */
@@ -12675,7 +12727,7 @@ ${body}`.toLowerCase().includes(needle)
 
 // packages/spec-core/src/export/dossier.ts
 import { existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync6, readdirSync as readdirSync3, statSync, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join5, relative as relative3, resolve as resolve2 } from "node:path";
+import { join as join5, relative as relative3, resolve as resolve3 } from "node:path";
 var ZERO_STATUSES = StatusSchema.options.reduce(
   (acc, s) => ({ ...acc, [s]: 0 }),
   {}
@@ -12698,7 +12750,7 @@ function collectSpecFiles(dir) {
   return out;
 }
 function loadDossierData(storeRoot) {
-  const root = resolve2(storeRoot);
+  const root = resolve3(storeRoot);
   const specsDir = join5(root, "specs");
   if (!existsSync6(specsDir) || !statSync(specsDir).isDirectory()) {
     throw new Error(`invalid store root: ${storeRoot} (expected a directory containing specs/)`);
@@ -12975,7 +13027,7 @@ function exportDossier(storeRoot, opts = {}) {
       throw new Error(`invalid specs/_graph/graph.json in ${storeRoot}: not valid JSON`);
     }
   }
-  const outDir = resolve2(opts.outDir);
+  const outDir = resolve3(opts.outDir);
   mkdirSync5(outDir, { recursive: true });
   const outputs = [];
   if (format === "html" || format === "both") {

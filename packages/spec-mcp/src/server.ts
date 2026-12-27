@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   EdgeTypeSchema,
+  SpecNodeSchema,
   SpecStore,
   SpecStoreError,
   checkDrift,
@@ -87,6 +88,7 @@ export function createWaguiServer(): McpServer {
           specCount: store.list().length,
           sourceRoot: store.sourceRoot,
           sourceRootWasDefaulted: args.sourceRoot === undefined,
+          sourceRootOrigin: store.sourceRootOrigin,
         });
       } catch (error) {
         return fail(error);
@@ -158,7 +160,9 @@ export function createWaguiServer(): McpServer {
     {
       description: "Create or update a spec node. Idempotent per id; lifecycle gates enforced in core.",
       inputSchema: {
-        node: z.unknown(),
+        // W-5: expose the real SpecNode schema so tools/list teaches the shape
+        // (ids, EARS enum, sources) up front instead of letting callers guess.
+        node: SpecNodeSchema,
         body: z.string().optional(),
         by: z.string().optional(),
         note: z.string().optional(),

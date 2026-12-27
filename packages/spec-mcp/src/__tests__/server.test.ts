@@ -132,6 +132,24 @@ describe("wagui MCP server", () => {
     }
   });
 
+  it("swg_spec_upsert exposes the full SpecNode schema in tools/list (W-5)", async () => {
+    const { tools } = await client.listTools();
+    const upsert = tools.find((t) => t.name === "swg_spec_upsert");
+    expect(upsert).toBeDefined();
+    const inputSchema = (upsert as { inputSchema: Record<string, unknown> }).inputSchema;
+    const node = (inputSchema.properties as Record<string, unknown>).node as {
+      type?: string;
+      properties?: Record<string, unknown>;
+    };
+    expect(node.type).toBe("object");
+    for (const field of ["id", "type", "ears", "status", "nature", "origin", "confidence", "title", "sources", "edges", "review"]) {
+      expect(node.properties).toHaveProperty(field);
+    }
+    // The EARS enum is visible up front — callers no longer have to guess (W-1/W-5).
+    expect(JSON.stringify(node)).toContain("ubiquitous");
+    expect(JSON.stringify(node)).toContain("unwanted");
+  });
+
   it("swg_store_open reports resolved sourceRoot and whether it defaulted", async () => {
     const fresh = mkdtempSync(join(tmpdir(), "wagui-mcp-srcroot-"));
     const src = mkdtempSync(join(tmpdir(), "wagui-mcp-srcroot-src-"));
@@ -140,10 +158,17 @@ describe("wagui MCP server", () => {
       const defaulted = await callJson("swg_store_open", { root: fresh });
       expect(defaulted.sourceRootWasDefaulted).toBe(true);
       expect(defaulted.sourceRoot).toBe(fresh);
+      expect(defaulted.sourceRootOrigin).toBe("root");
 
       const explicit = await callJson("swg_store_open", { root: fresh, sourceRoot: src });
       expect(explicit.sourceRootWasDefaulted).toBe(false);
       expect(explicit.sourceRoot).toBe(src);
+      expect(explicit.sourceRootOrigin).toBe("explicit");
+
+      // W-2: once an explicit open persisted the sourceRoot, a bare open remembers it.
+      const remembered = await callJson("swg_store_open", { root: fresh });
+      expect(remembered.sourceRoot).toBe(src);
+      expect(remembered.sourceRootOrigin).toBe("persisted");
     } finally {
       rmSync(fresh, { recursive: true, force: true });
       rmSync(src, { recursive: true, force: true });
