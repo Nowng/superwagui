@@ -68,7 +68,7 @@ export function specsDirFor(projectRoot: string): string {
   return join(projectRoot, ".superwagui", "specs");
 }
 
-const TYPE_DIRS: Record<SpecType, string> = {
+export const TYPE_DIRS: Record<SpecType, string> = {
   requirement: "requirements",
   constraint: "requirements",
   "design-decision": "design",
@@ -122,7 +122,7 @@ export class SpecStore {
   private constructor(
     public readonly root: string,
     public readonly sourceRoot: string,
-    private readonly specsDir: string,
+    public readonly specsDir: string,
     private readonly eventLogPath: string,
     private readonly indexPath: string,
     private readonly graphPath: string,

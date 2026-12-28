@@ -3921,50 +3921,50 @@ var require_fast_uri = __commonJS({
       schemelessOptions.skipEscape = true;
       return serialize(resolved, schemelessOptions);
     }
-    function resolveComponent(base, relative5, options, skipNormalization) {
+    function resolveComponent(base, relative6, options, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
         base = parse3(serialize(base, options), options);
-        relative5 = parse3(serialize(relative5, options), options);
+        relative6 = parse3(serialize(relative6, options), options);
       }
       options = options || {};
-      if (!options.tolerant && relative5.scheme) {
-        target.scheme = relative5.scheme;
-        target.userinfo = relative5.userinfo;
-        target.host = relative5.host;
-        target.port = relative5.port;
-        target.path = removeDotSegments(relative5.path || "");
-        target.query = relative5.query;
+      if (!options.tolerant && relative6.scheme) {
+        target.scheme = relative6.scheme;
+        target.userinfo = relative6.userinfo;
+        target.host = relative6.host;
+        target.port = relative6.port;
+        target.path = removeDotSegments(relative6.path || "");
+        target.query = relative6.query;
       } else {
-        if (relative5.userinfo !== void 0 || relative5.host !== void 0 || relative5.port !== void 0) {
-          target.userinfo = relative5.userinfo;
-          target.host = relative5.host;
-          target.port = relative5.port;
-          target.path = removeDotSegments(relative5.path || "");
-          target.query = relative5.query;
+        if (relative6.userinfo !== void 0 || relative6.host !== void 0 || relative6.port !== void 0) {
+          target.userinfo = relative6.userinfo;
+          target.host = relative6.host;
+          target.port = relative6.port;
+          target.path = removeDotSegments(relative6.path || "");
+          target.query = relative6.query;
         } else {
-          if (!relative5.path) {
+          if (!relative6.path) {
             target.path = base.path;
-            if (relative5.query !== void 0) {
-              target.query = relative5.query;
+            if (relative6.query !== void 0) {
+              target.query = relative6.query;
             } else {
               target.query = base.query;
             }
           } else {
-            if (relative5.path[0] === "/") {
-              target.path = removeDotSegments(relative5.path);
+            if (relative6.path[0] === "/") {
+              target.path = removeDotSegments(relative6.path);
             } else {
               const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
               if (baseHasAuthority && !base.path) {
-                target.path = "/" + relative5.path;
+                target.path = "/" + relative6.path;
               } else if (!base.path) {
-                target.path = relative5.path;
+                target.path = relative6.path;
               } else {
-                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative5.path;
+                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative6.path;
               }
               target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
             }
-            target.query = relative5.query;
+            target.query = relative6.query;
           }
           target.userinfo = base.userinfo;
           target.host = base.host;
@@ -3972,7 +3972,7 @@ var require_fast_uri = __commonJS({
         }
         target.scheme = base.scheme;
       }
-      target.fragment = relative5.fragment;
+      target.fragment = relative6.fragment;
       return target;
     }
     function equal(uriA, uriB, options) {
@@ -20777,7 +20777,7 @@ var StdioServerTransport = class {
 };
 
 // packages/spec-mcp/src/server.ts
-import { existsSync as existsSync9, readFileSync as readFileSync9 } from "node:fs";
+import { existsSync as existsSync10, readFileSync as readFileSync9 } from "node:fs";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -29852,6 +29852,7 @@ import {
   readFileSync as readFileSync5,
   readdirSync as readdirSync3,
   renameSync,
+  statSync as statSync2,
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { dirname as dirname6, join as join5, resolve as resolve2 } from "node:path";
@@ -30132,6 +30133,7 @@ var SpecStore = class _SpecStore {
   graphPath;
   sourceRootOrigin;
   index = null;
+  indexStatus = null;
   entries = /* @__PURE__ */ new Map();
   loaded = false;
   warnings = [];
@@ -30183,7 +30185,7 @@ var SpecStore = class _SpecStore {
       sourceRoot = projectRoot;
       origin = "root";
     }
-    return new _SpecStore(
+    const store = new _SpecStore(
       projectRoot,
       sourceRoot,
       specsDir,
@@ -30192,6 +30194,8 @@ var SpecStore = class _SpecStore {
       join5(specsDir, "_graph", "graph.json"),
       origin
     );
+    store.wireIndexIfPresent();
+    return store;
   }
   /** Markdown path for a node, derived from its type (spec §6.4). */
   specPath(node) {
@@ -30205,6 +30209,14 @@ var SpecStore = class _SpecStore {
   get loadWarnings() {
     this.ensureLoaded();
     return this.warnings;
+  }
+  /**
+   * State of the derived index (WS2): "loaded" when a fresh index.db is in use,
+   * "fallback" (with reason) when query/search scan the files instead. Null
+   * before the store has opened or after it is closed.
+   */
+  get indexState() {
+    return this.indexStatus;
   }
   ensureLoaded() {
     if (this.loaded) return;
@@ -30237,6 +30249,52 @@ var SpecStore = class _SpecStore {
     this.entries.clear();
     this.warnings.length = 0;
     this.ensureLoaded();
+  }
+  /**
+   * Reuse a persisted index.db if one exists and the native module loads (WS2).
+   * Never creates a fresh index here — an empty index would shadow real specs.
+   * The index is built by {@link rebuildIndex} (repair --fix) and kept in sync by
+   * persist(). A stale index (older than the newest spec file) is NOT reused:
+   * query filters read status/type from the db, so a stale index would return
+   * wrong results; we fall back to the file scan and report why.
+   */
+  wireIndexIfPresent() {
+    if (!existsSync5(this.indexPath)) {
+      this.indexStatus = { state: "fallback", reason: "no index.db (run repair --fix to build)" };
+      return;
+    }
+    try {
+      const indexMtime = statSync2(this.indexPath).mtimeMs;
+      if (this.newestSpecFileMtime() > indexMtime) {
+        this.indexStatus = {
+          state: "fallback",
+          reason: "index.db stale (spec files newer) \u2014 repair --fix to refresh"
+        };
+        return;
+      }
+      this.index = SpecIndex.open(this.indexPath);
+      this.indexStatus = { state: "loaded" };
+    } catch {
+      this.index = null;
+      this.indexStatus = { state: "fallback", reason: "native module not loadable" };
+    }
+  }
+  /** Newest mtime among spec files (stat-only, no content parse) — WS2 freshness guard. */
+  newestSpecFileMtime() {
+    let max = 0;
+    for (const dir of new Set(Object.values(TYPE_DIRS))) {
+      const abs = join5(this.specsDir, dir);
+      if (!existsSync5(abs)) continue;
+      for (const name of readdirSync3(abs)) {
+        if (!name.endsWith(".md")) continue;
+        try {
+          const m = statSync2(join5(abs, name)).mtimeMs;
+          if (m > max) max = m;
+        } catch {
+        }
+      }
+    }
+    return max;
   }
   persist(file, event) {
     const path2 = this.specPath(file.node);
@@ -30444,6 +30502,7 @@ ${body}`.toLowerCase().includes(needle)
     this.ensureLoaded();
     this.index?.close();
     this.index = SpecIndex.open(this.indexPath);
+    this.indexStatus = { state: "loaded" };
     this.index.rebuild([...this.entries.values()].map(({ path: path2, node, body }) => ({ path: path2, file: { node, body } })));
     mkdirSync5(dirname6(this.graphPath), { recursive: true });
     writeFileSync3(
@@ -30467,13 +30526,15 @@ ${body}`.toLowerCase().includes(needle)
   close() {
     this.index?.close();
     this.index = null;
+    this.indexStatus = null;
   }
 };
 
 // packages/spec-core/src/store/repair.ts
 var import_yaml2 = __toESM(require_dist2(), 1);
-import { readFileSync as readFileSync6, writeFileSync as writeFileSync4 } from "node:fs";
-import { basename } from "node:path";
+import { createHash as createHash3 } from "node:crypto";
+import { existsSync as existsSync6, mkdirSync as mkdirSync6, readFileSync as readFileSync6, readdirSync as readdirSync4, statSync as statSync3, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename, join as join6, relative as relative4 } from "node:path";
 var FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?/;
 function idFromFilename(path2) {
   return basename(path2).replace(/\.md$/, "");
@@ -30586,7 +30647,60 @@ ${(0, import_yaml2.stringify)(obj)}---
 ${body}`, "utf-8");
   return true;
 }
+function repairCachePath(specsDir) {
+  return join6(specsDir, "_meta", "repair-cache.json");
+}
+function readRepairCache(specsDir) {
+  const path2 = repairCachePath(specsDir);
+  if (!existsSync6(path2)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync6(path2, "utf8"));
+    if (typeof parsed?.fingerprint !== "string" || typeof parsed?.fixMode !== "boolean" || parsed.report === null || typeof parsed.report !== "object") {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function writeRepairCache(specsDir, cache) {
+  try {
+    mkdirSync6(join6(specsDir, "_meta"), { recursive: true });
+    writeFileSync4(repairCachePath(specsDir), JSON.stringify(cache, null, 2), "utf8");
+  } catch {
+  }
+}
+function computeSpecFingerprint(specsDir) {
+  const entries = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const dir of Object.values(TYPE_DIRS)) {
+    const abs = join6(specsDir, dir);
+    if (!existsSync6(abs)) continue;
+    for (const name of readdirSync4(abs)) {
+      if (!name.endsWith(".md")) continue;
+      const full = join6(abs, name);
+      let st;
+      try {
+        st = statSync3(full);
+      } catch {
+        continue;
+      }
+      const rel = relative4(specsDir, full);
+      if (seen.has(rel)) continue;
+      seen.add(rel);
+      entries.push([rel, st.mtimeMs, st.size]);
+    }
+  }
+  entries.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  return createHash3("sha256").update(JSON.stringify(entries)).digest("hex");
+}
 function repairSpecStore(store, opts) {
+  const specsDir = store.specsDir;
+  const fingerprint = computeSpecFingerprint(specsDir);
+  const cached2 = readRepairCache(specsDir);
+  if (cached2 !== null && cached2.fingerprint === fingerprint && cached2.fixMode === opts.fix) {
+    return { ...cached2.report, repaired: [] };
+  }
   const warnings = [...store.loadWarnings];
   const issues = [];
   const repaired = [];
@@ -30598,17 +30712,33 @@ function repairSpecStore(store, opts) {
       repaired.push(warning.path);
     }
   }
+  const remaining = issues.filter((issue2) => !repaired.includes(issue2.path));
+  const report = { scanned: warnings.length, issues, repaired, remaining };
   if (opts.fix && repaired.length > 0) {
     store.reload();
     store.rebuildIndex();
+    const postFingerprint = computeSpecFingerprint(specsDir);
+    const postWarnings = [...store.loadWarnings];
+    const postIssues = [];
+    for (const warning of postWarnings) {
+      const issue2 = diagnoseSpecFile(warning.path);
+      if (issue2 === null) continue;
+      postIssues.push(issue2);
+    }
+    writeRepairCache(specsDir, {
+      fingerprint: postFingerprint,
+      fixMode: opts.fix,
+      report: { scanned: postWarnings.length, issues: postIssues, repaired: [], remaining: postIssues }
+    });
+  } else {
+    writeRepairCache(specsDir, { fingerprint, fixMode: opts.fix, report });
   }
-  const remaining = issues.filter((issue2) => !repaired.includes(issue2.path));
-  return { scanned: warnings.length, issues, repaired, remaining };
+  return report;
 }
 
 // packages/spec-core/src/export/dossier.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync6, readFileSync as readFileSync7, readdirSync as readdirSync4, statSync as statSync2, writeFileSync as writeFileSync5 } from "node:fs";
-import { join as join6, relative as relative4, resolve as resolve3 } from "node:path";
+import { existsSync as existsSync7, mkdirSync as mkdirSync7, readFileSync as readFileSync7, readdirSync as readdirSync5, statSync as statSync4, writeFileSync as writeFileSync5 } from "node:fs";
+import { join as join7, relative as relative5, resolve as resolve3 } from "node:path";
 var ZERO_STATUSES = StatusSchema.options.reduce(
   (acc, s) => ({ ...acc, [s]: 0 }),
   {}
@@ -30619,9 +30749,9 @@ var ZERO_TYPES = SpecTypeSchema.options.reduce(
 );
 function collectSpecFiles(dir) {
   const out = [];
-  for (const name of readdirSync4(dir).sort()) {
-    const abs = join6(dir, name);
-    if (statSync2(abs).isDirectory()) {
+  for (const name of readdirSync5(dir).sort()) {
+    const abs = join7(dir, name);
+    if (statSync4(abs).isDirectory()) {
       if (name.startsWith("_")) continue;
       out.push(...collectSpecFiles(abs));
     } else if (name.endsWith(".md")) {
@@ -30633,7 +30763,7 @@ function collectSpecFiles(dir) {
 function loadDossierData(storeRoot) {
   const root = resolve3(storeRoot);
   const specsDir = specsDirFor(root);
-  if (!existsSync6(specsDir) || !statSync2(specsDir).isDirectory()) {
+  if (!existsSync7(specsDir) || !statSync4(specsDir).isDirectory()) {
     throw new Error(`invalid project root: ${storeRoot} (expected a directory containing .superwagui/specs)`);
   }
   const byStatus = { ...ZERO_STATUSES };
@@ -30653,7 +30783,7 @@ function loadDossierData(storeRoot) {
       sources: node.sources,
       edges: node.edges,
       body,
-      relPath: relative4(specsDir, abs)
+      relPath: relative5(specsDir, abs)
     });
     byStatus[node.status] += 1;
     byType[node.type] += 1;
@@ -30722,10 +30852,10 @@ function renderMarkdownDossier(data, outDir) {
     byModule.set(module, list);
   }
   const moduleNames = [...byModule.keys()].sort();
-  mkdirSync6(join6(outDir, "modules"), { recursive: true });
+  mkdirSync7(join7(outDir, "modules"), { recursive: true });
   const modules = [];
   for (const module of moduleNames) {
-    const file = join6(outDir, "modules", `${slugOf(module)}.md`);
+    const file = join7(outDir, "modules", `${slugOf(module)}.md`);
     const items = (byModule.get(module) ?? []).slice().sort((a, b) => a.id.localeCompare(b.id));
     const parts = [`# Module ${module}`, ""];
     for (const item of items) parts.push(renderItem(item, idToSlug));
@@ -30751,7 +30881,7 @@ function renderMarkdownDossier(data, outDir) {
     indexLines.push(`- [${item.id}](modules/${idToSlug.get(item.id)}.md#${item.id}) \u2014 ${item.title} (${item.status}/${item.type})`);
   }
   indexLines.push("");
-  const index = join6(outDir, "index.md");
+  const index = join7(outDir, "index.md");
   writeFileSync5(index, indexLines.join("\n"), "utf-8");
   return { index, modules };
 }
@@ -30900,8 +31030,8 @@ function exportDossier(storeRoot, opts = {}) {
   if (!opts.outDir) throw new Error("outDir is required");
   const data = loadDossierData(storeRoot);
   data.generatedAt = opts.generatedAt ?? (/* @__PURE__ */ new Date()).toISOString();
-  const graphPath = join6(specsDirFor(storeRoot), "_graph", "graph.json");
-  if (existsSync6(graphPath)) {
+  const graphPath = join7(specsDirFor(storeRoot), "_graph", "graph.json");
+  if (existsSync7(graphPath)) {
     try {
       data.graph = JSON.parse(readFileSync7(graphPath, "utf-8"));
     } catch {
@@ -30909,10 +31039,10 @@ function exportDossier(storeRoot, opts = {}) {
     }
   }
   const outDir = resolve3(opts.outDir);
-  mkdirSync6(outDir, { recursive: true });
+  mkdirSync7(outDir, { recursive: true });
   const outputs = [];
   if (format === "html" || format === "both") {
-    const file = join6(outDir, "index.html");
+    const file = join7(outDir, "index.html");
     writeFileSync5(file, renderHtmlDossier(data), "utf-8");
     outputs.push(file);
   }
@@ -31057,7 +31187,7 @@ var GATE_BY_TARGET = {
 };
 
 // packages/app-service/src/pipeline.ts
-import { readFileSync as readFileSync8, writeFileSync as writeFileSync6, mkdirSync as mkdirSync7, renameSync as renameSync2 } from "node:fs";
+import { readFileSync as readFileSync8, writeFileSync as writeFileSync6, mkdirSync as mkdirSync8, renameSync as renameSync2 } from "node:fs";
 import { dirname as dirname7 } from "node:path";
 
 // packages/app-service/src/verification.ts
@@ -31210,7 +31340,7 @@ var Pipeline = class _Pipeline {
   // Future phases may swap the persistence backend.
   // Note: JSON drops non-serializable ctx members (e.g. specExists function).
   save(path2) {
-    mkdirSync7(dirname7(path2), { recursive: true });
+    mkdirSync8(dirname7(path2), { recursive: true });
     const tmp = `${path2}.tmp`;
     writeFileSync6(tmp, JSON.stringify({ state: this._state, ctx: this._ctx }, null, 2), "utf8");
     renameSync2(tmp, path2);
@@ -31250,9 +31380,9 @@ var Pipeline = class _Pipeline {
 };
 
 // packages/app-service/src/pipeline-service.ts
-import { existsSync as existsSync7 } from "node:fs";
-import { join as join7 } from "node:path";
-var SESSION_RELATIVE = join7(".superwagui", "session.json");
+import { existsSync as existsSync8 } from "node:fs";
+import { join as join8 } from "node:path";
+var SESSION_RELATIVE = join8(".superwagui", "session.json");
 var SessionCorruptError = class extends Error {
   path;
   constructor(path2, message) {
@@ -31268,12 +31398,12 @@ var PipelineService = class {
   }
   /** Absolute path of the session file this service reads and writes. */
   get sessionPath() {
-    return join7(this.root, SESSION_RELATIVE);
+    return join8(this.root, SESSION_RELATIVE);
   }
   /** Load the session. A missing file yields a fresh IDLE pipeline and
    *  writes nothing; a corrupt file throws SessionCorruptError. */
   load() {
-    if (!existsSync7(this.sessionPath)) return new Pipeline();
+    if (!existsSync8(this.sessionPath)) return new Pipeline();
     try {
       return Pipeline.load(this.sessionPath);
     } catch (error2) {
@@ -31608,14 +31738,14 @@ var PlanCoverage = class {
 };
 
 // packages/app-service/src/discovery.ts
-import { existsSync as existsSync8 } from "node:fs";
-import { dirname as dirname8, join as join8, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync9 } from "node:fs";
+import { dirname as dirname8, join as join9, resolve as resolve4 } from "node:path";
 var PROJECT_MARKER = ".superwagui";
 function discoverProjectRoot(startDir = process.cwd()) {
   const start = resolve4(startDir);
   let dir = start;
   for (; ; ) {
-    if (existsSync8(join8(dir, PROJECT_MARKER))) return dir;
+    if (existsSync9(join9(dir, PROJECT_MARKER))) return dir;
     const parent = dirname8(dir);
     if (parent === dir) return start;
     dir = parent;
@@ -32341,7 +32471,7 @@ function createWaguiServer() {
         }
         if (args.what === "plan") {
           if (!args.file) throw new Error("record plan requires file <plan.json>");
-          if (!existsSync9(args.file)) throw new Error(`file not found: ${args.file}`);
+          if (!existsSync10(args.file)) throw new Error(`file not found: ${args.file}`);
           let parsed;
           try {
             parsed = JSON.parse(readFileSync9(args.file, "utf8"));

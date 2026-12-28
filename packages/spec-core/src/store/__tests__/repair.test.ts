@@ -180,3 +180,109 @@ describe("diagnoseSpecFile", () => {
     expect(issue?.suggestion).toMatch(/req\.bad/);
   });
 });
+
+describe("v1.8 WS3 — repair fast path (fingerprint + cache)", () => {
+  it("unchanged store: a second repair on a fresh store returns the cached report", () => {
+    writeSpec("requirements/req.bad.md", MISSING_ID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const first = repairSpecStore(store, { fix: false });
+    expect(first.scanned).toBe(1);
+    expect(first.issues).toHaveLength(1);
+
+    // Fresh store instance — simulates a new `spwg repair` process. The spec
+    // tree is unchanged, so the fingerprint matches and the fast path serves
+    // the cached report without rescanning.
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+    const second = repairSpecStore(store, { fix: false });
+
+    expect(second.scanned).toBe(first.scanned);
+    expect(second.issues).toEqual(first.issues);
+    expect(second.repaired).toEqual([]);
+    expect(second.remaining).toEqual(first.remaining);
+
+    // The cache file records the fingerprint + fix mode.
+    const cachePath = join(specsDir, "_meta", "repair-cache.json");
+    expect(existsSync(cachePath)).toBe(true);
+    const cache = JSON.parse(readFileSync(cachePath, "utf8")) as { fingerprint: string; fixMode: boolean };
+    expect(typeof cache.fingerprint).toBe("string");
+    expect(cache.fingerprint).toHaveLength(64); // sha256 hex
+    expect(cache.fixMode).toBe(false);
+  });
+
+  it("fast path never reads loadWarnings (the full rescan is skipped)", () => {
+    writeSpec("requirements/req.bad.md", MISSING_ID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+    repairSpecStore(store, { fix: false }); // populate the cache
+
+    const specsDirPath = store.specsDir;
+    store.close();
+
+    // A mock store whose loadWarnings throws: if the fast path is taken it is
+    // never touched; a cache miss would read it and blow up, failing the test.
+    const mockStore = {
+      specsDir: specsDirPath,
+      get loadWarnings() {
+        throw new Error("WS3 fast path must not read loadWarnings");
+      },
+    } as unknown as SpecStore;
+
+    const report = repairSpecStore(mockStore, { fix: false });
+    expect(report.repaired).toEqual([]);
+    expect(report.scanned).toBe(1); // served from the cached report
+  });
+
+  it("changed store: adding a malformed file invalidates the cache and re-scans", () => {
+    writeSpec("requirements/req.bad.md", MISSING_ID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const first = repairSpecStore(store, { fix: false });
+    expect(first.scanned).toBe(1);
+
+    // Add a second malformed file — the fingerprint changes, forcing a full scan.
+    writeSpec("requirements/req.bad2.md", MISSING_ID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const second = repairSpecStore(store, { fix: false });
+    expect(second.scanned).toBe(2);
+    expect(second.issues).toHaveLength(2);
+  });
+
+  it("fix=true caches the post-fix state; a repeat run is a fast-path no-op", () => {
+    writeSpec("requirements/req.bad.md", MISSING_ID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const first = repairSpecStore(store, { fix: true });
+    expect(first.repaired).toHaveLength(1);
+
+    // Fresh store; the post-fix tree is unchanged → fast path, nothing new fixed.
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+    const second = repairSpecStore(store, { fix: true });
+    expect(second.repaired).toEqual([]);
+    expect(second.issues).toHaveLength(0); // post-fix state is clean
+  });
+
+  it("degraded parse: skip-and-warn still holds across a cache-invalidating change", () => {
+    writeSpec("requirements/req.bad.md", MISSING_ID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    repairSpecStore(store, { fix: false });
+    expect(store.loadWarnings).toHaveLength(1);
+
+    writeSpec("requirements/req.bad2.md", MISSING_ID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+    const second = repairSpecStore(store, { fix: false });
+
+    expect(store.loadWarnings).toHaveLength(2);
+    expect(second.scanned).toBe(2);
+  });
+});

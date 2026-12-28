@@ -1,7 +1,9 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, relative } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { parseSpecNode } from "../models/index.js";
+import { TYPE_DIRS } from "./store.js";
 import type { SpecStore } from "./store.js";
 
 /**
@@ -179,6 +181,86 @@ function applySafeFix(path: string): boolean {
   return true;
 }
 
+// ── v1.8 WS3 — repair fast path (fingerprint + cache) ─────────────────────
+//
+// `repairSpecStore` drives its scan from `store.loadWarnings`, which forces a
+// full re-parse of every spec file (SpecStore.ensureLoaded). On a store that
+// has not changed since the last repair that scan is pure waste. We fingerprint
+// the spec tree (path + mtime + size of every spec file, stat-only — no content
+// read) and cache the resulting report under `_meta/repair-cache.json`. When the
+// fingerprint and the fix mode both match we return the cached report and skip
+// the rescan entirely; any file change alters the fingerprint and forces a full
+// repair, so the fast path can never serve stale results.
+
+type RepairCache = {
+  fingerprint: string;
+  fixMode: boolean;
+  report: RepairReport;
+};
+
+function repairCachePath(specsDir: string): string {
+  return join(specsDir, "_meta", "repair-cache.json");
+}
+
+function readRepairCache(specsDir: string): RepairCache | null {
+  const path = repairCachePath(specsDir);
+  if (!existsSync(path)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as RepairCache;
+    if (
+      typeof parsed?.fingerprint !== "string" ||
+      typeof parsed?.fixMode !== "boolean" ||
+      parsed.report === null ||
+      typeof parsed.report !== "object"
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null; // corrupt cache → fall through to a full repair
+  }
+}
+
+function writeRepairCache(specsDir: string, cache: RepairCache): void {
+  try {
+    mkdirSync(join(specsDir, "_meta"), { recursive: true });
+    writeFileSync(repairCachePath(specsDir), JSON.stringify(cache, null, 2), "utf8");
+  } catch {
+    // Caching is a pure optimization; a write failure must not break repair.
+  }
+}
+
+/**
+ * Stat-only fingerprint of the spec tree: the sorted (relative path, mtimeMs,
+ * size) of every spec file under the type directories. Never reads file
+ * content, so it is cheap; any add/edit/delete changes it and invalidates the
+ * repair cache. Exported for tests.
+ */
+export function computeSpecFingerprint(specsDir: string): string {
+  const entries: Array<[string, number, number]> = [];
+  const seen = new Set<string>();
+  for (const dir of Object.values(TYPE_DIRS)) {
+    const abs = join(specsDir, dir);
+    if (!existsSync(abs)) continue;
+    for (const name of readdirSync(abs)) {
+      if (!name.endsWith(".md")) continue;
+      const full = join(abs, name);
+      let st;
+      try {
+        st = statSync(full);
+      } catch {
+        continue;
+      }
+      const rel = relative(specsDir, full);
+      if (seen.has(rel)) continue; // requirement + constraint share a directory
+      seen.add(rel);
+      entries.push([rel, st.mtimeMs, st.size]);
+    }
+  }
+  entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
+}
+
 /**
  * Scan the store for malformed spec files and (optionally) repair them.
  *
@@ -187,6 +269,17 @@ function applySafeFix(path: string): boolean {
  *   store so subsequent reads see the fixed files.
  */
 export function repairSpecStore(store: SpecStore, opts: { fix: boolean }): RepairReport {
+  const specsDir = store.specsDir;
+  const fingerprint = computeSpecFingerprint(specsDir);
+
+  // Fast path: the spec tree is unchanged since the last repair with the same
+  // fix mode, so the cached report is still accurate and nothing is newly
+  // repaired. Skip the expensive loadWarnings rescan entirely.
+  const cached = readRepairCache(specsDir);
+  if (cached !== null && cached.fingerprint === fingerprint && cached.fixMode === opts.fix) {
+    return { ...cached.report, repaired: [] };
+  }
+
   const warnings = [...store.loadWarnings];
   const issues: RepairIssue[] = [];
   const repaired: string[] = [];
@@ -200,11 +293,32 @@ export function repairSpecStore(store: SpecStore, opts: { fix: boolean }): Repai
     }
   }
 
+  const remaining = issues.filter((issue) => !repaired.includes(issue.path));
+  const report: RepairReport = { scanned: warnings.length, issues, repaired, remaining };
+
   if (opts.fix && repaired.length > 0) {
     store.reload();
     store.rebuildIndex();
+    // The fix pass changed files, so the fingerprint computed up front is now
+    // stale. Re-fingerprint and re-scan the *post-fix* tree so the cache we
+    // write reflects the current state; the next run on an unchanged store then
+    // hits the fast path instead of rescanning.
+    const postFingerprint = computeSpecFingerprint(specsDir);
+    const postWarnings = [...store.loadWarnings];
+    const postIssues: RepairIssue[] = [];
+    for (const warning of postWarnings) {
+      const issue = diagnoseSpecFile(warning.path);
+      if (issue === null) continue;
+      postIssues.push(issue);
+    }
+    writeRepairCache(specsDir, {
+      fingerprint: postFingerprint,
+      fixMode: opts.fix,
+      report: { scanned: postWarnings.length, issues: postIssues, repaired: [], remaining: postIssues },
+    });
+  } else {
+    writeRepairCache(specsDir, { fingerprint, fixMode: opts.fix, report });
   }
 
-  const remaining = issues.filter((issue) => !repaired.includes(issue.path));
-  return { scanned: warnings.length, issues, repaired, remaining };
+  return report;
 }
