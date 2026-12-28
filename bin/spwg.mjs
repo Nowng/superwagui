@@ -7374,7 +7374,7 @@ var require_dist = __commonJS({
 });
 
 // packages/orchestration/src/cli.ts
-import { existsSync as existsSync8, readFileSync as readFileSync8, statSync as statSync3 } from "node:fs";
+import { existsSync as existsSync8, readFileSync as readFileSync9, statSync as statSync3 } from "node:fs";
 import { join as join8 } from "node:path";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
@@ -12465,6 +12465,7 @@ var SpecStore = class _SpecStore {
   index = null;
   entries = /* @__PURE__ */ new Map();
   loaded = false;
+  warnings = [];
   /**
    * Open the store at `projectRoot` — the project directory, i.e. the
    * directory containing `.superwagui/` (v1.2 WS3). Spec files live in
@@ -12527,10 +12528,19 @@ var SpecStore = class _SpecStore {
   specPath(node) {
     return join4(this.specsDir, TYPE_DIRS[node.type], `${node.id}.md`);
   }
+  /**
+   * Spec files skipped during the last load because they were malformed
+   * (B2 skip-and-warn). Empty when the store is clean. Read this after any
+   * operation to decide whether to surface warnings / gate advancement.
+   */
+  get loadWarnings() {
+    this.ensureLoaded();
+    return this.warnings;
+  }
   ensureLoaded() {
     if (this.loaded) return;
     this.loaded = true;
-    for (const dir of Object.values(TYPE_DIRS)) {
+    for (const dir of new Set(Object.values(TYPE_DIRS))) {
       const abs = join4(this.specsDir, dir);
       if (!existsSync5(abs)) continue;
       for (const name of readdirSync2(abs)) {
@@ -12540,11 +12550,24 @@ var SpecStore = class _SpecStore {
         try {
           file = markdownToSpec(readFileSync5(path2, "utf-8"));
         } catch (error) {
-          throw new SpecStoreError(`invalid spec file: ${path2}: ${error.message}`, "invalid");
+          this.warnings.push({ path: path2, reason: error.message });
+          continue;
         }
         this.entries.set(file.node.id, { path: path2, node: file.node, body: file.body });
       }
     }
+  }
+  /**
+   * Drop the in-memory load and re-read every spec file from disk (B2). Used
+   * after `repair --fix` mutates spec files so a cached store sees the fixes
+   * and its {@link loadWarnings} are recomputed.
+   */
+  reload() {
+    this.close();
+    this.loaded = false;
+    this.entries.clear();
+    this.warnings.length = 0;
+    this.ensureLoaded();
   }
   persist(file, event) {
     const path2 = this.specPath(file.node);
@@ -12778,8 +12801,144 @@ ${body}`.toLowerCase().includes(needle)
   }
 };
 
+// packages/spec-core/src/store/repair.ts
+var import_yaml2 = __toESM(require_dist(), 1);
+import { readFileSync as readFileSync6, writeFileSync as writeFileSync3 } from "node:fs";
+import { basename } from "node:path";
+var FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?/;
+function idFromFilename(path2) {
+  return basename(path2).replace(/\.md$/, "");
+}
+function validateCandidate(obj) {
+  try {
+    parseSpecNode(obj);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function diagnoseSpecFile(path2) {
+  let text;
+  try {
+    text = readFileSync6(path2, "utf-8");
+  } catch (error) {
+    return {
+      path: path2,
+      problem: `cannot read file: ${error.message}`,
+      suggestion: "check that the file exists and is readable",
+      fixable: false
+    };
+  }
+  const fmMatch = FRONTMATTER_RE.exec(text);
+  if (!fmMatch) {
+    return {
+      path: path2,
+      problem: "missing YAML frontmatter",
+      suggestion: `add a frontmatter block (--- \\nid: ${idFromFilename(path2)}\\ntype: ...\\nstatus: ...\\n---); this is not auto-fixed`,
+      fixable: false
+    };
+  }
+  let fm;
+  try {
+    fm = (0, import_yaml2.parse)(fmMatch[1]);
+  } catch (error) {
+    return {
+      path: path2,
+      problem: `malformed YAML in frontmatter: ${error.message}`,
+      suggestion: "fix the YAML syntax in the frontmatter block; this is not auto-fixed",
+      fixable: false
+    };
+  }
+  if (fm === null || typeof fm !== "object" || Array.isArray(fm)) {
+    return {
+      path: path2,
+      problem: "frontmatter is not a mapping",
+      suggestion: `ensure the frontmatter is a YAML mapping with at least id: ${idFromFilename(path2)}; this is not auto-fixed`,
+      fixable: false
+    };
+  }
+  const obj = fm;
+  const idMissing = obj.id === void 0 || obj.id === null || obj.id === "" || typeof obj.id !== "string";
+  const suggestedId = idFromFilename(path2);
+  if (idMissing) {
+    const candidate = { ...obj, id: suggestedId };
+    if (validateCandidate(candidate)) {
+      return {
+        path: path2,
+        problem: "missing or empty `id`",
+        suggestion: `set id: ${suggestedId} (derived from the file name) \u2014 safe to apply with --fix`,
+        fixable: true
+      };
+    }
+    return {
+      path: path2,
+      problem: "missing `id` and the node is still invalid after deriving one from the file name",
+      suggestion: `set a valid lowercase dot-separated id (filename suggests "${suggestedId}"), then resolve the remaining schema issues; this is not auto-fixed`,
+      fixable: false
+    };
+  }
+  try {
+    parseSpecNode(obj);
+    return null;
+  } catch (error) {
+    return {
+      path: path2,
+      problem: error.message,
+      suggestion: "resolve the reported schema violation in the frontmatter; this is not auto-fixed",
+      fixable: false
+    };
+  }
+}
+function applySafeFix(path2) {
+  let text;
+  try {
+    text = readFileSync6(path2, "utf-8");
+  } catch {
+    return false;
+  }
+  const fmMatch = FRONTMATTER_RE.exec(text);
+  if (!fmMatch) return false;
+  let fm;
+  try {
+    fm = (0, import_yaml2.parse)(fmMatch[1]);
+  } catch {
+    return false;
+  }
+  if (fm === null || typeof fm !== "object" || Array.isArray(fm)) return false;
+  const obj = fm;
+  const idMissing = obj.id === void 0 || obj.id === null || obj.id === "" || typeof obj.id !== "string";
+  if (!idMissing) return false;
+  obj.id = idFromFilename(path2);
+  if (!validateCandidate(obj)) return false;
+  const body = text.slice(fmMatch[0].length).replace(/^\n/, "");
+  writeFileSync3(path2, `---
+${(0, import_yaml2.stringify)(obj)}---
+
+${body}`, "utf-8");
+  return true;
+}
+function repairSpecStore(store, opts) {
+  const warnings = [...store.loadWarnings];
+  const issues = [];
+  const repaired = [];
+  for (const warning of warnings) {
+    const issue = diagnoseSpecFile(warning.path);
+    if (issue === null) continue;
+    issues.push(issue);
+    if (opts.fix && issue.fixable && applySafeFix(warning.path)) {
+      repaired.push(warning.path);
+    }
+  }
+  if (opts.fix && repaired.length > 0) {
+    store.reload();
+    store.rebuildIndex();
+  }
+  const remaining = issues.filter((issue) => !repaired.includes(issue.path));
+  return { scanned: warnings.length, issues, repaired, remaining };
+}
+
 // packages/spec-core/src/export/dossier.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync6, readdirSync as readdirSync3, statSync as statSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync7, readdirSync as readdirSync3, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join5, relative as relative3, resolve as resolve3 } from "node:path";
 var ZERO_STATUSES = StatusSchema.options.reduce(
   (acc, s) => ({ ...acc, [s]: 0 }),
@@ -12812,7 +12971,7 @@ function loadDossierData(storeRoot) {
   const byType = { ...ZERO_TYPES };
   const items = [];
   for (const abs of collectSpecFiles(specsDir)) {
-    const { node, body } = markdownToSpec(readFileSync6(abs, "utf-8"));
+    const { node, body } = markdownToSpec(readFileSync7(abs, "utf-8"));
     items.push({
       id: node.id,
       type: node.type,
@@ -12901,7 +13060,7 @@ function renderMarkdownDossier(data, outDir) {
     const items = (byModule.get(module) ?? []).slice().sort((a, b) => a.id.localeCompare(b.id));
     const parts = [`# Module ${module}`, ""];
     for (const item of items) parts.push(renderItem(item, idToSlug));
-    writeFileSync3(file, parts.join("\n"), "utf-8");
+    writeFileSync4(file, parts.join("\n"), "utf-8");
     modules.push(file);
   }
   const statusRows = Object.entries(data.counts.byStatus).filter(([, n]) => n > 0).map(([status, n]) => `| ${status} | ${n} |`).join("\n");
@@ -12924,7 +13083,7 @@ function renderMarkdownDossier(data, outDir) {
   }
   indexLines.push("");
   const index = join5(outDir, "index.md");
-  writeFileSync3(index, indexLines.join("\n"), "utf-8");
+  writeFileSync4(index, indexLines.join("\n"), "utf-8");
   return { index, modules };
 }
 function esc(value) {
@@ -13075,7 +13234,7 @@ function exportDossier(storeRoot, opts = {}) {
   const graphPath = join5(specsDirFor(storeRoot), "_graph", "graph.json");
   if (existsSync6(graphPath)) {
     try {
-      data.graph = JSON.parse(readFileSync6(graphPath, "utf-8"));
+      data.graph = JSON.parse(readFileSync7(graphPath, "utf-8"));
     } catch {
       throw new Error(`invalid .superwagui/specs/_graph/graph.json in ${storeRoot}: not valid JSON`);
     }
@@ -13085,7 +13244,7 @@ function exportDossier(storeRoot, opts = {}) {
   const outputs = [];
   if (format === "html" || format === "both") {
     const file = join5(outDir, "index.html");
-    writeFileSync3(file, renderHtmlDossier(data), "utf-8");
+    writeFileSync4(file, renderHtmlDossier(data), "utf-8");
     outputs.push(file);
   }
   if (format === "md" || format === "both") {
@@ -13311,7 +13470,7 @@ var GATE_BY_TARGET = {
 };
 
 // packages/app-service/src/pipeline.ts
-import { readFileSync as readFileSync7, writeFileSync as writeFileSync4, mkdirSync as mkdirSync6, renameSync as renameSync2 } from "node:fs";
+import { readFileSync as readFileSync8, writeFileSync as writeFileSync5, mkdirSync as mkdirSync6, renameSync as renameSync2 } from "node:fs";
 import { dirname as dirname6 } from "node:path";
 
 // packages/app-service/src/verification.ts
@@ -13525,11 +13684,11 @@ var Pipeline = class _Pipeline {
   save(path2) {
     mkdirSync6(dirname6(path2), { recursive: true });
     const tmp = `${path2}.tmp`;
-    writeFileSync4(tmp, JSON.stringify({ state: this._state, ctx: this._ctx }, null, 2), "utf8");
+    writeFileSync5(tmp, JSON.stringify({ state: this._state, ctx: this._ctx }, null, 2), "utf8");
     renameSync2(tmp, path2);
   }
   static load(path2) {
-    const raw = readFileSync7(path2, "utf8");
+    const raw = readFileSync8(path2, "utf8");
     const data = JSON.parse(raw);
     if (!data || typeof data !== "object" || !data.state) {
       throw new Error(`invalid session file: ${path2}`);
@@ -13643,6 +13802,36 @@ var SpecService = class {
   }
   note(id, entry) {
     return this.store.note(id, entry);
+  }
+  /**
+   * v1.6 B1: the shared supersede sequence used by both surfaces (CLI
+   * `review supersede`, MCP `swg_review_supersede`). Every precondition is
+   * checked BEFORE the first write, so a rejected supersede never leaves an
+   * orphaned new spec or a dangling `supersedes` edge behind — the old
+   * per-surface code wrote upsert+link before the transition gate could reject
+   * a non-confirmed old spec, leaking half the work on failure.
+   *
+   * The new spec always enters the queue as `under_review` whatever the source
+   * file claims — review is a human decision, not file data.
+   */
+  supersede(oldId, newNode, newBody, opts) {
+    const old = this.store.get(oldId);
+    if (!old) throw new SpecStoreError(`spec not found: ${oldId}`, "not_found");
+    const newId = newNode.id;
+    if (newId === oldId) throw new SpecStoreError(`${newId} cannot supersede itself`, "invalid");
+    if (this.store.get(newId)) throw new SpecStoreError(`spec already exists: ${newId}`, "invalid");
+    if (!LEGAL_TRANSITIONS[old.status].includes("superseded")) {
+      throw new SpecStoreError(
+        `transition rejected: illegal_transition (${old.status} -> superseded)`,
+        "transition_rejected"
+      );
+    }
+    this.store.upsert({ ...newNode, status: "under_review" }, { body: newBody, by: opts.by });
+    this.store.link(oldId, { type: "supersedes", to: newId });
+    return this.store.transition(oldId, "superseded", {
+      by: opts.by,
+      note: opts.note ?? `superseded by ${newId}`
+    });
   }
   counts() {
     return this.store.counts();
@@ -13826,6 +14015,9 @@ function seedCandidates(candidates, repoRoot) {
   return { seeded, passed, total, rate };
 }
 
+// packages/core/src/version.ts
+var SUPERWAGUI_VERSION = "1.6";
+
 // packages/orchestration/src/cli.ts
 var SESSION_RELATIVE2 = join8(".superwagui", "session.json");
 var SUBCOMMANDS = [
@@ -13843,6 +14035,8 @@ var SUBCOMMANDS = [
   "coverage",
   "dossier",
   "doctor",
+  "repair",
+  "version",
   "help"
 ];
 var COMMAND_FLAGS = {
@@ -13856,7 +14050,8 @@ var COMMAND_FLAGS = {
   review: ["store", "repo", "status", "limit", "by", "note", "from", "json"],
   coverage: ["store", "repo", "facts", "kind", "module"],
   dossier: ["store", "out", "format"],
-  doctor: ["store", "repo", "facts"]
+  doctor: ["store", "repo", "facts"],
+  repair: ["store", "fix"]
 };
 var USAGE = `spwg \u2014 superwagui orchestration CLI
 
@@ -13877,13 +14072,20 @@ usage: spwg <subcommand> [args]
   advance <STATE>                    advance pipeline state (gates enforced)
   record design|specs|plan|review    record upstream decisions
   plan coverage [--store <r>]         plan\u2194spec traceability (unbound specs by status, orphaned refs)
-  scan <repo> [--out <facts.json>]   extract code facts (default <repo>/.superwagui/facts.json)
+  scan <repo> [--out <facts.json>]   extract code facts from <repo>; the target
+                                     dir is a positional argument (scan is the
+                                     one command that takes its target via a
+                                     positional, not --store \u2014 see A3); output
+                                     defaults to <repo>/.superwagui/facts.json
   seed <candidates.json> [--store <r>] [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
   coverage [--store <r>] [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
   dossier [--store <r>] --out <dir>    export the spec store as a dossier
   doctor [--store <r>] [--repo <r>] [--facts <f>]  diagnose session/store/facts health
+  repair [--store <r>] [--fix]       diagnose the malformed spec files the store
+                                     skipped (B2); --fix applies the safe auto-repair
+  version                            print the superwagui version
   help                               show this help
 
 --store <r> is optional everywhere: it is the project root (the directory
@@ -13926,7 +14128,7 @@ function readJsonFile(file) {
     return { ok: false };
   }
   try {
-    return { ok: true, value: JSON.parse(readFileSync8(file, "utf8")) };
+    return { ok: true, value: JSON.parse(readFileSync9(file, "utf8")) };
   } catch (error) {
     process.stdout.write(`invalid JSON: ${file} (${error.message})
 `);
@@ -13935,6 +14137,11 @@ function readJsonFile(file) {
 }
 function main(argv) {
   const subcommand = argv[0];
+  if (subcommand === "version" || subcommand === "--version" || subcommand === "-V") {
+    process.stdout.write(`${SUPERWAGUI_VERSION}
+`);
+    return;
+  }
   if (subcommand === "help" || subcommand === "--help" || subcommand === "-h") {
     process.stdout.write(USAGE);
     return;
@@ -14015,6 +14222,10 @@ function main(argv) {
   }
   if (subcommand === "doctor") {
     runDoctor(argv.slice(1));
+    return;
+  }
+  if (subcommand === "repair") {
+    runRepair(argv.slice(1));
     return;
   }
   const suggestion = suggestSubcommand(subcommand);
@@ -14172,6 +14383,44 @@ function runDoctor(args) {
   process.stdout.write(lines.join("\n") + "\n");
   process.exit(failures > 0 ? 1 : 0);
 }
+function runRepair(args) {
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.repair, "repair");
+  if (positionals.length > 0) {
+    process.stderr.write(`repair takes no positional arguments, got: ${positionals.join(", ")}
+`);
+    process.exit(2);
+  }
+  const storeRoot = flags["store"] ?? discoverProjectRoot();
+  const store = openStoreOrExit(storeRoot);
+  const fix = flags["fix"] !== void 0;
+  let report;
+  try {
+    report = repairSpecStore(store, { fix });
+  } catch (error) {
+    process.stderr.write(`repair failed: ${error.message}
+`);
+    process.exit(1);
+  }
+  if (report.scanned === 0) {
+    process.stdout.write("repair: no malformed spec files \u2014 store is clean\n");
+    return;
+  }
+  process.stdout.write(
+    `repair: ${report.scanned} malformed spec file(s) \u2014 ${report.repaired.length} repaired, ${report.remaining.length} remaining
+`
+  );
+  for (const issue of report.issues) {
+    const tag = report.repaired.includes(issue.path) ? "fixed" : issue.fixable ? "fixable" : "manual";
+    process.stdout.write(`  [${tag}] ${issue.path}
+    problem: ${issue.problem}
+    fix: ${issue.suggestion}
+`);
+  }
+  if (!fix && report.issues.some((i) => i.fixable)) {
+    process.stdout.write("\nre-run with --fix to apply the safe auto-repair\n");
+  }
+  if (report.remaining.length > 0) process.exit(1);
+}
 function runVerify(args) {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.verify, "verify");
   if (positionals.length > 0) {
@@ -14298,6 +14547,17 @@ function runAdvance(args) {
     process.exit(2);
   }
   const { pipeline, sessionPath } = loadSession();
+  try {
+    const loadWarnings = SpecStore.open(discoverProjectRoot()).loadWarnings;
+    if (loadWarnings.length > 0) {
+      process.stderr.write(
+        `pipeline advance blocked: ${loadWarnings.length} spec file(s) failed to load \u2014 run \`spwg repair\` first:
+` + loadWarnings.map((w) => `  - ${w.path}: ${w.reason}`).join("\n") + "\n"
+      );
+      process.exit(1);
+    }
+  } catch {
+  }
   const result = pipeline.advance(target);
   if (result.ok) {
     pipeline.save(sessionPath);
@@ -14687,7 +14947,7 @@ function runReview(args) {
     }
     let fileText;
     try {
-      fileText = readFileSync8(fromPath, "utf8");
+      fileText = readFileSync9(fromPath, "utf8");
     } catch {
       fail2(`supersede failed: cannot read ${fromPath}`);
     }
@@ -14697,22 +14957,18 @@ function runReview(args) {
     } catch (error) {
       fail2(`supersede failed: invalid spec file: ${error.message}`);
     }
-    const newId = parsed.node.id;
-    if (newId === oldId) fail2(`supersede failed: ${newId} cannot supersede itself`);
-    if (service.get(newId)) fail2(`supersede failed: spec already exists: ${newId}`);
     try {
-      service.upsert({ ...parsed.node, status: "under_review" }, { body: parsed.body, by: by2 });
-      service.link(oldId, { type: "supersedes", to: newId });
-      service.transition(oldId, "superseded", { by: by2, note: note2 || `superseded by ${newId}` });
+      service.supersede(oldId, parsed.node, parsed.body, { by: by2, ...note2 ? { note: note2 } : {} });
     } catch (error) {
       if (error instanceof SpecStoreError && error.code === "transition_rejected") {
         process.stdout.write(`supersede rejected: ${error.message}
 `);
         process.exit(1);
       }
+      if (error instanceof SpecStoreError) fail2(`supersede failed: ${error.message}`);
       throw error;
     }
-    process.stdout.write(`superseded: ${oldId} \u2192 ${newId} by=${by2}
+    process.stdout.write(`superseded: ${oldId} \u2192 ${parsed.node.id} by=${by2}
 `);
     return;
   }

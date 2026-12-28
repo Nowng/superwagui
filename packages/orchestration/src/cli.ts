@@ -38,6 +38,7 @@ import {
   markdownToSpec,
   newestSourceMtime,
   parseCandidates,
+  repairSpecStore,
 } from '@superwagui/spec-core';
 import {
   GATES,
@@ -64,7 +65,7 @@ const SESSION_RELATIVE = join('.superwagui', 'session.json');
 /** Subcommand names, in help order. */
 const SUBCOMMANDS = [
   'status', 'validate-specs', 'validate-plan', 'verify', 'override', 'advance',
-  'record', 'plan', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'version', 'help',
+  'record', 'plan', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'repair', 'version', 'help',
 ] as const;
 
 /** Known flags per subcommand. parseFlags rejects unknown --flags (W-10)
@@ -82,6 +83,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   coverage: ['store', 'repo', 'facts', 'kind', 'module'],
   dossier: ['store', 'out', 'format'],
   doctor: ['store', 'repo', 'facts'],
+  repair: ['store', 'fix'],
 };
 
 const USAGE = `spwg — superwagui orchestration CLI
@@ -103,13 +105,19 @@ usage: spwg <subcommand> [args]
   advance <STATE>                    advance pipeline state (gates enforced)
   record design|specs|plan|review    record upstream decisions
   plan coverage [--store <r>]         plan↔spec traceability (unbound specs by status, orphaned refs)
-  scan <repo> [--out <facts.json>]   extract code facts (default <repo>/.superwagui/facts.json)
+  scan <repo> [--out <facts.json>]   extract code facts from <repo>; the target
+                                     dir is a positional argument (scan is the
+                                     one command that takes its target via a
+                                     positional, not --store — see A3); output
+                                     defaults to <repo>/.superwagui/facts.json
   seed <candidates.json> [--store <r>] [--repo <r>] [--by <who>] [--force]
                                      seed spec candidates into a store
   review list|confirm|reject ...     process the review queue
   coverage [--store <r>] [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
   dossier [--store <r>] --out <dir>    export the spec store as a dossier
   doctor [--store <r>] [--repo <r>] [--facts <f>]  diagnose session/store/facts health
+  repair [--store <r>] [--fix]       diagnose the malformed spec files the store
+                                     skipped (B2); --fix applies the safe auto-repair
   version                            print the superwagui version
   help                               show this help
 
@@ -251,6 +259,10 @@ function main(argv: string[]): void {
   }
   if (subcommand === 'doctor') {
     runDoctor(argv.slice(1));
+    return;
+  }
+  if (subcommand === 'repair') {
+    runRepair(argv.slice(1));
     return;
   }
   const suggestion = suggestSubcommand(subcommand);
@@ -443,6 +455,47 @@ function runDoctor(args: string[]): void {
 
 // Phase 3: run tests + citations + drift with real backends, fold the
 // results into the session, print the report, exit 1 when not ok.
+// ── spwg repair ──────────────────────────────────────────────────────────
+
+// v1.6 B2③: diagnose (and optionally repair) the malformed spec files that the
+// store skipped during load (see B2). Read-only by default; --fix applies the
+// safe auto-repair (derive a missing/empty spec id from the filename) and
+// reloads. Mirrors the MCP swg_repair tool.
+function runRepair(args: string[]): void {
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.repair, 'repair');
+  if (positionals.length > 0) {
+    process.stderr.write(`repair takes no positional arguments, got: ${positionals.join(', ')}\n`);
+    process.exit(2);
+  }
+  // v1.6: --store is optional — the default is the discovered project root.
+  const storeRoot = flags['store'] ?? discoverProjectRoot();
+  const store = openStoreOrExit(storeRoot);
+  const fix = flags['fix'] !== undefined;
+  let report;
+  try {
+    report = repairSpecStore(store, { fix });
+  } catch (error) {
+    process.stderr.write(`repair failed: ${(error as Error).message}\n`);
+    process.exit(1);
+  }
+  if (report.scanned === 0) {
+    process.stdout.write('repair: no malformed spec files — store is clean\n');
+    return;
+  }
+  process.stdout.write(
+    `repair: ${report.scanned} malformed spec file(s) — ` +
+      `${report.repaired.length} repaired, ${report.remaining.length} remaining\n`,
+  );
+  for (const issue of report.issues) {
+    const tag = report.repaired.includes(issue.path) ? 'fixed' : issue.fixable ? 'fixable' : 'manual';
+    process.stdout.write(`  [${tag}] ${issue.path}\n    problem: ${issue.problem}\n    fix: ${issue.suggestion}\n`);
+  }
+  if (!fix && report.issues.some((i) => i.fixable)) {
+    process.stdout.write('\nre-run with --fix to apply the safe auto-repair\n');
+  }
+  if (report.remaining.length > 0) process.exit(1);
+}
+
 function runVerify(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.verify, 'verify');
   if (positionals.length > 0) {
@@ -590,6 +643,23 @@ function runAdvance(args: string[]): void {
     process.exit(2);
   }
   const { pipeline, sessionPath } = loadSession();
+  // v1.6 B2②: block the advance when the spec store has files that failed to
+  // load, so a corrupted store can't silently pass the pipeline gate. Repair
+  // first with `spwg repair` (or `spwg repair --fix`).
+  try {
+    const loadWarnings = SpecStore.open(discoverProjectRoot()).loadWarnings;
+    if (loadWarnings.length > 0) {
+      process.stderr.write(
+        `pipeline advance blocked: ${loadWarnings.length} spec file(s) failed to load — ` +
+          `run \`spwg repair\` first:\n` +
+          loadWarnings.map((w) => `  - ${w.path}: ${w.reason}`).join('\n') + '\n',
+      );
+      process.exit(1);
+    }
+  } catch {
+    // If the store can't be opened at all there are no load warnings to gate on;
+    // let the advance proceed (store health is diagnosed by `spwg doctor`).
+  }
   const result = pipeline.advance(target as PipelineState);
   if (result.ok) {
     pipeline.save(sessionPath);
@@ -829,6 +899,9 @@ function runPlan(args: string[]): void {
 
 function runScan(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.scan, 'scan');
+  // v1.6 A3: <repo> stays a REQUIRED positional (committed behavior). The
+  // positional-vs---store inconsistency is resolved by documenting it in
+  // --help above rather than by changing the argument contract.
   const repoRoot = positionals[0];
   if (!repoRoot || positionals.length > 1) {
     process.stderr.write('scan requires exactly one <repo> argument\n');

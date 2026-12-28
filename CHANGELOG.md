@@ -5,6 +5,48 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-28
+
+Stress-test backlog burn-down (B1/B2/A1/A2/A3/V1 from `BACKLOG.md`) plus the
+release-version governance that moves the whole repo off 1.2.0.
+
+### Added
+
+- **Skip-and-warn spec store loader (B2-i).** Malformed spec files no longer
+  abort `SpecStore` loading — each is skipped and recorded as a
+  `{ path, reason }` warning exposed via a new `SpecStore.loadWarnings`
+  getter, so one bad file can't take the whole store down.
+- **`spwg repair` CLI and `swg_repair` MCP tool (B2-iii).** Diagnoses the
+  malformed files the store skipped; read-only by default, `--fix` applies the
+  safe auto-repair (derive a missing/empty spec id from the filename) and
+  reloads. Mirrors the shared `repairSpecStore` helper.
+- **Pipeline `advance` store-health gate (B2-ii).** `advance` is blocked while
+  the store has files that failed to load, printing each warning and pointing
+  at `spwg repair` — a corrupted store can no longer pass the pipeline gate
+  silently.
+- **Atomic supersede (B1).** `SpecService.supersede(oldId, newNode, newBody,
+  { by, note })` validates the legal transition *before* writing anything, so a
+  rejected supersede leaves the store untouched; `spwg review supersede` and
+  `swg_review_supersede` now route through it.
+- **Single-source versioning (V1).** `SUPERWAGUI_VERSION` lives in
+  `@superwagui/core`; `scripts/check-version.mjs` (`pnpm version:check`)
+  enforces that every package matches it and that versions follow the allowed
+  scheme (major ∈ {1,2,3,5…10}, minor ∈ {1,2,6,8}) with carry-and-reset bumps
+  (1.2 → 1.6, 1.8 → 2.1).
+
+### Changed
+
+- **`swg_store_open` is a read-only health check (A1).** It reports
+  `specCount`, `sourceRoot`, `sourceRootWasDefaulted`, `sourceRootOrigin`, and
+  `loadWarnings` without mutating store state or returning a hidden `current`;
+  `create: true` still bootstraps the skeleton explicitly.
+- **MCP parameter renames (A2).** The ambiguous `id` parameter is now `specId`
+  on `swg_spec_get`, `swg_spec_link`, `swg_spec_transition`, and
+  `swg_spec_note`; `swg_scan` takes `sourceRoot` instead of `root`.
+- **`spwg scan --help` documents its positional convention (A3).** `<repo>` is
+  a required positional argument — scan is the one command that takes its
+  target via a positional rather than `--store`.
+
 ## [1.2.0] - 2026-12-27
 
 Naming unification, store-path ergonomics, and output polish (workstreams

@@ -11,6 +11,7 @@ import {
   exportDossier,
   markdownToSpec,
   parseSpecNode,
+  repairSpecStore,
   sampleForReview,
   scanWithExtractor,
   verifyStoreSpecs,
@@ -24,33 +25,39 @@ import {
   PlanCoverage,
   SessionCorruptError,
   SpecService,
+  discoverProjectRoot,
   validatePlanBinding,
 } from "@superwagui/app-service";
 import { SUPERWAGUI_VERSION } from "@superwagui/core";
 import type { PipelineState, TaskBinding } from "@superwagui/core";
 
-// Module-level store cache keyed by root; `current` is the store used by tools 2-8.
+// v1.6 A1: per-call store model — every tool resolves its own store root (an
+// explicit `root` arg, else discoverProjectRoot() walking up from the working
+// directory). There is no session `current` store; `stores` is a per-root open
+// cache so repeated calls reuse one open store.
 const stores = new Map<string, SpecStore>();
-let current: SpecStore | null = null;
 
-function resolveStore(): SpecStore {
-  if (!current) throw new Error("call swg_store_open first");
-  return current;
+// Resolve a tool's store root: an explicit `root` wins; otherwise discover the
+// project root (the nearest ancestor containing .superwagui/, else cwd).
+function resolveRoot(root?: string): string {
+  return root ?? discoverProjectRoot();
 }
 
-function currentService(): SpecService {
-  // v1.1 WS1/T6: business calls go through the shared SpecService; store
-  // lifecycle (cache, swg_store_open) stays at the surface.
-  return new SpecService({ store: resolveStore() });
-}
-
-function openStore(root: string): SpecStore {
-  let store = stores.get(root);
+// Open (and cache) the store for a tool call, resolving the root via discovery
+// when no explicit root is given.
+function openStore(root?: string): SpecStore {
+  const key = resolveRoot(root);
+  let store = stores.get(key);
   if (!store) {
-    store = SpecStore.open(root);
-    stores.set(root, store);
+    store = SpecStore.open(key);
+    stores.set(key, store);
   }
   return store;
+}
+
+// SpecService bound to the store resolved for this tool call (v1.6 A1).
+function serviceFor(root?: string): SpecService {
+  return new SpecService({ store: openStore(root) });
 }
 
 function text(value: unknown) {
@@ -88,7 +95,7 @@ function pipelineFail(error: unknown) {
 }
 
 /**
- * Build the wagui MCP server with the 22 swg_ tools.
+ * Build the wagui MCP server with the 23 swg_ tools.
  * Thin handlers only: validation and business rules live in
  * @superwagui/spec-core and the shared @superwagui/app-service SpecService
  * and PipelineService (v1.1 WS1); handlers keep zod schemas and MCP
@@ -100,27 +107,30 @@ export function createWaguiServer(): McpServer {
   server.registerTool(
     "swg_store_open",
     {
-      description: "Open (or reuse) the SpecStore at the project root `root` (the directory containing .superwagui/) and make it current for the spec tools.",
+      description:
+        "Health check for a SpecStore (v1.6 A1): opens (or reuses) the store at the project root `root` (the directory containing .superwagui/; default: discovered by walking up from the working directory) and reports its spec count, sourceRoot, and any load warnings. With create:true, bootstraps a fresh store skeleton. Stateless — it does not set a hidden 'current' store; every tool resolves its own root via the optional `root` argument (default: discovery).",
       inputSchema: {
-        root: z.string().min(1),
+        root: z.string().optional(),
         sourceRoot: z.string().optional(),
         create: z.boolean().optional(),
       },
     },
     (args) => {
       try {
-        const store = SpecStore.open(args.root, {
+        const root = resolveRoot(args.root);
+        const store = SpecStore.open(root, {
           ...(args.sourceRoot ? { sourceRoot: args.sourceRoot } : {}),
           create: args.create === true,
         });
-        stores.set(args.root, store);
-        current = store;
+        stores.set(root, store);
         return text({
           ok: true,
+          root,
           specCount: store.list().length,
           sourceRoot: store.sourceRoot,
           sourceRootWasDefaulted: args.sourceRoot === undefined,
           sourceRootOrigin: store.sourceRootOrigin,
+          loadWarnings: store.loadWarnings,
         });
       } catch (error) {
         return fail(error);
@@ -131,13 +141,13 @@ export function createWaguiServer(): McpServer {
   server.registerTool(
     "swg_spec_get",
     {
-      description: "Get one spec node by id from the current store.",
-      inputSchema: { id: z.string().min(1) },
+      description: "Get one spec node by specId from the store (root defaults to the discovered project root).",
+      inputSchema: { specId: z.string().min(1), root: z.string().optional() },
     },
     (args) => {
       try {
-        const node = currentService().get(args.id);
-        if (!node) throw new SpecStoreError(`spec not found: ${args.id}`, "not_found");
+        const node = serviceFor(args.root).get(args.specId);
+        if (!node) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
         return text(node);
       } catch (error) {
         return fail(error);
@@ -155,12 +165,13 @@ export function createWaguiServer(): McpServer {
         type: z.array(z.string()).optional(),
         nature: z.array(z.string()).optional(),
         missingEvidence: z.boolean().optional(),
+        root: z.string().optional(),
       },
     },
     (args) => {
       try {
         return text(
-          currentService().query({
+          serviceFor(args.root).query({
             ...(args.status ? { status: args.status as Status[] } : {}),
             ...(args.type ? { type: args.type as SpecNode["type"][] } : {}),
             ...(args.nature ? { nature: args.nature as SpecNode["nature"][] } : {}),
@@ -178,11 +189,11 @@ export function createWaguiServer(): McpServer {
     {
       description:
         "Full-text (or substring fallback) search over spec node content. For attribute-based narrowing, use swg_spec_query.",
-      inputSchema: { query: z.string().min(1), limit: z.number().int().positive().optional() },
+      inputSchema: { query: z.string().min(1), limit: z.number().int().positive().optional(), root: z.string().optional() },
     },
     (args) => {
       try {
-        return text(currentService().search(args.query, args.limit ?? 50));
+        return text(serviceFor(args.root).search(args.query, args.limit ?? 50));
       } catch (error) {
         return fail(error);
       }
@@ -200,13 +211,14 @@ export function createWaguiServer(): McpServer {
         body: z.string().optional(),
         by: z.string().optional(),
         note: z.string().optional(),
+        root: z.string().optional(),
       },
     },
     (args) => {
       try {
         const node = parseSpecNode(args.node);
         return text(
-          currentService().upsert(node, {
+          serviceFor(args.root).upsert(node, {
             ...(args.body !== undefined ? { body: args.body } : {}),
             ...(args.by !== undefined ? { by: args.by } : {}),
             ...(args.note !== undefined ? { note: args.note } : {}),
@@ -222,11 +234,11 @@ export function createWaguiServer(): McpServer {
     "swg_spec_transition",
     {
       description: "Transition a spec node through the lifecycle state machine.",
-      inputSchema: { id: z.string().min(1), to: z.string().min(1), by: z.string().optional(), note: z.string().optional() },
+      inputSchema: { specId: z.string().min(1), to: z.string().min(1), by: z.string().optional(), note: z.string().optional(), root: z.string().optional() },
     },
     (args) => {
       try {
-        currentService().transition(args.id, args.to as Status, {
+        serviceFor(args.root).transition(args.specId, args.to as Status, {
           ...(args.by !== undefined ? { by: args.by } : {}),
           ...(args.note !== undefined ? { note: args.note } : {}),
         });
@@ -242,14 +254,15 @@ export function createWaguiServer(): McpServer {
     {
       description: "Add (or remove) a typed edge from a spec node to another existing node.",
       inputSchema: {
-        id: z.string().min(1),
+        specId: z.string().min(1),
         edge: z.object({ type: EdgeTypeSchema, to: z.string().min(1) }),
         remove: z.boolean().optional(),
+        root: z.string().optional(),
       },
     },
     (args) => {
       try {
-        const service = currentService();
+        const service = serviceFor(args.root);
         // Defense in depth: the schema rejects unknown edge types, and the
         // handler guard keeps a bypassed call from persisting an edge that
         // would make the store unreadable on the next load (C1 fix).
@@ -261,8 +274,8 @@ export function createWaguiServer(): McpServer {
           );
         }
         const edge = { type: edgeType.data, to: args.edge.to };
-        if (args.remove) service.unlink(args.id, edge);
-        else service.link(args.id, edge);
+        if (args.remove) service.unlink(args.specId, edge);
+        else service.link(args.specId, edge);
         return text({ ok: true });
       } catch (error) {
         return fail(error);
@@ -274,11 +287,11 @@ export function createWaguiServer(): McpServer {
     "swg_spec_note",
     {
       description: "Append a review note to a spec node.",
-      inputSchema: { id: z.string().min(1), by: z.string().optional(), note: z.string().min(1) },
+      inputSchema: { specId: z.string().min(1), by: z.string().optional(), note: z.string().min(1), root: z.string().optional() },
     },
     (args) => {
       try {
-        currentService().note(args.id, {
+        serviceFor(args.root).note(args.specId, {
           ...(args.by !== undefined ? { by: args.by } : {}),
           note: args.note,
         });
@@ -293,9 +306,9 @@ export function createWaguiServer(): McpServer {
     "swg_scan",
     {
       description:
-        "Scan a repository for facts and write the facts file (default `<root>/.superwagui/facts.json`). Tree-sitter by default for 13 built-in languages (c, cpp, javascript, typescript, python, go, java, rust, bash, php, ruby, verilog, perl); pass an extractor manifest for other languages. The result reports per-language counts plus a `skipped` map (extension → count of files no registered language covers) — check `skipped` when factCount looks unexpectedly low.",
+        "Scan a repository for facts and write the facts file (default `<sourceRoot>/.superwagui/facts.json`). Tree-sitter by default for 13 built-in languages (c, cpp, javascript, typescript, python, go, java, rust, bash, php, ruby, verilog, perl); pass an extractor manifest for other languages. The result reports per-language counts plus a `skipped` map (extension → count of files no registered language covers) — check `skipped` when factCount looks unexpectedly low.",
       inputSchema: {
-        root: z.string().min(1),
+        sourceRoot: z.string().min(1),
         incremental: z.boolean().optional(),
         outPath: z.string().min(1).optional(),
         extractor: z
@@ -313,7 +326,7 @@ export function createWaguiServer(): McpServer {
         if (args.extractor) {
           return text(
             scanWithExtractor(
-              args.root,
+              args.sourceRoot,
               { ...args.extractor, description: "" },
               { ...(args.outPath ? { outPath: args.outPath } : {}) },
             ),
@@ -323,7 +336,7 @@ export function createWaguiServer(): McpServer {
         // resolution included); the extractor branch stays surface-local.
         return text(
           new SpecService({}).scan({
-            sourceRoot: args.root,
+            sourceRoot: args.sourceRoot,
             ...(args.incremental !== undefined ? { incremental: args.incremental } : {}),
             ...(args.outPath ? { outPath: args.outPath } : {}),
           }),
@@ -341,7 +354,7 @@ export function createWaguiServer(): McpServer {
         "Report spec coverage over function/macro facts: which facts no spec cites yet. " +
           "factsPath defaults to the store's source-root .superwagui/facts.json; missing or stale facts trigger an automatic rescan — a legacy facts/facts.json alone surfaces a migration hint instead.",
       inputSchema: {
-        root: z.string().min(1),
+        root: z.string().optional(),
         module: z.string().optional(),
         kind: z.enum(["function", "macro", "class"]).optional(),
         factsPath: z.string().optional(),
@@ -398,7 +411,7 @@ export function createWaguiServer(): McpServer {
         "Compare spec source digests against current code; reports changed/moved/missing drift and unverifiable (empty-digest) sources. " +
           "factsPath defaults to the store's source-root .superwagui/facts.json; missing or stale facts trigger an automatic rescan — a legacy facts/facts.json alone surfaces a migration hint instead.",
       inputSchema: {
-        root: z.string().min(1),
+        root: z.string().optional(),
         factsPath: z.string().optional(),
       },
     },
@@ -442,7 +455,7 @@ export function createWaguiServer(): McpServer {
     "swg_reverse_report",
     {
       description: "Report spec counts, unknown ids, and citation pass rate for a store root.",
-      inputSchema: { root: z.string().min(1) },
+      inputSchema: { root: z.string().optional() },
     },
     (args) => {
       try {
@@ -468,14 +481,15 @@ export function createWaguiServer(): McpServer {
         "Pass `ids` to verify specific nodes, or `sample` for a deterministic fidelity sample " +
         "(stratified by source file, seeded per root+UTC day); those modes return {ids, seed?, verdicts, passRate}.",
       inputSchema: {
-        root: z.string().min(1),
+        root: z.string().optional(),
         sample: z.number().int().positive().optional(),
         ids: z.array(z.string()).optional(),
       },
     },
     (args) => {
       try {
-        const service = new SpecService({ store: openStore(args.root) });
+        const root = resolveRoot(args.root);
+        const service = new SpecService({ store: openStore(root) });
         const allNodes = service.nodes();
         if (args.ids) {
           // Explicit ids: resolve each via the store; unknown ids fail loudly.
@@ -494,7 +508,7 @@ export function createWaguiServer(): McpServer {
         if (args.sample) {
           const sample = sampleForReview(allNodes, {
             sample: args.sample,
-            seed: `${args.root}:${new Date().toISOString().slice(0, 10)}`,
+            seed: `${root}:${new Date().toISOString().slice(0, 10)}`,
           });
           const idSet = new Set(sample.ids);
           const nodes = allNodes.filter((node) => idSet.has(node.id));
@@ -513,9 +527,9 @@ export function createWaguiServer(): McpServer {
     "swg_export_dossier",
     {
       description:
-        "Render a spec store into a portable dossier: a markdown report (index.md + modules/) and a self-contained HTML report (index.html), written flat into outDir. Requires .superwagui/specs/ under the project root storeRoot and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
+        "Render a spec store into a portable dossier: a markdown report (index.md + modules/) and a self-contained HTML report (index.html), written flat into outDir. Requires .superwagui/specs/ under the project root (default: discovered from the working directory) and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
       inputSchema: {
-        storeRoot: z.string().min(1),
+        root: z.string().optional(),
         // N4: outDir is required at the schema level (exportDossier already
         // rejects a missing outDir at runtime — enforce it in the schema too).
         outDir: z.string().min(1),
@@ -525,7 +539,7 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        const { data, outputs } = exportDossier(args.storeRoot, {
+        const { data, outputs } = exportDossier(resolveRoot(args.root), {
           ...(args.outDir !== undefined ? { outDir: args.outDir } : {}),
           ...(args.format !== undefined ? { format: args.format } : {}),
           ...(args.generatedAt !== undefined ? { generatedAt: args.generatedAt } : {}),
@@ -548,7 +562,7 @@ export function createWaguiServer(): McpServer {
         "List specs in the review queue, filtered by status. Returns spec IDs with basic metadata. " +
         "Optional sampling for fidelity spot-checks.",
       inputSchema: {
-        root: z.string().min(1),
+        root: z.string().optional(),
         status: z.array(z.string()).optional(),
         limit: z.number().int().positive().optional(),
         sample: z.number().int().positive().optional(),
@@ -556,7 +570,8 @@ export function createWaguiServer(): McpServer {
     },
     (args) => {
       try {
-        const service = new SpecService({ store: openStore(args.root) });
+        const root = resolveRoot(args.root);
+        const service = new SpecService({ store: openStore(root) });
         const allNodes = service.nodes();
         
         // Filter by status (default: under_review)
@@ -567,7 +582,7 @@ export function createWaguiServer(): McpServer {
         if (args.sample && args.sample < filtered.length) {
           const sample = sampleForReview(filtered, {
             sample: args.sample,
-            seed: `${args.root}:${new Date().toISOString().slice(0, 10)}`,
+            seed: `${root}:${new Date().toISOString().slice(0, 10)}`,
           });
           const idSet = new Set(sample.ids);
           filtered = filtered.filter((node) => idSet.has(node.id));
@@ -603,7 +618,7 @@ export function createWaguiServer(): McpServer {
         "requires a note with the reason. The decision is recorded as a review " +
         "event in the audit log.",
       inputSchema: {
-        root: z.string().min(1),
+        root: z.string().optional(),
         specId: z.string().min(1),
         decision: z.enum(["confirm", "reject"]),
         reviewer: z.string().min(1).default("agent"),
@@ -651,7 +666,7 @@ export function createWaguiServer(): McpServer {
         "of legality). The rework is recorded as a review event in the audit log; " +
         "'reviewer' is required so every rework is attributable.",
       inputSchema: {
-        root: z.string().min(1),
+        root: z.string().optional(),
         specId: z.string().min(1),
         reviewer: z.string().min(1),
         note: z.string().optional(),
@@ -692,7 +707,7 @@ export function createWaguiServer(): McpServer {
         "existence checks run before the first write. The old spec must be " +
         "confirmed — the core state machine is the single source of legality.",
       inputSchema: {
-        root: z.string().min(1),
+        root: z.string().optional(),
         specId: z.string().min(1),
         fromPath: z.string().min(1),
         reviewer: z.string().min(1),
@@ -759,7 +774,7 @@ export function createWaguiServer(): McpServer {
     },
     async (args) => {
       try {
-        return text(new PipelineService(args.root ?? process.cwd()).status());
+        return text(new PipelineService(resolveRoot(args.root)).status());
       } catch (error) {
         return pipelineFail(error);
       }
@@ -783,7 +798,29 @@ export function createWaguiServer(): McpServer {
             `unknown state: ${args.to} — legal states: ${PIPELINE_STATES.join(", ")}`,
           );
         }
-        const service = new PipelineService(args.root ?? process.cwd());
+        // v1.6 B2②: a corrupted/unreadable spec file must not silently pass the
+        // pipeline gate. Surface skipped specs as a blocking error so the caller
+        // repairs them first (swg_repair / `spwg repair`) instead of advancing
+        // past incomplete data. A root with no spec store yet (a fresh project)
+        // has nothing to warn about — the pipeline is independent of the spec
+        // store — so the advance proceeds.
+        const root = resolveRoot(args.root);
+        let warningLines: string[] = [];
+        try {
+          warningLines = openStore(root).loadWarnings.map(
+            (w) => `  - ${w.path}: ${w.reason}`,
+          );
+        } catch {
+          // No spec store at this root — nothing to warn about.
+        }
+        if (warningLines.length > 0) {
+          throw new Error(
+            `pipeline advance blocked: ${warningLines.length} spec file(s) failed to load — ` +
+              `run swg_repair (or \`spwg repair\`) first:\n` +
+              warningLines.join("\n"),
+          );
+        }
+        const service = new PipelineService(root);
         const outcome = service.advance(args.to as PipelineState);
         if (!outcome.result.ok) {
           throw new Error(
@@ -818,7 +855,7 @@ export function createWaguiServer(): McpServer {
     },
     async (args) => {
       try {
-        const service = new PipelineService(args.root ?? process.cwd());
+        const service = new PipelineService(resolveRoot(args.root));
         const by = (args.by ?? "").trim();
         const warnings: string[] = [];
         if (args.what === "design") {
@@ -892,7 +929,7 @@ export function createWaguiServer(): McpServer {
     },
     async (args) => {
       try {
-        const root = args.root ?? process.cwd();
+        const root = resolveRoot(args.root);
         const service = new PipelineService(root);
         const tasks = service.load().context.tasks;
         // Loud-failure (v1-1.ws4.coverage-loud-failure): never an empty report.
@@ -905,6 +942,33 @@ export function createWaguiServer(): McpServer {
         return text(report);
       } catch (error) {
         return pipelineFail(error);
+      }
+    },
+  );
+
+  // v1.6 B2③: diagnose (and optionally repair) malformed spec files that the
+  // store skipped during load. Read-only by default; `fix: true` applies the
+  // safe auto-repair (derive a missing/empty id from the filename) and reloads.
+  server.registerTool(
+    "swg_repair",
+    {
+      description:
+        "Diagnose spec files the store skipped because they were malformed (B2). " +
+        "Returns the scanned count, the issues (path/problem/suggestion/fixable), and " +
+        "what was repaired. Read-only by default; pass fix=true to apply the safe " +
+        "auto-repair (derive a missing/empty spec id from the filename) and reload the store.",
+      inputSchema: {
+        root: z.string().optional(),
+        fix: z.boolean().optional(),
+      },
+    },
+    (args) => {
+      try {
+        const store = openStore(args.root);
+        const report = repairSpecStore(store, { fix: args.fix === true });
+        return text(report);
+      } catch (error) {
+        return fail(error);
       }
     },
   );

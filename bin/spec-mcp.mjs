@@ -2994,7 +2994,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve4.call(this, root, ref);
+      let _sch = resolve5.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -3021,7 +3021,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve4(root, ref) {
+    function resolve5(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -3885,7 +3885,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve4(baseURI, relativeURI, options) {
+    function resolve5(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -4276,7 +4276,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve4,
+      resolve: resolve5,
       resolveComponent,
       equal,
       serialize,
@@ -20765,19 +20765,19 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve4) => {
+    return new Promise((resolve5) => {
       const json = serializeMessage(message);
       if (this._stdout.write(json)) {
-        resolve4();
+        resolve5();
       } else {
-        this._stdout.once("drain", resolve4);
+        this._stdout.once("drain", resolve5);
       }
     });
   }
 };
 
 // packages/spec-mcp/src/server.ts
-import { existsSync as existsSync8, readFileSync as readFileSync8 } from "node:fs";
+import { existsSync as existsSync9, readFileSync as readFileSync9 } from "node:fs";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -26879,7 +26879,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve4) => setTimeout(resolve4, pollInterval));
+        await new Promise((resolve5) => setTimeout(resolve5, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error2) {
@@ -26896,7 +26896,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve4, reject) => {
+    return new Promise((resolve5, reject) => {
       const earlyReject = (error2) => {
         reject(error2);
       };
@@ -26974,7 +26974,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve4(parseResult.data);
+            resolve5(parseResult.data);
           }
         } catch (error2) {
           reject(error2);
@@ -27236,12 +27236,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve4, reject) => {
+    return new Promise((resolve5, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve4, interval);
+      const timeoutId = setTimeout(resolve5, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -28381,7 +28381,7 @@ var McpServer = class {
     let task = createTaskResult.task;
     const pollInterval = task.pollInterval ?? 5e3;
     while (task.status !== "completed" && task.status !== "failed" && task.status !== "cancelled") {
-      await new Promise((resolve4) => setTimeout(resolve4, pollInterval));
+      await new Promise((resolve5) => setTimeout(resolve5, pollInterval));
       const updatedTask = await extra.taskStore.getTask(taskId);
       if (!updatedTask) {
         throw new McpError(ErrorCode.InternalError, `Task ${taskId} not found during polling`);
@@ -30134,6 +30134,7 @@ var SpecStore = class _SpecStore {
   index = null;
   entries = /* @__PURE__ */ new Map();
   loaded = false;
+  warnings = [];
   /**
    * Open the store at `projectRoot` — the project directory, i.e. the
    * directory containing `.superwagui/` (v1.2 WS3). Spec files live in
@@ -30196,10 +30197,19 @@ var SpecStore = class _SpecStore {
   specPath(node) {
     return join5(this.specsDir, TYPE_DIRS[node.type], `${node.id}.md`);
   }
+  /**
+   * Spec files skipped during the last load because they were malformed
+   * (B2 skip-and-warn). Empty when the store is clean. Read this after any
+   * operation to decide whether to surface warnings / gate advancement.
+   */
+  get loadWarnings() {
+    this.ensureLoaded();
+    return this.warnings;
+  }
   ensureLoaded() {
     if (this.loaded) return;
     this.loaded = true;
-    for (const dir of Object.values(TYPE_DIRS)) {
+    for (const dir of new Set(Object.values(TYPE_DIRS))) {
       const abs = join5(this.specsDir, dir);
       if (!existsSync5(abs)) continue;
       for (const name of readdirSync3(abs)) {
@@ -30209,11 +30219,24 @@ var SpecStore = class _SpecStore {
         try {
           file = markdownToSpec(readFileSync5(path2, "utf-8"));
         } catch (error2) {
-          throw new SpecStoreError(`invalid spec file: ${path2}: ${error2.message}`, "invalid");
+          this.warnings.push({ path: path2, reason: error2.message });
+          continue;
         }
         this.entries.set(file.node.id, { path: path2, node: file.node, body: file.body });
       }
     }
+  }
+  /**
+   * Drop the in-memory load and re-read every spec file from disk (B2). Used
+   * after `repair --fix` mutates spec files so a cached store sees the fixes
+   * and its {@link loadWarnings} are recomputed.
+   */
+  reload() {
+    this.close();
+    this.loaded = false;
+    this.entries.clear();
+    this.warnings.length = 0;
+    this.ensureLoaded();
   }
   persist(file, event) {
     const path2 = this.specPath(file.node);
@@ -30350,17 +30373,17 @@ var SpecStore = class _SpecStore {
   /** Append a free-form review event. */
   note(id, entry) {
     this.ensureLoaded();
-    const current2 = this.entries.get(id);
-    if (!current2) throw new SpecStoreError(`unknown spec: ${id}`, "not_found");
+    const current = this.entries.get(id);
+    if (!current) throw new SpecStoreError(`unknown spec: ${id}`, "not_found");
     const review = {
       at: today(),
       by: entry.by ?? "agent",
       action: entry.action ?? "note",
       note: entry.note
     };
-    const node = { ...current2.node, review: [...current2.node.review, review] };
-    this.entries.set(id, { ...current2, node });
-    this.persist({ node, body: current2.body }, { action: "note", by: review.by, note: entry.note });
+    const node = { ...current.node, review: [...current.node.review, review] };
+    this.entries.set(id, { ...current, node });
+    this.persist({ node, body: current.body }, { action: "note", by: review.by, note: entry.note });
     return node;
   }
   /** All spec files on disk, sorted by id. */
@@ -30447,8 +30470,144 @@ ${body}`.toLowerCase().includes(needle)
   }
 };
 
+// packages/spec-core/src/store/repair.ts
+var import_yaml2 = __toESM(require_dist2(), 1);
+import { readFileSync as readFileSync6, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename } from "node:path";
+var FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?/;
+function idFromFilename(path2) {
+  return basename(path2).replace(/\.md$/, "");
+}
+function validateCandidate(obj) {
+  try {
+    parseSpecNode(obj);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function diagnoseSpecFile(path2) {
+  let text2;
+  try {
+    text2 = readFileSync6(path2, "utf-8");
+  } catch (error2) {
+    return {
+      path: path2,
+      problem: `cannot read file: ${error2.message}`,
+      suggestion: "check that the file exists and is readable",
+      fixable: false
+    };
+  }
+  const fmMatch = FRONTMATTER_RE.exec(text2);
+  if (!fmMatch) {
+    return {
+      path: path2,
+      problem: "missing YAML frontmatter",
+      suggestion: `add a frontmatter block (--- \\nid: ${idFromFilename(path2)}\\ntype: ...\\nstatus: ...\\n---); this is not auto-fixed`,
+      fixable: false
+    };
+  }
+  let fm;
+  try {
+    fm = (0, import_yaml2.parse)(fmMatch[1]);
+  } catch (error2) {
+    return {
+      path: path2,
+      problem: `malformed YAML in frontmatter: ${error2.message}`,
+      suggestion: "fix the YAML syntax in the frontmatter block; this is not auto-fixed",
+      fixable: false
+    };
+  }
+  if (fm === null || typeof fm !== "object" || Array.isArray(fm)) {
+    return {
+      path: path2,
+      problem: "frontmatter is not a mapping",
+      suggestion: `ensure the frontmatter is a YAML mapping with at least id: ${idFromFilename(path2)}; this is not auto-fixed`,
+      fixable: false
+    };
+  }
+  const obj = fm;
+  const idMissing = obj.id === void 0 || obj.id === null || obj.id === "" || typeof obj.id !== "string";
+  const suggestedId = idFromFilename(path2);
+  if (idMissing) {
+    const candidate = { ...obj, id: suggestedId };
+    if (validateCandidate(candidate)) {
+      return {
+        path: path2,
+        problem: "missing or empty `id`",
+        suggestion: `set id: ${suggestedId} (derived from the file name) \u2014 safe to apply with --fix`,
+        fixable: true
+      };
+    }
+    return {
+      path: path2,
+      problem: "missing `id` and the node is still invalid after deriving one from the file name",
+      suggestion: `set a valid lowercase dot-separated id (filename suggests "${suggestedId}"), then resolve the remaining schema issues; this is not auto-fixed`,
+      fixable: false
+    };
+  }
+  try {
+    parseSpecNode(obj);
+    return null;
+  } catch (error2) {
+    return {
+      path: path2,
+      problem: error2.message,
+      suggestion: "resolve the reported schema violation in the frontmatter; this is not auto-fixed",
+      fixable: false
+    };
+  }
+}
+function applySafeFix(path2) {
+  let text2;
+  try {
+    text2 = readFileSync6(path2, "utf-8");
+  } catch {
+    return false;
+  }
+  const fmMatch = FRONTMATTER_RE.exec(text2);
+  if (!fmMatch) return false;
+  let fm;
+  try {
+    fm = (0, import_yaml2.parse)(fmMatch[1]);
+  } catch {
+    return false;
+  }
+  if (fm === null || typeof fm !== "object" || Array.isArray(fm)) return false;
+  const obj = fm;
+  const idMissing = obj.id === void 0 || obj.id === null || obj.id === "" || typeof obj.id !== "string";
+  if (!idMissing) return false;
+  obj.id = idFromFilename(path2);
+  if (!validateCandidate(obj)) return false;
+  const body = text2.slice(fmMatch[0].length).replace(/^\n/, "");
+  writeFileSync4(path2, `---
+${(0, import_yaml2.stringify)(obj)}---
+
+${body}`, "utf-8");
+  return true;
+}
+function repairSpecStore(store, opts) {
+  const warnings = [...store.loadWarnings];
+  const issues = [];
+  const repaired = [];
+  for (const warning of warnings) {
+    const issue2 = diagnoseSpecFile(warning.path);
+    if (issue2 === null) continue;
+    issues.push(issue2);
+    if (opts.fix && issue2.fixable && applySafeFix(warning.path)) {
+      repaired.push(warning.path);
+    }
+  }
+  if (opts.fix && repaired.length > 0) {
+    store.reload();
+    store.rebuildIndex();
+  }
+  const remaining = issues.filter((issue2) => !repaired.includes(issue2.path));
+  return { scanned: warnings.length, issues, repaired, remaining };
+}
+
 // packages/spec-core/src/export/dossier.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync6, readFileSync as readFileSync6, readdirSync as readdirSync4, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { existsSync as existsSync6, mkdirSync as mkdirSync6, readFileSync as readFileSync7, readdirSync as readdirSync4, statSync as statSync2, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join6, relative as relative4, resolve as resolve3 } from "node:path";
 var ZERO_STATUSES = StatusSchema.options.reduce(
   (acc, s) => ({ ...acc, [s]: 0 }),
@@ -30481,7 +30640,7 @@ function loadDossierData(storeRoot) {
   const byType = { ...ZERO_TYPES };
   const items = [];
   for (const abs of collectSpecFiles(specsDir)) {
-    const { node, body } = markdownToSpec(readFileSync6(abs, "utf-8"));
+    const { node, body } = markdownToSpec(readFileSync7(abs, "utf-8"));
     items.push({
       id: node.id,
       type: node.type,
@@ -30570,7 +30729,7 @@ function renderMarkdownDossier(data, outDir) {
     const items = (byModule.get(module) ?? []).slice().sort((a, b) => a.id.localeCompare(b.id));
     const parts = [`# Module ${module}`, ""];
     for (const item of items) parts.push(renderItem(item, idToSlug));
-    writeFileSync4(file, parts.join("\n"), "utf-8");
+    writeFileSync5(file, parts.join("\n"), "utf-8");
     modules.push(file);
   }
   const statusRows = Object.entries(data.counts.byStatus).filter(([, n]) => n > 0).map(([status, n]) => `| ${status} | ${n} |`).join("\n");
@@ -30593,7 +30752,7 @@ function renderMarkdownDossier(data, outDir) {
   }
   indexLines.push("");
   const index = join6(outDir, "index.md");
-  writeFileSync4(index, indexLines.join("\n"), "utf-8");
+  writeFileSync5(index, indexLines.join("\n"), "utf-8");
   return { index, modules };
 }
 function esc2(value) {
@@ -30744,7 +30903,7 @@ function exportDossier(storeRoot, opts = {}) {
   const graphPath = join6(specsDirFor(storeRoot), "_graph", "graph.json");
   if (existsSync6(graphPath)) {
     try {
-      data.graph = JSON.parse(readFileSync6(graphPath, "utf-8"));
+      data.graph = JSON.parse(readFileSync7(graphPath, "utf-8"));
     } catch {
       throw new Error(`invalid .superwagui/specs/_graph/graph.json in ${storeRoot}: not valid JSON`);
     }
@@ -30754,7 +30913,7 @@ function exportDossier(storeRoot, opts = {}) {
   const outputs = [];
   if (format === "html" || format === "both") {
     const file = join6(outDir, "index.html");
-    writeFileSync4(file, renderHtmlDossier(data), "utf-8");
+    writeFileSync5(file, renderHtmlDossier(data), "utf-8");
     outputs.push(file);
   }
   if (format === "md" || format === "both") {
@@ -30898,7 +31057,7 @@ var GATE_BY_TARGET = {
 };
 
 // packages/app-service/src/pipeline.ts
-import { readFileSync as readFileSync7, writeFileSync as writeFileSync5, mkdirSync as mkdirSync7, renameSync as renameSync2 } from "node:fs";
+import { readFileSync as readFileSync8, writeFileSync as writeFileSync6, mkdirSync as mkdirSync7, renameSync as renameSync2 } from "node:fs";
 import { dirname as dirname7 } from "node:path";
 
 // packages/app-service/src/verification.ts
@@ -31053,11 +31212,11 @@ var Pipeline = class _Pipeline {
   save(path2) {
     mkdirSync7(dirname7(path2), { recursive: true });
     const tmp = `${path2}.tmp`;
-    writeFileSync5(tmp, JSON.stringify({ state: this._state, ctx: this._ctx }, null, 2), "utf8");
+    writeFileSync6(tmp, JSON.stringify({ state: this._state, ctx: this._ctx }, null, 2), "utf8");
     renameSync2(tmp, path2);
   }
   static load(path2) {
-    const raw = readFileSync7(path2, "utf8");
+    const raw = readFileSync8(path2, "utf8");
     const data = JSON.parse(raw);
     if (!data || typeof data !== "object" || !data.state) {
       throw new Error(`invalid session file: ${path2}`);
@@ -31292,6 +31451,36 @@ var SpecService = class {
   note(id, entry) {
     return this.store.note(id, entry);
   }
+  /**
+   * v1.6 B1: the shared supersede sequence used by both surfaces (CLI
+   * `review supersede`, MCP `swg_review_supersede`). Every precondition is
+   * checked BEFORE the first write, so a rejected supersede never leaves an
+   * orphaned new spec or a dangling `supersedes` edge behind — the old
+   * per-surface code wrote upsert+link before the transition gate could reject
+   * a non-confirmed old spec, leaking half the work on failure.
+   *
+   * The new spec always enters the queue as `under_review` whatever the source
+   * file claims — review is a human decision, not file data.
+   */
+  supersede(oldId, newNode, newBody, opts) {
+    const old = this.store.get(oldId);
+    if (!old) throw new SpecStoreError(`spec not found: ${oldId}`, "not_found");
+    const newId = newNode.id;
+    if (newId === oldId) throw new SpecStoreError(`${newId} cannot supersede itself`, "invalid");
+    if (this.store.get(newId)) throw new SpecStoreError(`spec already exists: ${newId}`, "invalid");
+    if (!LEGAL_TRANSITIONS[old.status].includes("superseded")) {
+      throw new SpecStoreError(
+        `transition rejected: illegal_transition (${old.status} -> superseded)`,
+        "transition_rejected"
+      );
+    }
+    this.store.upsert({ ...newNode, status: "under_review" }, { body: newBody, by: opts.by });
+    this.store.link(oldId, { type: "supersedes", to: newId });
+    return this.store.transition(oldId, "superseded", {
+      by: opts.by,
+      note: opts.note ?? `superseded by ${newId}`
+    });
+  }
   counts() {
     return this.store.counts();
   }
@@ -31418,23 +31607,40 @@ var PlanCoverage = class {
   }
 };
 
+// packages/app-service/src/discovery.ts
+import { existsSync as existsSync8 } from "node:fs";
+import { dirname as dirname8, join as join8, resolve as resolve4 } from "node:path";
+var PROJECT_MARKER = ".superwagui";
+function discoverProjectRoot(startDir = process.cwd()) {
+  const start = resolve4(startDir);
+  let dir = start;
+  for (; ; ) {
+    if (existsSync8(join8(dir, PROJECT_MARKER))) return dir;
+    const parent = dirname8(dir);
+    if (parent === dir) return start;
+    dir = parent;
+  }
+}
+
+// packages/core/src/version.ts
+var SUPERWAGUI_VERSION = "1.6";
+
 // packages/spec-mcp/src/server.ts
 var stores = /* @__PURE__ */ new Map();
-var current = null;
-function resolveStore() {
-  if (!current) throw new Error("call swg_store_open first");
-  return current;
-}
-function currentService() {
-  return new SpecService({ store: resolveStore() });
+function resolveRoot(root) {
+  return root ?? discoverProjectRoot();
 }
 function openStore(root) {
-  let store = stores.get(root);
+  const key = resolveRoot(root);
+  let store = stores.get(key);
   if (!store) {
-    store = SpecStore.open(root);
-    stores.set(root, store);
+    store = SpecStore.open(key);
+    stores.set(key, store);
   }
   return store;
+}
+function serviceFor(root) {
+  return new SpecService({ store: openStore(root) });
 }
 function text(value) {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
@@ -31464,31 +31670,33 @@ function pipelineFail(error2) {
   return fail(error2);
 }
 function createWaguiServer() {
-  const server2 = new McpServer({ name: "superwagui", version: "0.1.0" });
+  const server2 = new McpServer({ name: "superwagui", version: SUPERWAGUI_VERSION });
   server2.registerTool(
     "swg_store_open",
     {
-      description: "Open (or reuse) the SpecStore at the project root `root` (the directory containing .superwagui/) and make it current for the spec tools.",
+      description: "Health check for a SpecStore (v1.6 A1): opens (or reuses) the store at the project root `root` (the directory containing .superwagui/; default: discovered by walking up from the working directory) and reports its spec count, sourceRoot, and any load warnings. With create:true, bootstraps a fresh store skeleton. Stateless \u2014 it does not set a hidden 'current' store; every tool resolves its own root via the optional `root` argument (default: discovery).",
       inputSchema: {
-        root: external_exports.string().min(1),
+        root: external_exports.string().optional(),
         sourceRoot: external_exports.string().optional(),
         create: external_exports.boolean().optional()
       }
     },
     (args) => {
       try {
-        const store = SpecStore.open(args.root, {
+        const root = resolveRoot(args.root);
+        const store = SpecStore.open(root, {
           ...args.sourceRoot ? { sourceRoot: args.sourceRoot } : {},
           create: args.create === true
         });
-        stores.set(args.root, store);
-        current = store;
+        stores.set(root, store);
         return text({
           ok: true,
+          root,
           specCount: store.list().length,
           sourceRoot: store.sourceRoot,
           sourceRootWasDefaulted: args.sourceRoot === void 0,
-          sourceRootOrigin: store.sourceRootOrigin
+          sourceRootOrigin: store.sourceRootOrigin,
+          loadWarnings: store.loadWarnings
         });
       } catch (error2) {
         return fail(error2);
@@ -31498,13 +31706,13 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_spec_get",
     {
-      description: "Get one spec node by id from the current store.",
-      inputSchema: { id: external_exports.string().min(1) }
+      description: "Get one spec node by specId from the store (root defaults to the discovered project root).",
+      inputSchema: { specId: external_exports.string().min(1), root: external_exports.string().optional() }
     },
     (args) => {
       try {
-        const node = currentService().get(args.id);
-        if (!node) throw new SpecStoreError(`spec not found: ${args.id}`, "not_found");
+        const node = serviceFor(args.root).get(args.specId);
+        if (!node) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
         return text(node);
       } catch (error2) {
         return fail(error2);
@@ -31519,13 +31727,14 @@ function createWaguiServer() {
         status: external_exports.array(external_exports.string()).optional(),
         type: external_exports.array(external_exports.string()).optional(),
         nature: external_exports.array(external_exports.string()).optional(),
-        missingEvidence: external_exports.boolean().optional()
+        missingEvidence: external_exports.boolean().optional(),
+        root: external_exports.string().optional()
       }
     },
     (args) => {
       try {
         return text(
-          currentService().query({
+          serviceFor(args.root).query({
             ...args.status ? { status: args.status } : {},
             ...args.type ? { type: args.type } : {},
             ...args.nature ? { nature: args.nature } : {},
@@ -31541,11 +31750,11 @@ function createWaguiServer() {
     "swg_spec_search",
     {
       description: "Full-text (or substring fallback) search over spec node content. For attribute-based narrowing, use swg_spec_query.",
-      inputSchema: { query: external_exports.string().min(1), limit: external_exports.number().int().positive().optional() }
+      inputSchema: { query: external_exports.string().min(1), limit: external_exports.number().int().positive().optional(), root: external_exports.string().optional() }
     },
     (args) => {
       try {
-        return text(currentService().search(args.query, args.limit ?? 50));
+        return text(serviceFor(args.root).search(args.query, args.limit ?? 50));
       } catch (error2) {
         return fail(error2);
       }
@@ -31561,14 +31770,15 @@ function createWaguiServer() {
         node: SpecNodeSchema,
         body: external_exports.string().optional(),
         by: external_exports.string().optional(),
-        note: external_exports.string().optional()
+        note: external_exports.string().optional(),
+        root: external_exports.string().optional()
       }
     },
     (args) => {
       try {
         const node = parseSpecNode(args.node);
         return text(
-          currentService().upsert(node, {
+          serviceFor(args.root).upsert(node, {
             ...args.body !== void 0 ? { body: args.body } : {},
             ...args.by !== void 0 ? { by: args.by } : {},
             ...args.note !== void 0 ? { note: args.note } : {}
@@ -31583,11 +31793,11 @@ function createWaguiServer() {
     "swg_spec_transition",
     {
       description: "Transition a spec node through the lifecycle state machine.",
-      inputSchema: { id: external_exports.string().min(1), to: external_exports.string().min(1), by: external_exports.string().optional(), note: external_exports.string().optional() }
+      inputSchema: { specId: external_exports.string().min(1), to: external_exports.string().min(1), by: external_exports.string().optional(), note: external_exports.string().optional(), root: external_exports.string().optional() }
     },
     (args) => {
       try {
-        currentService().transition(args.id, args.to, {
+        serviceFor(args.root).transition(args.specId, args.to, {
           ...args.by !== void 0 ? { by: args.by } : {},
           ...args.note !== void 0 ? { note: args.note } : {}
         });
@@ -31602,14 +31812,15 @@ function createWaguiServer() {
     {
       description: "Add (or remove) a typed edge from a spec node to another existing node.",
       inputSchema: {
-        id: external_exports.string().min(1),
+        specId: external_exports.string().min(1),
         edge: external_exports.object({ type: EdgeTypeSchema, to: external_exports.string().min(1) }),
-        remove: external_exports.boolean().optional()
+        remove: external_exports.boolean().optional(),
+        root: external_exports.string().optional()
       }
     },
     (args) => {
       try {
-        const service = currentService();
+        const service = serviceFor(args.root);
         const edgeType = EdgeTypeSchema.safeParse(args.edge.type);
         if (!edgeType.success) {
           throw new SpecStoreError(
@@ -31618,8 +31829,8 @@ function createWaguiServer() {
           );
         }
         const edge = { type: edgeType.data, to: args.edge.to };
-        if (args.remove) service.unlink(args.id, edge);
-        else service.link(args.id, edge);
+        if (args.remove) service.unlink(args.specId, edge);
+        else service.link(args.specId, edge);
         return text({ ok: true });
       } catch (error2) {
         return fail(error2);
@@ -31630,11 +31841,11 @@ function createWaguiServer() {
     "swg_spec_note",
     {
       description: "Append a review note to a spec node.",
-      inputSchema: { id: external_exports.string().min(1), by: external_exports.string().optional(), note: external_exports.string().min(1) }
+      inputSchema: { specId: external_exports.string().min(1), by: external_exports.string().optional(), note: external_exports.string().min(1), root: external_exports.string().optional() }
     },
     (args) => {
       try {
-        currentService().note(args.id, {
+        serviceFor(args.root).note(args.specId, {
           ...args.by !== void 0 ? { by: args.by } : {},
           note: args.note
         });
@@ -31647,9 +31858,9 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_scan",
     {
-      description: "Scan a repository for facts and write the facts file (default `<root>/.superwagui/facts.json`). Tree-sitter by default for 13 built-in languages (c, cpp, javascript, typescript, python, go, java, rust, bash, php, ruby, verilog, perl); pass an extractor manifest for other languages. The result reports per-language counts plus a `skipped` map (extension \u2192 count of files no registered language covers) \u2014 check `skipped` when factCount looks unexpectedly low.",
+      description: "Scan a repository for facts and write the facts file (default `<sourceRoot>/.superwagui/facts.json`). Tree-sitter by default for 13 built-in languages (c, cpp, javascript, typescript, python, go, java, rust, bash, php, ruby, verilog, perl); pass an extractor manifest for other languages. The result reports per-language counts plus a `skipped` map (extension \u2192 count of files no registered language covers) \u2014 check `skipped` when factCount looks unexpectedly low.",
       inputSchema: {
-        root: external_exports.string().min(1),
+        sourceRoot: external_exports.string().min(1),
         incremental: external_exports.boolean().optional(),
         outPath: external_exports.string().min(1).optional(),
         extractor: external_exports.object({
@@ -31665,7 +31876,7 @@ function createWaguiServer() {
         if (args.extractor) {
           return text(
             scanWithExtractor(
-              args.root,
+              args.sourceRoot,
               { ...args.extractor, description: "" },
               { ...args.outPath ? { outPath: args.outPath } : {} }
             )
@@ -31673,7 +31884,7 @@ function createWaguiServer() {
         }
         return text(
           new SpecService({}).scan({
-            sourceRoot: args.root,
+            sourceRoot: args.sourceRoot,
             ...args.incremental !== void 0 ? { incremental: args.incremental } : {},
             ...args.outPath ? { outPath: args.outPath } : {}
           })
@@ -31688,7 +31899,7 @@ function createWaguiServer() {
     {
       description: "Report spec coverage over function/macro facts: which facts no spec cites yet. factsPath defaults to the store's source-root .superwagui/facts.json; missing or stale facts trigger an automatic rescan \u2014 a legacy facts/facts.json alone surfaces a migration hint instead.",
       inputSchema: {
-        root: external_exports.string().min(1),
+        root: external_exports.string().optional(),
         module: external_exports.string().optional(),
         kind: external_exports.enum(["function", "macro", "class"]).optional(),
         factsPath: external_exports.string().optional()
@@ -31737,7 +31948,7 @@ function createWaguiServer() {
     {
       description: "Compare spec source digests against current code; reports changed/moved/missing drift and unverifiable (empty-digest) sources. factsPath defaults to the store's source-root .superwagui/facts.json; missing or stale facts trigger an automatic rescan \u2014 a legacy facts/facts.json alone surfaces a migration hint instead.",
       inputSchema: {
-        root: external_exports.string().min(1),
+        root: external_exports.string().optional(),
         factsPath: external_exports.string().optional()
       }
     },
@@ -31776,7 +31987,7 @@ function createWaguiServer() {
     "swg_reverse_report",
     {
       description: "Report spec counts, unknown ids, and citation pass rate for a store root.",
-      inputSchema: { root: external_exports.string().min(1) }
+      inputSchema: { root: external_exports.string().optional() }
     },
     (args) => {
       try {
@@ -31797,14 +32008,15 @@ function createWaguiServer() {
     {
       description: "Verify spec nodes' sources against their files; returns verdicts and pass rate. Full mode (no sample/ids) verifies every node and returns {verdicts, passRate}. Pass `ids` to verify specific nodes, or `sample` for a deterministic fidelity sample (stratified by source file, seeded per root+UTC day); those modes return {ids, seed?, verdicts, passRate}.",
       inputSchema: {
-        root: external_exports.string().min(1),
+        root: external_exports.string().optional(),
         sample: external_exports.number().int().positive().optional(),
         ids: external_exports.array(external_exports.string()).optional()
       }
     },
     (args) => {
       try {
-        const service = new SpecService({ store: openStore(args.root) });
+        const root = resolveRoot(args.root);
+        const service = new SpecService({ store: openStore(root) });
         const allNodes = service.nodes();
         if (args.ids) {
           const nodes = args.ids.map((id) => {
@@ -31822,7 +32034,7 @@ function createWaguiServer() {
         if (args.sample) {
           const sample = sampleForReview(allNodes, {
             sample: args.sample,
-            seed: `${args.root}:${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`
+            seed: `${root}:${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`
           });
           const idSet = new Set(sample.ids);
           const nodes = allNodes.filter((node) => idSet.has(node.id));
@@ -31838,9 +32050,9 @@ function createWaguiServer() {
   server2.registerTool(
     "swg_export_dossier",
     {
-      description: "Render a spec store into a portable dossier: a markdown report (index.md + modules/) and a self-contained HTML report (index.html), written flat into outDir. Requires .superwagui/specs/ under the project root storeRoot and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
+      description: "Render a spec store into a portable dossier: a markdown report (index.md + modules/) and a self-contained HTML report (index.html), written flat into outDir. Requires .superwagui/specs/ under the project root (default: discovered from the working directory) and an explicit outDir; missing store or outDir is a tool error, never a silent empty dossier.",
       inputSchema: {
-        storeRoot: external_exports.string().min(1),
+        root: external_exports.string().optional(),
         // N4: outDir is required at the schema level (exportDossier already
         // rejects a missing outDir at runtime — enforce it in the schema too).
         outDir: external_exports.string().min(1),
@@ -31850,7 +32062,7 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        const { data, outputs } = exportDossier(args.storeRoot, {
+        const { data, outputs } = exportDossier(resolveRoot(args.root), {
           ...args.outDir !== void 0 ? { outDir: args.outDir } : {},
           ...args.format !== void 0 ? { format: args.format } : {},
           ...args.generatedAt !== void 0 ? { generatedAt: args.generatedAt } : {}
@@ -31870,7 +32082,7 @@ function createWaguiServer() {
     {
       description: "List specs in the review queue, filtered by status. Returns spec IDs with basic metadata. Optional sampling for fidelity spot-checks.",
       inputSchema: {
-        root: external_exports.string().min(1),
+        root: external_exports.string().optional(),
         status: external_exports.array(external_exports.string()).optional(),
         limit: external_exports.number().int().positive().optional(),
         sample: external_exports.number().int().positive().optional()
@@ -31878,14 +32090,15 @@ function createWaguiServer() {
     },
     (args) => {
       try {
-        const service = new SpecService({ store: openStore(args.root) });
+        const root = resolveRoot(args.root);
+        const service = new SpecService({ store: openStore(root) });
         const allNodes = service.nodes();
         const statuses = args.status ?? ["under_review"];
         let filtered = allNodes.filter((node) => statuses.includes(node.status));
         if (args.sample && args.sample < filtered.length) {
           const sample = sampleForReview(filtered, {
             sample: args.sample,
-            seed: `${args.root}:${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`
+            seed: `${root}:${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`
           });
           const idSet = new Set(sample.ids);
           filtered = filtered.filter((node) => idSet.has(node.id));
@@ -31912,7 +32125,7 @@ function createWaguiServer() {
     {
       description: "Submit a review decision for a spec. 'confirm' transitions the spec to 'confirmed' (gated: all cited sources must exist on disk with a matching digest). 'reject' transitions the spec to 'unknown' (the rework pool) and requires a note with the reason. The decision is recorded as a review event in the audit log.",
       inputSchema: {
-        root: external_exports.string().min(1),
+        root: external_exports.string().optional(),
         specId: external_exports.string().min(1),
         decision: external_exports.enum(["confirm", "reject"]),
         reviewer: external_exports.string().min(1).default("agent"),
@@ -31948,7 +32161,7 @@ function createWaguiServer() {
     {
       description: "Reverse a review decision (v1.1 WS2): transition a confirmed or unknown spec back to 'under_review' so it re-enters the review queue \u2014 e.g. undo a bulk confirm or a mistaken reject. superseded and deleted specs are terminal and refuse rework (the core state machine is the single source of legality). The rework is recorded as a review event in the audit log; 'reviewer' is required so every rework is attributable.",
       inputSchema: {
-        root: external_exports.string().min(1),
+        root: external_exports.string().optional(),
         specId: external_exports.string().min(1),
         reviewer: external_exports.string().min(1),
         note: external_exports.string().optional()
@@ -31978,7 +32191,7 @@ function createWaguiServer() {
     {
       description: "Supersede a spec with a new one (v1.1 WS2): create a new spec from a markdown file (YAML frontmatter), attach an old\u2192new 'supersedes' edge, move the old spec to 'superseded', and put the new spec in the review queue as 'under_review' regardless of the status its file claims. All existence checks run before the first write. The old spec must be confirmed \u2014 the core state machine is the single source of legality.",
       inputSchema: {
-        root: external_exports.string().min(1),
+        root: external_exports.string().optional(),
         specId: external_exports.string().min(1),
         fromPath: external_exports.string().min(1),
         reviewer: external_exports.string().min(1),
@@ -31992,7 +32205,7 @@ function createWaguiServer() {
         if (!old) throw new SpecStoreError(`spec not found: ${args.specId}`, "not_found");
         let fileText;
         try {
-          fileText = readFileSync8(args.fromPath, "utf8");
+          fileText = readFileSync9(args.fromPath, "utf8");
         } catch {
           throw new SpecStoreError(`cannot read spec file: ${args.fromPath}`, "invalid");
         }
@@ -32005,26 +32218,14 @@ function createWaguiServer() {
             "invalid"
           );
         }
-        const newId = parsed.node.id;
-        if (newId === args.specId) {
-          throw new SpecStoreError(`${newId} cannot supersede itself`, "invalid");
-        }
-        if (service.get(newId)) {
-          throw new SpecStoreError(`spec already exists: ${newId}`, "invalid");
-        }
-        service.upsert(
-          { ...parsed.node, status: "under_review" },
-          { body: parsed.body, by: args.reviewer }
-        );
-        service.link(args.specId, { type: "supersedes", to: newId });
-        service.transition(args.specId, "superseded", {
+        service.supersede(args.specId, parsed.node, parsed.body, {
           by: args.reviewer,
-          note: args.note ?? `superseded by ${newId}`
+          ...args.note ? { note: args.note } : {}
         });
         return text({
           ok: true,
           supersededId: args.specId,
-          newId,
+          newId: parsed.node.id,
           newStatus: "under_review"
         });
       } catch (error2) {
@@ -32042,7 +32243,7 @@ function createWaguiServer() {
     },
     async (args) => {
       try {
-        return text(new PipelineService(args.root ?? process.cwd()).status());
+        return text(new PipelineService(resolveRoot(args.root)).status());
       } catch (error2) {
         return pipelineFail(error2);
       }
@@ -32064,7 +32265,21 @@ function createWaguiServer() {
             `unknown state: ${args.to} \u2014 legal states: ${PIPELINE_STATES.join(", ")}`
           );
         }
-        const service = new PipelineService(args.root ?? process.cwd());
+        const root = resolveRoot(args.root);
+        let warningLines = [];
+        try {
+          warningLines = openStore(root).loadWarnings.map(
+            (w) => `  - ${w.path}: ${w.reason}`
+          );
+        } catch {
+        }
+        if (warningLines.length > 0) {
+          throw new Error(
+            `pipeline advance blocked: ${warningLines.length} spec file(s) failed to load \u2014 run swg_repair (or \`spwg repair\`) first:
+` + warningLines.join("\n")
+          );
+        }
+        const service = new PipelineService(root);
         const outcome = service.advance(args.to);
         if (!outcome.result.ok) {
           throw new Error(
@@ -32097,7 +32312,7 @@ function createWaguiServer() {
     },
     async (args) => {
       try {
-        const service = new PipelineService(args.root ?? process.cwd());
+        const service = new PipelineService(resolveRoot(args.root));
         const by = (args.by ?? "").trim();
         const warnings = [];
         if (args.what === "design") {
@@ -32126,10 +32341,10 @@ function createWaguiServer() {
         }
         if (args.what === "plan") {
           if (!args.file) throw new Error("record plan requires file <plan.json>");
-          if (!existsSync8(args.file)) throw new Error(`file not found: ${args.file}`);
+          if (!existsSync9(args.file)) throw new Error(`file not found: ${args.file}`);
           let parsed;
           try {
-            parsed = JSON.parse(readFileSync8(args.file, "utf8"));
+            parsed = JSON.parse(readFileSync9(args.file, "utf8"));
           } catch (error2) {
             throw new Error(`invalid JSON: ${args.file} (${error2.message})`);
           }
@@ -32168,7 +32383,7 @@ function createWaguiServer() {
     },
     async (args) => {
       try {
-        const root = args.root ?? process.cwd();
+        const root = resolveRoot(args.root);
         const service = new PipelineService(root);
         const tasks = service.load().context.tasks;
         if (tasks.length === 0) throw new NoPlanError();
@@ -32178,6 +32393,25 @@ function createWaguiServer() {
         return text(report);
       } catch (error2) {
         return pipelineFail(error2);
+      }
+    }
+  );
+  server2.registerTool(
+    "swg_repair",
+    {
+      description: "Diagnose spec files the store skipped because they were malformed (B2). Returns the scanned count, the issues (path/problem/suggestion/fixable), and what was repaired. Read-only by default; pass fix=true to apply the safe auto-repair (derive a missing/empty spec id from the filename) and reload the store.",
+      inputSchema: {
+        root: external_exports.string().optional(),
+        fix: external_exports.boolean().optional()
+      }
+    },
+    (args) => {
+      try {
+        const store = openStore(args.root);
+        const report = repairSpecStore(store, { fix: args.fix === true });
+        return text(report);
+      } catch (error2) {
+        return fail(error2);
       }
     }
   );

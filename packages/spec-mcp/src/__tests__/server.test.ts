@@ -67,7 +67,7 @@ const callJson = async (name: string, args: Record<string, unknown> = {}) => {
 };
 
 describe("wagui MCP server", () => {
-  it("lists exactly the 22 swg_ tools", async () => {
+  it("lists exactly the 23 swg_ tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -78,6 +78,7 @@ describe("wagui MCP server", () => {
         "swg_pipeline_record",
         "swg_pipeline_status",
         "swg_plan_coverage",
+        "swg_repair",
         "swg_reverse_report",
         "swg_review_queue",
         "swg_review_rework",
@@ -127,7 +128,7 @@ describe("wagui MCP server", () => {
     );
     const outDir = mkdtempSync(join(tmpdir(), "wagui-mcp-export-out-"));
     const res = await callJson("swg_export_dossier", {
-      storeRoot: exportStore,
+      root: exportStore,
       outDir,
       format: "both",
       generatedAt: "2026-12-07T00:00:00Z",
@@ -140,7 +141,7 @@ describe("wagui MCP server", () => {
     // v1.2 WS5 OBS-C: flat layout — no dossier/ subdirectory.
     expect(existsSync(join(outDir, "dossier"))).toBe(false);
     const bogus = await call("swg_export_dossier", {
-      storeRoot: join(tmpdir(), "definitely-not-a-wagui-store"),
+      root: join(tmpdir(), "definitely-not-a-wagui-store"),
       outDir,
     });
     expect(bogus.isError).toBe(true);
@@ -249,13 +250,16 @@ describe("wagui MCP server", () => {
     await call("swg_spec_upsert", {
       node: { ...NODE, status: "under_review", sources: [goodSource()] },
       by: "agent",
+      root: storeRoot,
     });
-    expect((await callJson("swg_spec_get", { id: "req.demo" })).status).toBe("under_review");
-    expect((await callJson("swg_spec_query", { status: ["under_review"] })).map((n: SpecNode) => n.id)).toEqual([
-      "req.demo",
-    ]);
-    expect((await callJson("swg_spec_search", { query: "demo" })).map((n: SpecNode) => n.id)).toEqual(["req.demo"]);
-    await call("swg_spec_transition", { id: "req.demo", to: "confirmed", by: "human" });
+    expect((await callJson("swg_spec_get", { specId: "req.demo", root: storeRoot })).status).toBe("under_review");
+    expect(
+      (await callJson("swg_spec_query", { status: ["under_review"], root: storeRoot })).map((n: SpecNode) => n.id),
+    ).toEqual(["req.demo"]);
+    expect(
+      (await callJson("swg_spec_search", { query: "demo", root: storeRoot })).map((n: SpecNode) => n.id),
+    ).toEqual(["req.demo"]);
+    await call("swg_spec_transition", { specId: "req.demo", to: "confirmed", by: "human", root: storeRoot });
     const report = await callJson("swg_reverse_report", { root: storeRoot });
     expect(report.counts.total).toBe(1);
     expect(report.passRate.rate).toBe(1);
@@ -264,13 +268,13 @@ describe("wagui MCP server", () => {
   });
 
   it("returns tool errors instead of crashing", async () => {
-    const res = await call("swg_spec_get", { id: "req.ghost" });
+    const res = await call("swg_spec_get", { specId: "req.ghost", root: storeRoot });
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toMatch(/not found|not_found/i);
   });
 
   it("surfaces SpecStoreError code as JSON alongside the message", async () => {
-    const res = await call("swg_spec_get", { id: "req.ghost" });
+    const res = await call("swg_spec_get", { specId: "req.ghost", root: storeRoot });
     expect(res.isError).toBe(true);
     const parsed = JSON.parse(res.content[0].text as string) as { message: string; code: string };
     expect(parsed.code).toBe("not_found");
@@ -321,6 +325,7 @@ describe("wagui MCP server", () => {
           sources: [{ path: "cov.c", startLine: 1, endLine: 3, digest: "sha256:aa", certainty: "static" }],
         },
         by: "agent",
+        root,
       });
       const cov = await callJson("swg_coverage", { root, factsPath });
       expect(cov.denominator).toBe(2);
@@ -362,6 +367,7 @@ describe("wagui MCP server", () => {
           sources: [{ path: "prefix/cov.c", startLine: 1, endLine: 3, digest: "sha256:aa", certainty: "static" }],
         },
         by: "agent",
+        root,
       });
       const cov = await callJson("swg_coverage", { root, factsPath });
       expect(cov.covered).toBe(0);
@@ -411,7 +417,7 @@ describe("wagui MCP server", () => {
     it("reports clean when digests match", async () => {
       const { root, factsPath, digest } = setupDriftRepo();
       await call("swg_store_open", { root, create: true });
-      await call("swg_spec_upsert", { node: driftNode(digest), by: "agent" });
+      await call("swg_spec_upsert", { node: driftNode(digest), by: "agent", root });
       const res = await callJson("swg_check_drift", { root, factsPath });
       expect(res).toEqual({ clean: 1, unverifiableIds: [], drift: [] });
     });
@@ -419,7 +425,7 @@ describe("wagui MCP server", () => {
     it("flags changed source when the cited range no longer matches", async () => {
       const { root, factsPath, digest } = setupDriftRepo();
       await call("swg_store_open", { root, create: true });
-      await call("swg_spec_upsert", { node: driftNode(digest), by: "agent" });
+      await call("swg_spec_upsert", { node: driftNode(digest), by: "agent", root });
       // Mutate the source inside the cited range, then recompute facts (plan Task 5 step 3.2).
       const mutated = "int add(int a, int b) { return a - b; }\n";
       writeFileSync(join(root, "a.c"), mutated);
@@ -478,6 +484,7 @@ describe("wagui MCP server", () => {
       await call("swg_spec_upsert", {
         node: { ...NODE, id: "impl.add.pfx", status: "under_review", sources: [{ path: "prefix/a.c", startLine: 1, endLine: 1, digest, certainty: "static" as const }] },
         by: "agent",
+        root,
       });
       const res = await callJson("swg_check_drift", { root, factsPath });
       // B-1: the cited file exists and its digest matches, so the citation
@@ -508,6 +515,7 @@ describe("wagui MCP server", () => {
       await call("swg_spec_upsert", {
         node: { ...NODE, id: "impl.add.gone", status: "under_review", sources: [{ path: "prefix/gone.c", startLine: 1, endLine: 1, digest, certainty: "static" as const }] },
         by: "agent",
+        root,
       });
       rmSync(gone); // the cited file disappears after seeding
       const res = await callJson("swg_check_drift", { root, factsPath });
@@ -552,7 +560,7 @@ describe("swg_verify_citations sampling", () => {
   beforeAll(async () => {
     await call("swg_store_open", { root: sampRoot, create: true });
     for (let i = 0; i < 5; i++) {
-      await call("swg_spec_upsert", { node: sampNode(`samp.n${i}`, i + 1), by: "agent" });
+      await call("swg_spec_upsert", { node: sampNode(`samp.n${i}`, i + 1), by: "agent", root: sampRoot });
     }
   });
 
@@ -593,7 +601,7 @@ describe("swg_scan with external extractor", () => {
   it("runs an external extractor and writes a FactsFile", async () => {
     const outPath = join(pyRepo, "out", "facts.json");
     const res = await callJson("swg_scan", {
-      root: pyRepo,
+      sourceRoot: pyRepo,
       outPath,
       extractor: { name: "py", languages: ["python"], command: "python3", args: [EXTRACT_PY] },
     });
@@ -609,7 +617,7 @@ describe("swg_scan with external extractor", () => {
     const root = mkdtempSync(join(tmpdir(), "wagui-mcp-tree-"));
     writeFileSync(join(root, "a.c"), "int greet(void) { return 0; }\n");
     const outPath = join(root, "out", "facts.json");
-    const res = await callJson("swg_scan", { root, outPath });
+    const res = await callJson("swg_scan", { sourceRoot: root, outPath });
     expect(res.fileCount).toBe(1);
     expect(res.skipped).toBeDefined();
     const facts = loadFacts(outPath).facts;
@@ -647,6 +655,7 @@ describe("swg_review_queue and swg_review_submit", () => {
         review: [],
       },
       by: "test-agent",
+      root: reviewRoot,
     });
     
     await call("swg_spec_upsert", {
@@ -664,6 +673,7 @@ describe("swg_review_queue and swg_review_submit", () => {
         review: [],
       },
       by: "test-agent",
+      root: reviewRoot,
     });
     
     await call("swg_spec_upsert", {
@@ -681,6 +691,7 @@ describe("swg_review_queue and swg_review_submit", () => {
         review: [],
       },
       by: "test-agent",
+      root: reviewRoot,
     });
   });
 
@@ -714,7 +725,7 @@ describe("swg_review_queue and swg_review_submit", () => {
     expect(res.newStatus).toBe("confirmed");
 
     // Verify status changed and the decision was recorded in the audit log
-    const node = await callJson("swg_spec_get", { id: "review.test1" });
+    const node = await callJson("swg_spec_get", { specId: "review.test1", root: reviewRoot });
     expect(node.status).toBe("confirmed");
     expect(node.review).toHaveLength(2);
     expect(node.review[1].action).toBe("transition");
@@ -734,7 +745,7 @@ describe("swg_review_queue and swg_review_submit", () => {
     expect(res.newStatus).toBe("unknown");
 
     // Verify status changed and the decision was recorded in the audit log
-    const node = await callJson("swg_spec_get", { id: "review.test2" });
+    const node = await callJson("swg_spec_get", { specId: "review.test2", root: reviewRoot });
     expect(node.status).toBe("unknown");
     expect(node.review).toHaveLength(2);
     expect(node.review[1].action).toBe("transition");
@@ -770,15 +781,18 @@ describe("swg_spec_link validates edge type (C1 regression)", () => {
     await call("swg_spec_upsert", {
       node: { ...NODE, id: "req.link-a", sources: [] },
       by: "test-agent",
+      root: linkRoot,
     });
     await call("swg_spec_upsert", {
       node: { ...NODE, id: "req.link-b", sources: [] },
       by: "test-agent",
+      root: linkRoot,
     });
 
     const bad = await call("swg_spec_link", {
-      id: "req.link-a",
+      specId: "req.link-a",
       edge: { type: "implements", to: "req.link-b" },
+      root: linkRoot,
     });
     expect(bad.isError).toBe(true);
     // The SDK rejects the enum violation before the handler runs; the
@@ -786,16 +800,17 @@ describe("swg_spec_link validates edge type (C1 regression)", () => {
     expect(bad.content[0].text).toMatch(/enum|invalid edge type/);
 
     // The invalid edge must not have been persisted.
-    const a = await callJson("swg_spec_get", { id: "req.link-a" });
+    const a = await callJson("swg_spec_get", { specId: "req.link-a", root: linkRoot });
     expect(a.edges).toHaveLength(0);
 
     // A valid edge type still works, and the store stays readable.
     const ok = await callJson("swg_spec_link", {
-      id: "req.link-a",
+      specId: "req.link-a",
       edge: { type: "satisfies", to: "req.link-b" },
+      root: linkRoot,
     });
     expect(ok.ok).toBe(true);
-    const a2 = await callJson("swg_spec_get", { id: "req.link-a" });
+    const a2 = await callJson("swg_spec_get", { specId: "req.link-a", root: linkRoot });
     expect(a2.edges).toEqual([{ type: "satisfies", to: "req.link-b" }]);
   });
 });
@@ -812,6 +827,7 @@ describe("swg_check_drift stale-facts rescan (B-3)", () => {
         sources: [{ path: "widget.c", startLine: 1, endLine: 1, digest: computeDigest(join(root, "widget.c"), 1, 1), certainty: "static" }],
       },
       by: "agent",
+      root,
     });
   };
 
@@ -881,6 +897,7 @@ describe("swg_check_drift stale-facts rescan (B-3)", () => {
           sources: [{ path: "widget.c", startLine: 1, endLine: 1, digest: computeDigest(join(codeDir, "widget.c"), 1, 1), certainty: "static" }],
         },
         by: "agent",
+        root: storeDir,
       });
       // Facts at the SOURCE ROOT default location (W-8 default).
       mkdirSync(join(codeDir, ".superwagui"), { recursive: true });
@@ -931,7 +948,7 @@ describe("swg_review_rework (v1.1 WS2)", () => {
       ["rework.superseded", "superseded"],
       ["rework.deleted", "deleted"],
     ] as const) {
-      await call("swg_spec_upsert", { node: fixture(id, status), by: "test-agent" });
+      await call("swg_spec_upsert", { node: fixture(id, status), by: "test-agent", root: reworkRoot });
     }
   });
 
@@ -943,7 +960,7 @@ describe("swg_review_rework (v1.1 WS2)", () => {
     });
     expect(res.ok).toBe(true);
     expect(res.newStatus).toBe("under_review");
-    const node = (await callJson("swg_spec_get", { id: "rework.confirmed" })) as SpecNode;
+    const node = (await callJson("swg_spec_get", { specId: "rework.confirmed", root: reworkRoot })) as SpecNode;
     expect(node.status).toBe("under_review");
     const evt = node.review[node.review.length - 1];
     expect(evt.action).toBe("transition");
@@ -958,7 +975,7 @@ describe("swg_review_rework (v1.1 WS2)", () => {
     });
     expect(res.ok).toBe(true);
     expect(res.newStatus).toBe("under_review");
-    const node = (await callJson("swg_spec_get", { id: "rework.unknown" })) as SpecNode;
+    const node = (await callJson("swg_spec_get", { specId: "rework.unknown", root: reworkRoot })) as SpecNode;
     expect(node.status).toBe("under_review");
   });
 
@@ -970,7 +987,7 @@ describe("swg_review_rework (v1.1 WS2)", () => {
       note: "bulk reject mistake",
     });
     expect(res.ok).toBe(true);
-    const node = (await callJson("swg_spec_get", { id: "rework.note" })) as SpecNode;
+    const node = (await callJson("swg_spec_get", { specId: "rework.note", root: reworkRoot })) as SpecNode;
     const evt = node.review[node.review.length - 1];
     expect(evt.note).toBe("bulk reject mistake");
   });
@@ -1068,7 +1085,7 @@ describe("swg_review_supersede (v1.1 WS2)", () => {
       ["sup.review", "under_review"],
       ["sup.old", "superseded"],
     ] as const) {
-      await call("swg_spec_upsert", { node: fixture(id, status), by: "test-agent" });
+      await call("swg_spec_upsert", { node: fixture(id, status), by: "test-agent", root: supRoot });
     }
   });
 
@@ -1084,7 +1101,7 @@ describe("swg_review_supersede (v1.1 WS2)", () => {
     expect(res.newId).toBe("sup.new");
     expect(res.newStatus).toBe("under_review");
 
-    const old = (await callJson("swg_spec_get", { id: "sup.confirmed" })) as SpecNode;
+    const old = (await callJson("swg_spec_get", { specId: "sup.confirmed", root: supRoot })) as SpecNode;
     expect(old.status).toBe("superseded");
     expect(old.edges).toContainEqual({ type: "supersedes", to: "sup.new" });
     const evt = old.review[old.review.length - 1];
@@ -1092,7 +1109,7 @@ describe("swg_review_supersede (v1.1 WS2)", () => {
     expect(evt.by).toBe("alice");
     expect(evt.note).toBe("superseded by sup.new");
 
-    const neo = (await callJson("swg_spec_get", { id: "sup.new" })) as SpecNode;
+    const neo = (await callJson("swg_spec_get", { specId: "sup.new", root: supRoot })) as SpecNode;
     expect(neo.status).toBe("under_review");
     expect(neo.review.some((e) => e.action === "create" && e.by === "alice")).toBe(true);
   });
@@ -1106,7 +1123,7 @@ describe("swg_review_supersede (v1.1 WS2)", () => {
       note: "replaced by v2 wording",
     });
     expect(res.ok).toBe(true);
-    const node = (await callJson("swg_spec_get", { id: "sup.note" })) as SpecNode;
+    const node = (await callJson("swg_spec_get", { specId: "sup.note", root: supRoot })) as SpecNode;
     expect(node.review[node.review.length - 1].note).toBe("replaced by v2 wording");
   });
 
@@ -1118,7 +1135,7 @@ describe("swg_review_supersede (v1.1 WS2)", () => {
       reviewer: "alice",
     });
     expect(res.ok).toBe(true);
-    const neo = (await callJson("swg_spec_get", { id: "sup.forced" })) as SpecNode;
+    const neo = (await callJson("swg_spec_get", { specId: "sup.forced", root: supRoot })) as SpecNode;
     expect(neo.status).toBe("under_review");
   });
 
