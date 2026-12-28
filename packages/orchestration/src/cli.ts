@@ -84,7 +84,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   scan: ['out'],
   seed: ['store', 'repo', 'by', 'force'],
   review: ['store', 'repo', 'status', 'limit', 'by', 'note', 'from', 'json'],
-  coverage: ['store', 'repo', 'facts', 'kind', 'module'],
+  coverage: ['store', 'repo', 'facts', 'kind', 'module', 'limit', 'all'],
   dossier: ['store', 'out', 'format'],
   doctor: ['store', 'repo', 'facts'],
   repair: ['store', 'fix'],
@@ -128,6 +128,12 @@ usage: spwg <subcommand> [args]
 --store <r> is optional everywhere: it is the project root (the directory
 containing .superwagui/). When omitted, the project root is discovered by
 walking up from the current directory.
+
+Spec lifecycle: generated → under_review → confirmed → superseded. A seeded
+spec enters under_review (citation-verified) or unknown (rework pool);
+\`review confirm\` promotes under_review → confirmed; \`review supersede <id>\`
+opens a NEW under_review spec and marks the old one superseded (terminal,
+auditable). Details: docs/specs/11-REVERSE-PATH.md.
 `;
 
 /** Edit distance for near-miss subcommand suggestions. */
@@ -1311,17 +1317,47 @@ function runCoverage(args: string[]): void {
     ...(flags['module'] !== undefined ? { module: flags['module'] } : {}),
     ...(kind !== undefined ? { kind: kind as (typeof COVERAGE_KINDS)[number] } : {}),
   });
+  // v1.8 WS4/T7-T8: actionable coverage — a directory-grouped ranked top-N
+  // priority list (which modules to spec first) plus a bounded orphan list.
+  // `--limit <n>` caps the ranked list (default 10); `--all` (or `--limit all`)
+  // shows every ranked module and every orphan. Note: the flag parser treats a
+  // bare `--all` as a value flag, so put `--all` last (or use `--limit N`).
+  const limitArg = flags['limit'];
+  const showAll = flags['all'] !== undefined || limitArg === 'all';
+  let limit = 10;
+  if (!showAll && limitArg !== undefined) {
+    const parsed = Number.parseInt(limitArg, 10);
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      process.stderr.write(
+        `invalid --limit value: ${limitArg} (expected a positive integer or "all")\n`,
+      );
+      process.exit(2);
+    }
+    limit = parsed;
+  }
+  const ranking = showAll ? report.ranking : report.ranking.slice(0, limit);
   process.stdout.write(
-    `coverage: covered ${report.covered} / denominator ${report.denominator} (${report.gaps.length} gap(s))\n`,
+    `coverage: covered ${report.covered} / denominator ${report.denominator} (${report.totalOrphans} orphan(s))\n`,
   );
-  for (const gap of report.gaps.slice(0, 10)) {
-    process.stdout.write(`gap: ${gap.path}:${gap.startLine}-${gap.endLine} ${gap.name} (${gap.kind})\n`);
+  process.stdout.write(
+    `ranking (directories by uncovered definitions${showAll ? ', all' : `, top ${limit}`}):\n`,
+  );
+  for (const dir of ranking) {
+    const pct = Math.round(dir.coverage * 100);
+    process.stdout.write(
+      `  ${dir.dir}: ${dir.covered}/${dir.total} covered (${dir.uncovered} uncovered, ${pct}%)\n`,
+    );
   }
-  if (report.gaps.length > 10) {
-    process.stdout.write(`... and ${report.gaps.length - 10} more gap(s)\n`);
+  const orphans = showAll ? report.gaps : report.orphans;
+  for (const gap of orphans) {
+    process.stdout.write(
+      `orphan: ${gap.path}:${gap.startLine}-${gap.endLine} ${gap.name} (${gap.kind})\n`,
+    );
   }
-  for (const [mod, counts] of Object.entries(report.byModule)) {
-    process.stdout.write(`byModule: ${mod} ${counts.covered}/${counts.total}\n`);
+  if (report.totalOrphans > orphans.length) {
+    process.stdout.write(
+      `... and ${report.totalOrphans - orphans.length} more orphan(s) — use --all to show every orphan\n`,
+    );
   }
   if (report.warning) {
     process.stdout.write(`warning: ${report.warning}\n`);

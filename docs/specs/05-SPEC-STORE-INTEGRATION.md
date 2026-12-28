@@ -30,6 +30,16 @@ rejected       → failed review
 
 State transitions must leave an audit record.
 
+### Supersede flow
+
+Superseding a **confirmed** spec never edits it in place. `spwg review
+supersede <id> --from <new-spec.md> --by <who>` opens a **new** spec from
+`<new-spec.md>` (filed as `under_review`, still needing human confirmation) and
+marks the old spec `superseded` (terminal, still auditable, linked by a
+`supersedes` edge). A spec with a broken citation is rework (back to
+`under_review`/`unknown`), not supersede. See `11-REVERSE-PATH.md` for the full
+reverse-path review flow.
+
 ### Relationship Between Task and Spec
 
 Every implementation task **must** hold:

@@ -1466,9 +1466,9 @@ describe('coverage CLI', () => {
         process.cwd(),
       );
       expect(status).toBe(0);
-      expect(stdout).toContain('coverage: covered 1 / denominator 2 (1 gap(s))');
-      expect(stdout).toContain('gap: calc.js:5-7 sub (function)');
-      expect(stdout).toContain('byModule: calc.js 1/2');
+      expect(stdout).toContain('coverage: covered 1 / denominator 2 (1 orphan(s))');
+      expect(stdout).toContain('orphan: calc.js:5-7 sub (function)');
+      expect(stdout).toContain('calc.js: 1/2 covered (1 uncovered, 50%)');
     } finally {
       cleanup();
     }
@@ -1513,8 +1513,8 @@ describe('coverage CLI', () => {
       // sourceRoot (repo), not the unrelated cwd.
       const { stdout, status } = runCli(['coverage', '--store', storeRoot], process.cwd());
       expect(status).toBe(0);
-      expect(stdout).toContain('coverage: covered 1 / denominator 2 (1 gap(s))');
-      expect(stdout).toContain('byModule: calc.js 1/2');
+      expect(stdout).toContain('coverage: covered 1 / denominator 2 (1 orphan(s))');
+      expect(stdout).toContain('calc.js: 1/2 covered (1 uncovered, 50%)');
     } finally {
       cleanup();
     }
@@ -1536,6 +1536,47 @@ describe('coverage CLI', () => {
     } finally {
       cleanup();
       rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  it('accepts --limit/--all and prints the directory ranking (v1.8 WS4)', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    const factsPath = join(repo, '.superwagui', 'facts.json');
+    try {
+      scanRepo({ repoRoot: repo, outPath: factsPath });
+      const limited = runCli(
+        ['coverage', '--store', storeRoot, '--facts', factsPath, '--limit', '5'],
+        process.cwd(),
+      );
+      expect(limited.status).toBe(0);
+      expect(limited.stdout).toContain('ranking (directories by uncovered definitions, top 5):');
+      expect(limited.stdout).toContain('calc.js: 1/2 covered (1 uncovered, 50%)');
+      // --all (bare flag, must be last) shows every ranked module.
+      const all = runCli(
+        ['coverage', '--store', storeRoot, '--facts', factsPath, '--all'],
+        process.cwd(),
+      );
+      expect(all.status).toBe(0);
+      expect(all.stdout).toContain('ranking (directories by uncovered definitions, all):');
+      expect(all.stdout).toContain('calc.js: 1/2 covered (1 uncovered, 50%)');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('exits 2 on an invalid --limit value (v1.8 WS4)', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    const factsPath = join(repo, '.superwagui', 'facts.json');
+    try {
+      scanRepo({ repoRoot: repo, outPath: factsPath });
+      const { stderr, status } = runCliFull(
+        ['coverage', '--store', storeRoot, '--facts', factsPath, '--limit', '0'],
+        process.cwd(),
+      );
+      expect(status).toBe(2);
+      expect(stderr).toContain('invalid --limit value');
+    } finally {
+      cleanup();
     }
   });
 });

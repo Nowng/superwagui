@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkSourcePathPrefix, computeCoverage } from "../coverage.js";
+import { checkSourcePathPrefix, computeCoverage, ORPHAN_CAP } from "../coverage.js";
 import type { FactNode, Source } from "../../models/index.js";
 
 const fn = (name: string, file: string, s: number, e: number): FactNode => ({
@@ -66,6 +66,91 @@ describe("computeCoverage", () => {
     expect(computeCoverage(mixed, [], { kind: "class" }).denominator).toBe(1);
   });
 });
+
+describe("computeCoverage ranking (v1.8 WS4/T7)", () => {
+  // Three top-level directories with distinct uncovered counts so the primary
+  // sort (uncovered desc) is unambiguous: drivers(3) > src(2) > fs(1).
+  const ranked: FactNode[] = [
+    fn("d1", "drivers/net.c", 1, 2),
+    fn("d2", "drivers/net.c", 3, 4),
+    fn("d3", "drivers/net.c", 5, 6),
+    fn("s1", "src/parse.c", 10, 20),
+    fn("s2", "src/parse.c", 22, 30),
+    fn("f1", "fs/ext4.c", 1, 2),
+  ];
+
+  it("groups ranking by top-segment directory and sorts worst-first", () => {
+    const r = computeCoverage(ranked, []);
+    expect(r.ranking.map((d) => d.dir)).toEqual(["drivers", "src", "fs"]);
+    expect(r.ranking[0]).toMatchObject({ dir: "drivers", covered: 0, total: 3, uncovered: 3 });
+    expect(r.ranking[1]).toMatchObject({ dir: "src", covered: 0, total: 2, uncovered: 2 });
+    expect(r.ranking[2]).toMatchObject({ dir: "fs", covered: 0, total: 1, uncovered: 1 });
+  });
+
+  it("computes the coverage fraction per directory", () => {
+    const nodes = [{ id: "a", sources: [cite("drivers/net.c", 1, 2)] }];
+    const r = computeCoverage(ranked, nodes);
+    const drivers = r.ranking.find((d) => d.dir === "drivers")!;
+    expect(drivers.covered).toBe(1);
+    expect(drivers.uncovered).toBe(2);
+    expect(drivers.coverage).toBeCloseTo(1 / 3);
+  });
+
+  it("breaks uncovered ties by total desc, then dir asc", () => {
+    // zzz: 2 uncovered / total 2; aaa: 2 uncovered / total 3 → tie on
+    // uncovered, so total desc puts aaa first.
+    const tie: FactNode[] = [
+      fn("z1", "zzz/a.c", 1, 2),
+      fn("z2", "zzz/a.c", 3, 4),
+      fn("b1", "aaa/b.c", 1, 2),
+      fn("b2", "aaa/b.c", 3, 4),
+      fn("b3", "aaa/b.c", 5, 6),
+    ];
+    const nodes = [{ id: "a", sources: [cite("aaa/b.c", 1, 2)] }]; // covers b1
+    const r = computeCoverage(tie, nodes);
+    expect(r.ranking.map((d) => d.dir)).toEqual(["aaa", "zzz"]);
+  });
+
+  it("breaks full ties by dir ascending", () => {
+    // ccc and bbb each have 2 uncovered / total 2 → dir asc puts bbb first.
+    const tie: FactNode[] = [
+      fn("c1", "ccc/a.c", 1, 2),
+      fn("c2", "ccc/a.c", 3, 4),
+      fn("b1", "bbb/b.c", 1, 2),
+      fn("b2", "bbb/b.c", 3, 4),
+    ];
+    const r = computeCoverage(tie, []);
+    expect(r.ranking.map((d) => d.dir)).toEqual(["bbb", "ccc"]);
+  });
+
+  it("leaves ranking empty for an empty denominator", () => {
+    expect(computeCoverage([], []).ranking).toEqual([]);
+  });
+});
+
+describe("computeCoverage orphan cap (v1.8 WS4/T8)", () => {
+  it("caps the orphan preview at ORPHAN_CAP and reports totalOrphans", () => {
+    const many: FactNode[] = Array.from({ length: ORPHAN_CAP + 10 }, (_, i) =>
+      fn(`f${i}`, "big/x.c", i * 2 + 1, i * 2 + 2),
+    );
+    const r = computeCoverage(many, []);
+    expect(r.totalOrphans).toBe(ORPHAN_CAP + 10);
+    expect(r.gaps).toHaveLength(ORPHAN_CAP + 10);
+    expect(r.orphans).toHaveLength(ORPHAN_CAP);
+    expect(r.orphans).toEqual(r.gaps.slice(0, ORPHAN_CAP));
+  });
+
+  it("reports totalOrphans equal to gaps when under the cap", () => {
+    const r = computeCoverage(rankedFixture(), []);
+    expect(r.totalOrphans).toBe(r.gaps.length);
+    expect(r.orphans).toEqual(r.gaps);
+  });
+});
+
+const rankedFixture = (): FactNode[] => [
+  fn("d1", "drivers/net.c", 1, 2),
+  fn("s1", "src/parse.c", 10, 20),
+];
 
 describe("checkSourcePathPrefix", () => {
   it("warns when every citation carries a prefix no fact file carries", () => {
