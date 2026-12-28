@@ -276,6 +276,17 @@ export class SpecStore {
         };
         return;
       }
+      // WS2 lazy-load: the index must carry ears + review_json to reconstruct a
+      // full SpecNode. An index.db written before those columns existed cannot
+      // serve nodes losslessly — fall back to the file scan until repair --fix
+      // rebuilds it with the current schema.
+      if (!SpecIndex.hasCurrentSchema(this.indexPath)) {
+        this.indexStatus = {
+          state: "fallback",
+          reason: "index.db schema outdated (missing ears/review) — repair --fix to rebuild",
+        };
+        return;
+      }
       this.index = SpecIndex.open(this.indexPath);
       this.indexStatus = { state: "loaded" };
     } catch {
@@ -471,50 +482,52 @@ export class SpecStore {
   }
 
   get(id: string): SpecNode | null {
+    // WS2 lazy-load: serve from the index when it is wired, without parsing every
+    // spec file into memory.
+    if (this.index && existsSync(this.indexPath)) {
+      return this.index.nodeById(id);
+    }
     this.ensureLoaded();
     return this.entries.get(id)?.node ?? null;
   }
 
   /** Query by filter; uses the index when present, else an in-memory scan. */
   query(filter: SpecQueryFilter = {}): SpecNode[] {
-    this.ensureLoaded();
-    let ids: string[];
+    // WS2 lazy-load: reconstruct matching nodes straight from the index — no
+    // .md parse, no in-memory entry map. queryNodes already orders by id.
     if (this.index && existsSync(this.indexPath)) {
-      ids = this.index.idsByFilter(filter);
-    } else {
-      ids = [...this.entries.values()]
-        .filter(({ node }) => {
-          if (filter.status && !filter.status.includes(node.status)) return false;
-          if (filter.type && !filter.type.includes(node.type)) return false;
-          if (filter.nature && !filter.nature.includes(node.nature)) return false;
-          if (filter.missingEvidence && node.sources.length !== 0) return false;
-          return true;
-        })
-        .map(({ node }) => node.id);
+      return this.index.queryNodes(filter);
     }
-    return ids
-      .map((id) => this.entries.get(id)?.node)
-      .filter((n): n is SpecNode => n !== undefined)
+    this.ensureLoaded();
+    return [...this.entries.values()]
+      .filter(({ node }) => {
+        if (filter.status && !filter.status.includes(node.status)) return false;
+        if (filter.type && !filter.type.includes(node.type)) return false;
+        if (filter.nature && !filter.nature.includes(node.nature)) return false;
+        if (filter.missingEvidence && node.sources.length !== 0) return false;
+        return true;
+      })
+      .map(({ node }) => node)
       .sort((a, b) => a.id.localeCompare(b.id));
   }
 
   /** Full-text-ish search: index when present, else substring over id/title/body. */
   search(text: string, limit = 50): SpecNode[] {
+    // WS2 lazy-load: FTS picks the ids, the index reconstructs the nodes — no
+    // .md parse. Same id selection + ordering + slice as the fallback so results
+    // are identical across paths.
+    if (this.index && existsSync(this.indexPath)) {
+      const ids = this.index.searchIds(text, limit);
+      return this.index
+        .nodesByIds(ids)
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .slice(0, limit);
+    }
     this.ensureLoaded();
     const needle = text.toLowerCase();
-    let ids: string[];
-    if (this.index && existsSync(this.indexPath)) {
-      ids = this.index.searchIds(text, limit);
-    } else {
-      ids = [...this.entries.values()]
-        .filter(({ node, body }) =>
-          `${node.id}\n${node.title}\n${body}`.toLowerCase().includes(needle),
-        )
-        .map(({ node }) => node.id);
-    }
-    return ids
-      .map((id) => this.entries.get(id)?.node)
-      .filter((n): n is SpecNode => n !== undefined)
+    return [...this.entries.values()]
+      .filter(({ node, body }) => `${node.id}\n${node.title}\n${body}`.toLowerCase().includes(needle))
+      .map(({ node }) => node)
       .sort((a, b) => a.id.localeCompare(b.id))
       .slice(0, limit);
   }
