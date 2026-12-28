@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { parseSpecNode } from "../models/index.js";
+import { parseSpecNode, StatusSchema } from "../models/index.js";
 import { TYPE_DIRS } from "./store.js";
 import type { SpecStore } from "./store.js";
 
@@ -15,14 +15,21 @@ import type { SpecStore } from "./store.js";
  * applies the *safe* autonomous repairs. Anything it cannot fix safely is
  * reported for guided (human/agent-in-the-loop) attention.
  *
- * Safe autonomous repair (currently the only one):
+ * Safe autonomous repairs (v1.8 WS6):
  *   - a spec file whose frontmatter parses but whose `id` is missing/empty,
  *     and which becomes a fully valid SpecNode once `id` is derived from the
- *     filename (req.foo.md -> req.foo). The fix re-serializes the frontmatter
- *     and is only written after the result re-validates against SpecNodeSchema.
+ *     filename (req.foo.md -> req.foo).
+ *   - a spec file whose `status` is a case/whitespace variant of a valid enum
+ *     value (e.g. `Confirmed` -> `confirmed`, ` under_review ` -> `under_review`).
+ *   - a spec file whose frontmatter string values carry trivial leading/trailing
+ *     whitespace that, once trimmed, re-validates.
+ * Every fix re-serializes the frontmatter and is only written after the result
+ * re-validates against SpecNodeSchema.
  *
- * Everything else (missing/malformed frontmatter, schema violations beyond a
- * missing id, invalid derived ids) is *reported*, never silently rewritten.
+ * Everything else (missing/malformed frontmatter, a genuinely invalid or
+ * missing status, schema violations normalization cannot resolve, invalid
+ * derived ids) is *reported*, never silently rewritten — repair must not guess
+ * intent.
  */
 
 export type RepairIssue = {
@@ -49,12 +56,15 @@ export type RepairReport = {
 
 const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?/;
 
+/** Valid `status` enum values, derived from the schema so they never drift. */
+const VALID_STATUSES = new Set<string>(StatusSchema.options);
+
 /** Derive a candidate spec id from a file name: req.foo.md -> req.foo. */
 function idFromFilename(path: string): string {
   return basename(path).replace(/\.md$/, "");
 }
 
-/** Re-validate a candidate frontmatter mapping; returns the parsed id or null. */
+/** Re-validate a candidate frontmatter mapping; returns true when it parses. */
 function validateCandidate(obj: Record<string, unknown>): boolean {
   try {
     parseSpecNode(obj);
@@ -62,6 +72,42 @@ function validateCandidate(obj: Record<string, unknown>): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Attempt a SAFE normalization of a parsed frontmatter mapping (v1.8 WS6).
+ * Returns the normalized mapping, or `null` when nothing safe changed. The
+ * caller MUST re-validate the result against SpecNodeSchema before writing.
+ *
+ * Safe transforms only:
+ *  - trim leading/trailing whitespace from top-level string values (T10);
+ *  - lowercase `status` when the value is a case variant of a valid enum
+ *    (T9, decision Q7: case/whitespace variants only — a genuinely invalid or
+ *    missing status is never guessed).
+ */
+function normalizeFrontmatter(obj: Record<string, unknown>): Record<string, unknown> | null {
+  const out: Record<string, unknown> = { ...obj };
+  let changed = false;
+
+  for (const [key, value] of Object.entries(out)) {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed !== value) {
+        out[key] = trimmed;
+        changed = true;
+      }
+    }
+  }
+
+  if (typeof out.status === "string") {
+    const lowered = (out.status as string).toLowerCase();
+    if (VALID_STATUSES.has(lowered) && lowered !== out.status) {
+      out.status = lowered;
+      changed = true;
+    }
+  }
+
+  return changed ? out : null;
 }
 
 /**
@@ -140,6 +186,16 @@ export function diagnoseSpecFile(path: string): RepairIssue | null {
     parseSpecNode(obj);
     return null; // genuinely valid; nothing to report
   } catch (error) {
+    const normalized = normalizeFrontmatter(obj);
+    if (normalized !== null && validateCandidate(normalized)) {
+      return {
+        path,
+        problem: (error as Error).message,
+        suggestion:
+          "normalize the frontmatter (status case/whitespace variant and/or trimmed values) so the node re-validates — safe to apply with --fix",
+        fixable: true,
+      };
+    }
     return {
       path,
       problem: (error as Error).message,
@@ -173,11 +229,22 @@ function applySafeFix(path: string): boolean {
   const obj = fm as Record<string, unknown>;
   const idMissing =
     obj.id === undefined || obj.id === null || obj.id === "" || typeof obj.id !== "string";
-  if (!idMissing) return false; // only the missing-id case is auto-fixed
-  obj.id = idFromFilename(path);
-  if (!validateCandidate(obj)) return false; // derived id still invalid — do not write
+
+  let candidate: Record<string, unknown>;
+  if (idMissing) {
+    candidate = { ...obj, id: idFromFilename(path) };
+  } else {
+    // id present but the file failed to load — try a safe normalization (status
+    // case/whitespace variant, trimmed values) and only proceed when the result
+    // re-validates.
+    const normalized = normalizeFrontmatter(obj);
+    if (normalized === null) return false; // nothing safe to change
+    candidate = normalized;
+  }
+  if (!validateCandidate(candidate)) return false; // still invalid — do not write
+
   const body = text.slice(fmMatch[0].length).replace(/^\n/, "");
-  writeFileSync(path, `---\n${stringifyYaml(obj)}---\n\n${body}`, "utf-8");
+  writeFileSync(path, `---\n${stringifyYaml(candidate)}---\n\n${body}`, "utf-8");
   return true;
 }
 

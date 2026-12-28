@@ -286,3 +286,92 @@ describe("v1.8 WS3 — repair fast path (fingerprint + cache)", () => {
     expect(second.scanned).toBe(2);
   });
 });
+
+describe("v1.8 WS6 — safe frontmatter normalization (T9/T10)", () => {
+  it("auto-fixes a status case variant (Confirmed -> confirmed)", () => {
+    const front = VALID_FRONT.replace("id: req.demo", "id: req.case").replace(
+      "status: generated",
+      "status: Confirmed",
+    );
+    const path = writeSpec("requirements/req.case.md", front);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const report = repairSpecStore(store, { fix: true });
+    expect(report.issues).toHaveLength(1);
+    expect(report.issues[0]?.fixable).toBe(true);
+    expect(report.repaired).toEqual([path]);
+    expect(report.remaining).toHaveLength(0);
+
+    const fixed = readFileSync(path, "utf-8");
+    expect(fixed).toMatch(/^status: confirmed$/m);
+    expect(store.get("req.case")).toBeDefined();
+    expect(store.get("req.case")?.status).toBe("confirmed");
+  });
+
+  it("auto-fixes a status whitespace variant (' under_review ' -> under_review)", () => {
+    const front = VALID_FRONT.replace("id: req.demo", "id: req.ws").replace(
+      "status: generated",
+      'status: " under_review "',
+    );
+    const path = writeSpec("requirements/req.ws.md", front);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const report = repairSpecStore(store, { fix: true });
+    expect(report.issues[0]?.fixable).toBe(true);
+    expect(report.repaired).toEqual([path]);
+
+    const fixed = readFileSync(path, "utf-8");
+    expect(fixed).toMatch(/^status: under_review$/m);
+    expect(store.get("req.ws")?.status).toBe("under_review");
+  });
+
+  it("auto-fixes leading/trailing whitespace in a constrained string field (id)", () => {
+    const front = VALID_FRONT.replace("id: req.demo", 'id: " req.idws "');
+    const path = writeSpec("requirements/req.idws.md", front);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const report = repairSpecStore(store, { fix: true });
+    expect(report.issues[0]?.fixable).toBe(true);
+    expect(report.repaired).toEqual([path]);
+
+    const fixed = readFileSync(path, "utf-8");
+    expect(fixed).toMatch(/^id: req\.idws$/m);
+    expect(store.get("req.idws")).toBeDefined();
+  });
+
+  it("does not auto-fix a genuinely invalid status value", () => {
+    const front = VALID_FRONT.replace("id: req.demo", "id: req.banana").replace(
+      "status: generated",
+      "status: banana",
+    );
+    const path = writeSpec("requirements/req.banana.md", front);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const report = repairSpecStore(store, { fix: true });
+    expect(report.issues).toHaveLength(1);
+    expect(report.issues[0]?.fixable).toBe(false);
+    expect(report.repaired).toEqual([]);
+    expect(report.remaining).toHaveLength(1);
+    expect(readFileSync(path, "utf-8")).toContain("status: banana");
+  });
+
+  it("does not auto-fix a missing status", () => {
+    const front = VALID_FRONT.replace("id: req.demo", "id: req.nostatus").replace(
+      "status: generated\n",
+      "",
+    );
+    const path = writeSpec("requirements/req.nostatus.md", front);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const report = repairSpecStore(store, { fix: true });
+    expect(report.issues).toHaveLength(1);
+    expect(report.issues[0]?.fixable).toBe(false);
+    expect(report.repaired).toEqual([]);
+    expect(readFileSync(path, "utf-8")).not.toMatch(/^status:/m);
+  });
+});
