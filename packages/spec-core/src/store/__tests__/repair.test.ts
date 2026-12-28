@@ -375,3 +375,52 @@ describe("v1.8 WS6 — safe frontmatter normalization (T9/T10)", () => {
     expect(readFileSync(path, "utf-8")).not.toMatch(/^status:/m);
   });
 });
+
+describe("v1.8 WS2 — repair --fix builds the index on a clean store", () => {
+  const indexPath = () => join(specsDir, "_meta", "index.db");
+
+  it("clean store + --fix: builds the index so the doctor advice holds", () => {
+    writeSpec("requirements/req.demo.md", VALID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    // No index yet on a fresh store.
+    expect(store.indexState?.state).not.toBe("loaded");
+    expect(existsSync(indexPath())).toBe(false);
+
+    const report = repairSpecStore(store, { fix: true });
+    expect(report.repaired).toHaveLength(0); // clean store — nothing to repair
+
+    // --fix built the derived index (file on disk + loaded state).
+    expect(existsSync(indexPath())).toBe(true);
+    expect(store.indexState?.state).toBe("loaded");
+  });
+
+  it("clean store + scan-only (no --fix): does NOT build the index", () => {
+    writeSpec("requirements/req.demo.md", VALID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    const report = repairSpecStore(store, { fix: false });
+    expect(report.repaired).toHaveLength(0);
+
+    expect(existsSync(indexPath())).toBe(false);
+    expect(store.indexState?.state).not.toBe("loaded");
+  });
+
+  it("repeat --fix on an unchanged clean store: fast-path no-op, index stays loaded", () => {
+    writeSpec("requirements/req.demo.md", VALID_FRONT);
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+
+    repairSpecStore(store, { fix: true }); // builds index + cache
+    expect(store.indexState?.state).toBe("loaded");
+
+    // Fresh store; unchanged tree -> fast path; index already loaded.
+    store.close();
+    store = SpecStore.open(storeRoot, { create: true });
+    const second = repairSpecStore(store, { fix: true });
+    expect(second.repaired).toEqual([]);
+    expect(store.indexState?.state).toBe("loaded");
+  });
+});

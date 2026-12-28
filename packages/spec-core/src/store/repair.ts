@@ -344,6 +344,9 @@ export function repairSpecStore(store: SpecStore, opts: { fix: boolean }): Repai
   // repaired. Skip the expensive loadWarnings rescan entirely.
   const cached = readRepairCache(specsDir);
   if (cached !== null && cached.fingerprint === fingerprint && cached.fixMode === opts.fix) {
+    // Even on the fast path, `--fix` must ensure the derived index exists so the
+    // doctor's "run repair --fix to build" advice holds (v1.8 WS2 consistency).
+    if (opts.fix) tryRebuildIndex(store, false);
     return { ...cached.report, repaired: [] };
   }
 
@@ -365,7 +368,9 @@ export function repairSpecStore(store: SpecStore, opts: { fix: boolean }): Repai
 
   if (opts.fix && repaired.length > 0) {
     store.reload();
-    store.rebuildIndex();
+    // Forced rebuild: the fix pass changed files, so any pre-existing index is
+    // stale and must be refreshed from the reloaded entries.
+    tryRebuildIndex(store, true);
     // The fix pass changed files, so the fingerprint computed up front is now
     // stale. Re-fingerprint and re-scan the *post-fix* tree so the cache we
     // write reflects the current state; the next run on an unchanged store then
@@ -384,8 +389,30 @@ export function repairSpecStore(store: SpecStore, opts: { fix: boolean }): Repai
       report: { scanned: postWarnings.length, issues: postIssues, repaired: [], remaining: postIssues },
     });
   } else {
+    // Clean store (or a non-fix scan): when `--fix` is set and the index is
+    // missing or stale, build it here so the doctor's advice is accurate even
+    // when there was nothing to repair (v1.8 WS2 / repair-index consistency).
+    if (opts.fix) tryRebuildIndex(store, false);
     writeRepairCache(specsDir, { fingerprint, fixMode: opts.fix, report });
   }
 
   return report;
+}
+
+/**
+ * Rebuild the derived SQLite index after a `repair --fix` pass so the doctor's
+ * "run repair --fix to build" advice is accurate even on a clean store.
+ * Best-effort: when better-sqlite3 is not loadable in this environment (e.g. the
+ * esbuild bundle keeps it external and the repo root does not hoist it),
+ * {@link SpecStore.rebuildIndex} throws — we swallow that and leave the store on
+ * the file-scan fallback rather than failing the whole repair. `force` bypasses
+ * the already-loaded check for the case where files changed under an index.
+ */
+function tryRebuildIndex(store: SpecStore, force: boolean): void {
+  if (!force && store.indexState?.state === "loaded") return;
+  try {
+    store.rebuildIndex();
+  } catch {
+    // Index build unavailable here; the file-scan fallback still serves reads.
+  }
 }

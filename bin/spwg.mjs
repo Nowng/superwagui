@@ -11615,6 +11615,8 @@ function verifyStoreSpecs(nodes, repoRoot) {
 // packages/spec-core/src/verify/coverage.ts
 import path from "node:path";
 var DEFINITION_KINDS = /* @__PURE__ */ new Set(["function", "macro", "class", "block"]);
+var topSegment = (p) => p.split("/")[0];
+var ORPHAN_CAP = 50;
 function computeCoverage(facts, nodes, opts) {
   const cited = /* @__PURE__ */ new Set();
   for (const node of nodes) {
@@ -11630,13 +11632,22 @@ function computeCoverage(facts, nodes, opts) {
   });
   const gaps = [];
   const byModule = {};
+  const dirAcc = /* @__PURE__ */ new Map();
   for (const f of denominatorFacts) {
-    const mod = path.basename(f.file);
-    const bucket = byModule[mod] ??= { covered: 0, total: 0 };
+    const base = path.basename(f.file);
+    const bucket = byModule[base] ??= { covered: 0, total: 0 };
     bucket.total++;
+    const dir = topSegment(f.file);
+    let dacc = dirAcc.get(dir);
+    if (dacc === void 0) {
+      dacc = { covered: 0, total: 0 };
+      dirAcc.set(dir, dacc);
+    }
+    dacc.total++;
     const key = `${f.file}:${f.startLine}-${f.endLine}`;
     if (cited.has(key)) {
       bucket.covered++;
+      dacc.covered++;
     } else {
       gaps.push({
         path: f.file,
@@ -11647,11 +11658,23 @@ function computeCoverage(facts, nodes, opts) {
       });
     }
   }
+  const ranking = [...dirAcc.entries()].map(([dir, { covered, total }]) => ({
+    dir,
+    covered,
+    total,
+    uncovered: total - covered,
+    coverage: total === 0 ? 1 : covered / total
+  })).sort(
+    (a, b) => b.uncovered - a.uncovered || b.total - a.total || a.dir.localeCompare(b.dir)
+  );
   return {
     denominator: denominatorFacts.length,
     covered: denominatorFacts.length - gaps.length,
     gaps,
-    byModule
+    byModule,
+    ranking,
+    orphans: gaps.slice(0, ORPHAN_CAP),
+    totalOrphans: gaps.length
   };
 }
 
@@ -12016,7 +12039,17 @@ function extractFacts(absPath, repoRoot, spec) {
 
 // packages/spec-core/src/facts/scan.ts
 import { createHash as createHash2 } from "node:crypto";
-import { existsSync as existsSync3, mkdirSync, readdirSync, readFileSync as readFileSync3, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync as existsSync3,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync as readFileSync3,
+  statSync,
+  writeFileSync,
+  writeSync
+} from "node:fs";
 import { dirname as dirname2, join as join3, relative as relative2 } from "node:path";
 var DEFAULT_EXCLUDES = [".git", "node_modules", "dist", "build", "specs", "facts", ".wagui", ".superwagui"];
 function defaultFactsPath(repoRoot) {
@@ -12029,6 +12062,13 @@ function factsMigrationHint(repoRoot, scanSuggestion) {
   if (existsSync3(defaultFactsPath(repoRoot))) return null;
   if (!existsSync3(legacyFactsPath(repoRoot))) return null;
   return `legacy facts/facts.json found but .superwagui/facts.json is missing \u2014 run ${scanSuggestion} to migrate (the legacy file is left in place)`;
+}
+function writeAllSync(fd, chunk) {
+  const buf = Buffer.from(chunk, "utf-8");
+  let offset = 0;
+  while (offset < buf.length) {
+    offset += writeSync(fd, buf, offset, buf.length - offset);
+  }
 }
 function collectFiles(dir, repoRoot, excludes, acc) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -12102,53 +12142,84 @@ function scanRepo(opts) {
   const excludes = /* @__PURE__ */ new Set([...DEFAULT_EXCLUDES, ...excludeDirs]);
   const cachePath = join3(dirname2(outPath), ".scan-cache.json");
   const cache = loadCache(cachePath);
-  const nextCache = {};
   const relPaths = [];
   collectFiles(repoRoot, repoRoot, excludes, relPaths);
   relPaths.sort();
-  const facts = [];
   const byLanguage = {};
   const byKind = {};
   const skipped = {};
   let fileCount = 0;
   let cached = 0;
-  for (const rel of relPaths) {
-    const spec = languagesForFile(rel);
-    if (!spec) {
-      const dot = rel.lastIndexOf(".");
-      if (dot > 0) {
-        const ext = rel.slice(dot);
-        skipped[ext] = (skipped[ext] ?? 0) + 1;
+  let factCount = 0;
+  mkdirSync(dirname2(outPath), { recursive: true });
+  const factsFd = openSync(outPath, "w");
+  const cacheFd = incremental ? openSync(cachePath, "w") : -1;
+  try {
+    writeAllSync(
+      factsFd,
+      `{
+  "generatedAt": ${JSON.stringify((/* @__PURE__ */ new Date()).toISOString())},
+  "facts": [`
+    );
+    if (cacheFd >= 0) writeAllSync(cacheFd, "{");
+    let firstFact = true;
+    let firstCacheEntry = true;
+    for (const rel of relPaths) {
+      const spec = languagesForFile(rel);
+      if (!spec) {
+        const dot = rel.lastIndexOf(".");
+        if (dot > 0) {
+          const ext = rel.slice(dot);
+          skipped[ext] = (skipped[ext] ?? 0) + 1;
+        }
+        continue;
       }
-      continue;
-    }
-    fileCount += 1;
-    const absPath = join3(repoRoot, rel);
-    let fileFacts;
-    if (incremental) {
-      const sha = sha256OfFile(absPath);
-      const hit = cache[rel];
-      if (hit && hit.sha256 === sha) {
-        fileFacts = hit.facts;
-        cached += 1;
+      fileCount += 1;
+      const absPath = join3(repoRoot, rel);
+      let fileFacts;
+      let sha;
+      if (incremental) {
+        sha = sha256OfFile(absPath);
+        const hit = cache[rel];
+        if (hit && hit.sha256 === sha) {
+          fileFacts = hit.facts;
+          cached += 1;
+        } else {
+          fileFacts = extractFacts(absPath, repoRoot, spec);
+        }
       } else {
         fileFacts = extractFacts(absPath, repoRoot, spec);
       }
-      nextCache[rel] = { sha256: sha256OfFile(absPath), facts: fileFacts };
-    } else {
-      fileFacts = extractFacts(absPath, repoRoot, spec);
+      for (const fact of fileFacts) {
+        if (!firstFact) writeAllSync(factsFd, ",");
+        firstFact = false;
+        writeAllSync(factsFd, `
+    ${JSON.stringify(fact)}`);
+        factCount += 1;
+        byLanguage[spec.id] = (byLanguage[spec.id] ?? 0) + 1;
+        byKind[fact.kind] = (byKind[fact.kind] ?? 0) + 1;
+      }
+      if (cacheFd >= 0 && sha !== void 0) {
+        if (!firstCacheEntry) writeAllSync(cacheFd, ",");
+        firstCacheEntry = false;
+        writeAllSync(
+          cacheFd,
+          `
+  ${JSON.stringify(rel)}: ${JSON.stringify({ sha256: sha, facts: fileFacts })}`
+        );
+      }
     }
-    for (const fact of fileFacts) {
-      byLanguage[spec.id] = (byLanguage[spec.id] ?? 0) + 1;
-      byKind[fact.kind] = (byKind[fact.kind] ?? 0) + 1;
-    }
-    facts.push(...fileFacts);
+    writeAllSync(factsFd, firstFact ? "],\n" : "\n  ],\n");
+    writeAllSync(factsFd, `  "fileCount": ${fileCount}
+}
+`);
+    if (cacheFd >= 0) writeAllSync(cacheFd, firstCacheEntry ? "}\n" : "\n}\n");
+  } finally {
+    closeSync(factsFd);
+    if (cacheFd >= 0) closeSync(cacheFd);
   }
-  mkdirSync(dirname2(outPath), { recursive: true });
-  const payload = { generatedAt: (/* @__PURE__ */ new Date()).toISOString(), fileCount, facts };
-  writeFileSync(outPath, JSON.stringify(payload, null, 2));
-  writeFileSync(cachePath, JSON.stringify(nextCache));
-  return { fileCount, factCount: facts.length, byLanguage, byKind, skipped, cached, outPath };
+  if (!incremental) writeFileSync(cachePath, "{}");
+  return { fileCount, factCount, byLanguage, byKind, skipped, cached, outPath };
 }
 function loadFacts(outPath) {
   if (!existsSync3(outPath)) {
@@ -12225,7 +12296,9 @@ var SpecIndex = class _SpecIndex {
         origin TEXT NOT NULL,
         confidence REAL NOT NULL,
         title TEXT NOT NULL,
-        sources_json TEXT NOT NULL
+        sources_json TEXT NOT NULL,
+        ears TEXT,
+        review_json TEXT NOT NULL DEFAULT '[]'
       );
       CREATE TABLE IF NOT EXISTS spec_edge (
         id TEXT NOT NULL,
@@ -12234,10 +12307,47 @@ var SpecIndex = class _SpecIndex {
       );
       CREATE VIRTUAL TABLE IF NOT EXISTS spec_fts USING fts5(id UNINDEXED, title, body);
     `);
+    this.migrate();
   }
   static open(dbPath) {
     mkdirSync3(dirname4(dbPath), { recursive: true });
     return new _SpecIndex(loadDatabase()(dbPath));
+  }
+  /**
+   * Add columns introduced after an index.db was first created (WS2 lazy-load:
+   * ears + review_json let the index reconstruct a full SpecNode). Idempotent —
+   * a current-schema db is a no-op. Existing rows pick up NULL / '[]' defaults,
+   * so an outdated db is treated as fallback by the store (see
+   * {@link hasCurrentSchema}) until `repair --fix` rebuilds it.
+   */
+  migrate() {
+    const cols = this.db.prepare(`PRAGMA table_info(spec)`).all();
+    const have = new Set(cols.map((c) => c.name));
+    if (!have.has("ears")) {
+      this.db.exec(`ALTER TABLE spec ADD COLUMN ears TEXT`);
+    }
+    if (!have.has("review_json")) {
+      this.db.exec(`ALTER TABLE spec ADD COLUMN review_json TEXT NOT NULL DEFAULT '[]'`);
+    }
+  }
+  /**
+   * True when dbPath holds a spec table carrying the current columns (ears +
+   * review_json). Lets the store decide whether an existing index.db can
+   * reconstruct nodes losslessly; an outdated db falls back to the file scan
+   * until `repair --fix` rebuilds it. Opens read-only; any error -> false.
+   */
+  static hasCurrentSchema(dbPath) {
+    let db = null;
+    try {
+      db = loadDatabase()(dbPath, { readonly: true, fileMustExist: true });
+      const cols = db.prepare(`PRAGMA table_info(spec)`).all();
+      const have = new Set(cols.map((c) => c.name));
+      return have.has("ears") && have.has("review_json");
+    } catch {
+      return false;
+    } finally {
+      db?.close();
+    }
   }
   /** Replace all rows from the given files inside one transaction. */
   rebuild(entries) {
@@ -12272,7 +12382,8 @@ var SpecIndex = class _SpecIndex {
     this.db.prepare("DELETE FROM spec_edge WHERE id = ?").run(id);
     this.db.prepare("DELETE FROM spec_fts WHERE id = ?").run(id);
   }
-  idsByFilter(filter) {
+  /** WHERE clause + params shared by {@link idsByFilter} and {@link queryNodes}. */
+  buildFilterWhere(filter) {
     const clauses = [];
     const params = [];
     if (filter.status && filter.status.length > 0) {
@@ -12294,9 +12405,89 @@ var SpecIndex = class _SpecIndex {
     if (filter.missingEvidence) {
       clauses.push(`sources_json = '[]'`);
     }
-    const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+    return { where: clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "", params };
+  }
+  idsByFilter(filter) {
+    const { where, params } = this.buildFilterWhere(filter);
     const rows = this.db.prepare(`SELECT id FROM spec${where} ORDER BY id`).all(...params);
     return rows.map((r) => r.id);
+  }
+  /**
+   * Reconstruct full SpecNodes for a filter directly from the index (WS2
+   * lazy-load): one filtered SELECT, no id round-trip, no .md parse. Edges are
+   * fetched for the matching ids and reattached. Ordered by id.
+   */
+  queryNodes(filter) {
+    const { where, params } = this.buildFilterWhere(filter);
+    const rows = this.db.prepare(
+      `SELECT id, type, status, nature, origin, confidence, title, sources_json, ears, review_json FROM spec${where} ORDER BY id`
+    ).all(...params);
+    return this.attachEdges(rows);
+  }
+  /** Reconstruct SpecNodes for explicit ids (search / single get). Ordered by id. */
+  nodesByIds(ids) {
+    if (ids.length === 0) return [];
+    const unique = [...new Set(ids)];
+    const rows = [];
+    const CHUNK = 400;
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      const chunk = unique.slice(i, i + CHUNK);
+      const placeholders = chunk.map(() => "?").join(",");
+      const part = this.db.prepare(
+        `SELECT id, type, status, nature, origin, confidence, title, sources_json, ears, review_json FROM spec WHERE id IN (${placeholders})`
+      ).all(...chunk);
+      rows.push(...part);
+    }
+    rows.sort((a, b) => a.id.localeCompare(b.id));
+    return this.attachEdges(rows);
+  }
+  nodeById(id) {
+    const nodes = this.nodesByIds([id]);
+    return nodes.length > 0 ? nodes[0] : null;
+  }
+  /** Fetch edges for the given rows and reconstruct each SpecNode. */
+  attachEdges(rows) {
+    if (rows.length === 0) return [];
+    const edgesBySpec = this.fetchEdges(rows.map((r) => r.id));
+    return rows.map((row) => this.rowToNode(row, edgesBySpec.get(row.id) ?? []));
+  }
+  fetchEdges(ids) {
+    const map = /* @__PURE__ */ new Map();
+    if (ids.length === 0) return map;
+    const CHUNK = 400;
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const chunk = ids.slice(i, i + CHUNK);
+      const placeholders = chunk.map(() => "?").join(",");
+      const rows = this.db.prepare(`SELECT id, edge_type, to_id FROM spec_edge WHERE id IN (${placeholders})`).all(...chunk);
+      for (const e of rows) {
+        let arr = map.get(e.id);
+        if (!arr) {
+          arr = [];
+          map.set(e.id, arr);
+        }
+        arr.push({ type: e.edge_type, to: e.to_id });
+      }
+    }
+    return map;
+  }
+  /**
+   * Reconstruct a SpecNode from an index row. Values were validated on the way
+   * in (parseSpecNode), so this is a lossless cast, not a re-parse.
+   */
+  rowToNode(row, edges) {
+    return {
+      id: row.id,
+      type: row.type,
+      ears: row.ears === null ? null : row.ears,
+      status: row.status,
+      nature: row.nature,
+      origin: row.origin,
+      confidence: row.confidence,
+      title: row.title,
+      sources: JSON.parse(row.sources_json),
+      edges,
+      review: JSON.parse(row.review_json)
+    };
   }
   /** Full-text search; the query is tokenized into OR-ed safe terms. */
   searchIds(text, limit = 50) {
@@ -12312,8 +12503,8 @@ var SpecIndex = class _SpecIndex {
   }
   insert(node, path2, body) {
     this.db.prepare(
-      `INSERT INTO spec (id, file, type, status, nature, origin, confidence, title, sources_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO spec (id, file, type, status, nature, origin, confidence, title, sources_json, ears, review_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       node.id,
       path2,
@@ -12323,7 +12514,9 @@ var SpecIndex = class _SpecIndex {
       node.origin,
       node.confidence,
       node.title,
-      JSON.stringify(node.sources)
+      JSON.stringify(node.sources),
+      node.ears,
+      JSON.stringify(node.review ?? [])
     );
     const insertEdge = this.db.prepare(`INSERT INTO spec_edge (id, edge_type, to_id) VALUES (?, ?, ?)`);
     for (const edge of node.edges) {
@@ -12603,6 +12796,13 @@ var SpecStore = class _SpecStore {
         };
         return;
       }
+      if (!SpecIndex.hasCurrentSchema(this.indexPath)) {
+        this.indexStatus = {
+          state: "fallback",
+          reason: "index.db schema outdated (missing ears/review) \u2014 repair --fix to rebuild"
+        };
+        return;
+      }
       this.index = SpecIndex.open(this.indexPath);
       this.indexStatus = { state: "loaded" };
     } catch {
@@ -12781,41 +12981,37 @@ var SpecStore = class _SpecStore {
     return [...this.entries.values()].map(({ path: path2, node, body }) => ({ path: path2, node, body })).sort((a, b) => a.node.id.localeCompare(b.node.id)).map(({ node, body }) => ({ node, body }));
   }
   get(id) {
+    if (this.index && existsSync5(this.indexPath)) {
+      return this.index.nodeById(id);
+    }
     this.ensureLoaded();
     return this.entries.get(id)?.node ?? null;
   }
   /** Query by filter; uses the index when present, else an in-memory scan. */
   query(filter = {}) {
-    this.ensureLoaded();
-    let ids;
     if (this.index && existsSync5(this.indexPath)) {
-      ids = this.index.idsByFilter(filter);
-    } else {
-      ids = [...this.entries.values()].filter(({ node }) => {
-        if (filter.status && !filter.status.includes(node.status)) return false;
-        if (filter.type && !filter.type.includes(node.type)) return false;
-        if (filter.nature && !filter.nature.includes(node.nature)) return false;
-        if (filter.missingEvidence && node.sources.length !== 0) return false;
-        return true;
-      }).map(({ node }) => node.id);
+      return this.index.queryNodes(filter);
     }
-    return ids.map((id) => this.entries.get(id)?.node).filter((n) => n !== void 0).sort((a, b) => a.id.localeCompare(b.id));
+    this.ensureLoaded();
+    return [...this.entries.values()].filter(({ node }) => {
+      if (filter.status && !filter.status.includes(node.status)) return false;
+      if (filter.type && !filter.type.includes(node.type)) return false;
+      if (filter.nature && !filter.nature.includes(node.nature)) return false;
+      if (filter.missingEvidence && node.sources.length !== 0) return false;
+      return true;
+    }).map(({ node }) => node).sort((a, b) => a.id.localeCompare(b.id));
   }
   /** Full-text-ish search: index when present, else substring over id/title/body. */
   search(text, limit = 50) {
+    if (this.index && existsSync5(this.indexPath)) {
+      const ids = this.index.searchIds(text, limit);
+      return this.index.nodesByIds(ids).sort((a, b) => a.id.localeCompare(b.id)).slice(0, limit);
+    }
     this.ensureLoaded();
     const needle = text.toLowerCase();
-    let ids;
-    if (this.index && existsSync5(this.indexPath)) {
-      ids = this.index.searchIds(text, limit);
-    } else {
-      ids = [...this.entries.values()].filter(
-        ({ node, body }) => `${node.id}
+    return [...this.entries.values()].filter(({ node, body }) => `${node.id}
 ${node.title}
-${body}`.toLowerCase().includes(needle)
-      ).map(({ node }) => node.id);
-    }
-    return ids.map((id) => this.entries.get(id)?.node).filter((n) => n !== void 0).sort((a, b) => a.id.localeCompare(b.id)).slice(0, limit);
+${body}`.toLowerCase().includes(needle)).map(({ node }) => node).sort((a, b) => a.id.localeCompare(b.id)).slice(0, limit);
   }
   /** Counts per status/type. `unknown` items are always reported, never filtered. */
   counts() {
@@ -12867,6 +13063,7 @@ import { createHash as createHash3 } from "node:crypto";
 import { existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync6, readdirSync as readdirSync3, statSync as statSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { basename, join as join5, relative as relative3 } from "node:path";
 var FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?/;
+var VALID_STATUSES = new Set(StatusSchema.options);
 function idFromFilename(path2) {
   return basename(path2).replace(/\.md$/, "");
 }
@@ -12877,6 +13074,27 @@ function validateCandidate(obj) {
   } catch {
     return false;
   }
+}
+function normalizeFrontmatter(obj) {
+  const out = { ...obj };
+  let changed = false;
+  for (const [key, value] of Object.entries(out)) {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed !== value) {
+        out[key] = trimmed;
+        changed = true;
+      }
+    }
+  }
+  if (typeof out.status === "string") {
+    const lowered = out.status.toLowerCase();
+    if (VALID_STATUSES.has(lowered) && lowered !== out.status) {
+      out.status = lowered;
+      changed = true;
+    }
+  }
+  return changed ? out : null;
 }
 function diagnoseSpecFile(path2) {
   let text;
@@ -12942,6 +13160,15 @@ function diagnoseSpecFile(path2) {
     parseSpecNode(obj);
     return null;
   } catch (error) {
+    const normalized = normalizeFrontmatter(obj);
+    if (normalized !== null && validateCandidate(normalized)) {
+      return {
+        path: path2,
+        problem: error.message,
+        suggestion: "normalize the frontmatter (status case/whitespace variant and/or trimmed values) so the node re-validates \u2014 safe to apply with --fix",
+        fixable: true
+      };
+    }
     return {
       path: path2,
       problem: error.message,
@@ -12968,12 +13195,18 @@ function applySafeFix(path2) {
   if (fm === null || typeof fm !== "object" || Array.isArray(fm)) return false;
   const obj = fm;
   const idMissing = obj.id === void 0 || obj.id === null || obj.id === "" || typeof obj.id !== "string";
-  if (!idMissing) return false;
-  obj.id = idFromFilename(path2);
-  if (!validateCandidate(obj)) return false;
+  let candidate;
+  if (idMissing) {
+    candidate = { ...obj, id: idFromFilename(path2) };
+  } else {
+    const normalized = normalizeFrontmatter(obj);
+    if (normalized === null) return false;
+    candidate = normalized;
+  }
+  if (!validateCandidate(candidate)) return false;
   const body = text.slice(fmMatch[0].length).replace(/^\n/, "");
   writeFileSync3(path2, `---
-${(0, import_yaml2.stringify)(obj)}---
+${(0, import_yaml2.stringify)(candidate)}---
 
 ${body}`, "utf-8");
   return true;
@@ -13030,6 +13263,7 @@ function repairSpecStore(store, opts) {
   const fingerprint = computeSpecFingerprint(specsDir);
   const cached = readRepairCache(specsDir);
   if (cached !== null && cached.fingerprint === fingerprint && cached.fixMode === opts.fix) {
+    if (opts.fix) tryRebuildIndex(store, false);
     return { ...cached.report, repaired: [] };
   }
   const warnings = [...store.loadWarnings];
@@ -13047,7 +13281,7 @@ function repairSpecStore(store, opts) {
   const report = { scanned: warnings.length, issues, repaired, remaining };
   if (opts.fix && repaired.length > 0) {
     store.reload();
-    store.rebuildIndex();
+    tryRebuildIndex(store, true);
     const postFingerprint = computeSpecFingerprint(specsDir);
     const postWarnings = [...store.loadWarnings];
     const postIssues = [];
@@ -13062,9 +13296,17 @@ function repairSpecStore(store, opts) {
       report: { scanned: postWarnings.length, issues: postIssues, repaired: [], remaining: postIssues }
     });
   } else {
+    if (opts.fix) tryRebuildIndex(store, false);
     writeRepairCache(specsDir, { fingerprint, fixMode: opts.fix, report });
   }
   return report;
+}
+function tryRebuildIndex(store, force) {
+  if (!force && store.indexState?.state === "loaded") return;
+  try {
+    store.rebuildIndex();
+  } catch {
+  }
 }
 
 // packages/spec-core/src/export/dossier.ts
@@ -14179,7 +14421,7 @@ var COMMAND_FLAGS = {
   scan: ["out"],
   seed: ["store", "repo", "by", "force"],
   review: ["store", "repo", "status", "limit", "by", "note", "from", "json"],
-  coverage: ["store", "repo", "facts", "kind", "module"],
+  coverage: ["store", "repo", "facts", "kind", "module", "limit", "all"],
   dossier: ["store", "out", "format"],
   doctor: ["store", "repo", "facts"],
   repair: ["store", "fix"]
@@ -14222,6 +14464,12 @@ usage: spwg <subcommand> [args]
 --store <r> is optional everywhere: it is the project root (the directory
 containing .superwagui/). When omitted, the project root is discovered by
 walking up from the current directory.
+
+Spec lifecycle: generated \u2192 under_review \u2192 confirmed \u2192 superseded. A seeded
+spec enters under_review (citation-verified) or unknown (rework pool);
+\`review confirm\` promotes under_review \u2192 confirmed; \`review supersede <id>\`
+opens a NEW under_review spec and marks the old one superseded (terminal,
+auditable). Details: docs/specs/11-REVERSE-PATH.md.
 `;
 function editDistance(a, b) {
   const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -15254,21 +15502,48 @@ function runCoverage(args) {
     ...flags["module"] !== void 0 ? { module: flags["module"] } : {},
     ...kind !== void 0 ? { kind } : {}
   });
+  const limitArg = flags["limit"];
+  const showAll = flags["all"] !== void 0 || limitArg === "all";
+  let limit = 10;
+  if (!showAll && limitArg !== void 0) {
+    const parsed = Number.parseInt(limitArg, 10);
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      process.stderr.write(
+        `invalid --limit value: ${limitArg} (expected a positive integer or "all")
+`
+      );
+      process.exit(2);
+    }
+    limit = parsed;
+  }
+  const ranking = showAll ? report.ranking : report.ranking.slice(0, limit);
   process.stdout.write(
-    `coverage: covered ${report.covered} / denominator ${report.denominator} (${report.gaps.length} gap(s))
+    `coverage: covered ${report.covered} / denominator ${report.denominator} (${report.totalOrphans} orphan(s))
 `
   );
-  for (const gap of report.gaps.slice(0, 10)) {
-    process.stdout.write(`gap: ${gap.path}:${gap.startLine}-${gap.endLine} ${gap.name} (${gap.kind})
-`);
+  process.stdout.write(
+    `ranking (directories by uncovered definitions${showAll ? ", all" : `, top ${limit}`}):
+`
+  );
+  for (const dir of ranking) {
+    const pct = Math.round(dir.coverage * 100);
+    process.stdout.write(
+      `  ${dir.dir}: ${dir.covered}/${dir.total} covered (${dir.uncovered} uncovered, ${pct}%)
+`
+    );
   }
-  if (report.gaps.length > 10) {
-    process.stdout.write(`... and ${report.gaps.length - 10} more gap(s)
-`);
+  const orphans = showAll ? report.gaps : report.orphans;
+  for (const gap of orphans) {
+    process.stdout.write(
+      `orphan: ${gap.path}:${gap.startLine}-${gap.endLine} ${gap.name} (${gap.kind})
+`
+    );
   }
-  for (const [mod, counts] of Object.entries(report.byModule)) {
-    process.stdout.write(`byModule: ${mod} ${counts.covered}/${counts.total}
-`);
+  if (report.totalOrphans > orphans.length) {
+    process.stdout.write(
+      `... and ${report.totalOrphans - orphans.length} more orphan(s) \u2014 use --all to show every orphan
+`
+    );
   }
   if (report.warning) {
     process.stdout.write(`warning: ${report.warning}
