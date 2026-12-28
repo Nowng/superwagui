@@ -70,11 +70,15 @@ const SUBCOMMANDS = [
 
 /** Known flags per subcommand. parseFlags rejects unknown --flags (W-10)
  *  instead of silently swallowing them. `status`, `validate-specs`,
- *  `validate-plan`, and `help` take positionals only and are not listed. */
+ *  `validate-plan`, and `help` take positionals only and are not listed.
+ *  v1.8 WS5: session commands (status/advance/override/verify/record/plan)
+ *  accept `store` as their project-root selector but NOT `repo` — `repo`
+ *  selects the source tree for store/facts commands only. */
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
+  status: ['store'],
   verify: ['store', 'repo', 'test-cmd', 'facts'],
-  override: ['by', 'reason'],
-  advance: [],
+  override: ['by', 'reason', 'store'],
+  advance: ['store'],
   record: ['by', 'ids', 'store', 'file'],
   plan: ['store'],
   scan: ['out'],
@@ -187,7 +191,12 @@ function main(argv: string[]): void {
     process.exit(2);
   }
   if (subcommand === 'status') {
-    const { pipeline } = loadSession();
+    const { positionals, flags } = parseFlags(argv.slice(1), COMMAND_FLAGS.status, 'status');
+    if (positionals.length > 0) {
+      process.stderr.write(`status takes no positional arguments, got: ${positionals.join(', ')}\n`);
+      process.exit(2);
+    }
+    const { pipeline } = loadSession({ storeRoot: flags['store'] });
     process.stdout.write(JSON.stringify(pipeline.status(), null, 2) + '\n');
     return;
   }
@@ -312,13 +321,40 @@ function parseFlags(
   return { positionals, flags };
 }
 
-function loadSession(): { pipeline: Pipeline; sessionPath: string } {
-  // v1.2 WS3: the session lives at the discovered project root (walk-up from
-  // cwd), not at cwd itself.
-  const sessionPath = join(discoverProjectRoot(), SESSION_RELATIVE);
-  if (!existsSync(sessionPath)) return { pipeline: new Pipeline(), sessionPath };
+function loadSession(opts: { storeRoot?: string; cmd?: string; writeIntent?: boolean } = {}): {
+  pipeline: Pipeline;
+  sessionPath: string;
+  root: string;
+  created: boolean;
+} {
+  // v1.8 WS1: the session root is the explicit --store when given, otherwise the
+  // discovered project root (walk-up from cwd). Previously every session
+  // command resolved the session at discoverProjectRoot() and ignored --store,
+  // so `spwg advance CLARIFYING --store <root>` silently loaded a fresh IDLE
+  // session at the walked-up root instead of <root>/.superwagui/session.json.
+  const root = opts.storeRoot ?? discoverProjectRoot();
+  const sessionPath = join(root, SESSION_RELATIVE);
+  if (!existsSync(sessionPath)) {
+    // v1.8 Q3: warn-and-continue — a missing session means a NEW one would be
+    // created. That is benign for read-only/advance, but a state write
+    // (record design/specs/plan/review, override) can silently clobber or
+    // orphan a session at the intended root, so it gets a louder warning.
+    const where = opts.storeRoot ? `--store ${opts.storeRoot}` : 'the discovered project root';
+    if (opts.writeIntent) {
+      process.stderr.write(
+        `\u26a0\ufe0f  WARNING: no pipeline session at ${sessionPath} (${where}). A NEW session will be ` +
+          `created here and the command will WRITE pipeline state to it. If this is not the ` +
+          `intended project root, ABORT now and re-run with the correct --store <root>.\n`,
+      );
+    } else {
+      process.stderr.write(
+        `warning: no pipeline session at ${sessionPath} (${where}) — a fresh IDLE session is assumed.\n`,
+      );
+    }
+    return { pipeline: new Pipeline(), sessionPath, root, created: true };
+  }
   try {
-    return { pipeline: Pipeline.load(sessionPath), sessionPath };
+    return { pipeline: Pipeline.load(sessionPath), sessionPath, root, created: false };
   } catch (error) {
     process.stderr.write(
       `session file corrupt: ${sessionPath} — ${(error as Error).message}. ` +
@@ -327,6 +363,14 @@ function loadSession(): { pipeline: Pipeline; sessionPath: string } {
     process.exit(1);
   }
 }
+
+// v1.8 WS5: commands that operate on the pipeline session (not the spec store)
+// accept --store as their project-root selector. They intentionally do NOT
+// accept --repo — that flag selects the source tree for store/facts commands
+// (scan/seed/coverage/verify) and is meaningless for session commands.
+// parseFlags rejects unknown flags, so --repo on a session command fails loudly
+// with the known-flag list instead of being silently ignored.
+const SESSION_COMMANDS = new Set(['status', 'advance', 'override', 'verify', 'record', 'plan']);
 
 // ── shared store-open helper ────────────────────────────────────────────
 
@@ -364,10 +408,15 @@ function runDoctor(args: string[]): void {
   const warn = (message: string): void => { warnings++; lines.push(`WARN ${message}`); };
   const fail = (message: string): void => { failures++; lines.push(`FAIL ${message}`); };
 
-  // session + gates — v1.2 WS3: discovered project root, not cwd.
-  const sessionPath = join(discoverProjectRoot(), SESSION_RELATIVE);
+  // session + gates — v1.8 WS1/T2: the session root honors --store (the same
+  // root the store section below opens), not a bare walk-up from cwd. Previously
+  // `spwg doctor --store X` reported the session at the discovered root while
+  // the store section checked X — the two disagreed. repoRoot is set below from
+  // flags.repo ?? cwd, so the session root is resolved the same way here.
+  const sessionRoot = flags.store ?? repoRoot;
+  const sessionPath = join(sessionRoot, SESSION_RELATIVE);
   if (!existsSync(sessionPath)) {
-    warn('session: no session file at the discovered project root — a fresh IDLE pipeline is assumed; run `spwg advance <STATE>` to start work here');
+    warn(`session: no session file at ${sessionRoot} — a fresh IDLE pipeline is assumed; run \`spwg advance <STATE>\` to start work here`);
   } else {
     try {
       const status = Pipeline.load(sessionPath).status();
@@ -504,7 +553,9 @@ function runVerify(args: string[]): void {
   }
   const repoRoot = flags['repo'];
   const testCmd = flags['test-cmd'] ?? 'pnpm test';
-  const { pipeline, sessionPath } = loadSession();
+  // v1.8 WS1/T3: verify's session commands honor --store for the session root
+  // (the store root itself is resolved a few lines below from the same flag).
+  const { pipeline, sessionPath } = loadSession({ storeRoot: flags['store'] });
 
   // Open the store once for all gates. The tests gate needs the repo root
   // (B-2 fix: run tests in the repo, not in whatever cwd verify was invoked
@@ -618,7 +669,7 @@ function runOverride(args: string[]): void {
     process.stderr.write('override requires --by <who> and --reason <text> (both non-empty)\n');
     process.exit(2);
   }
-  const { pipeline, sessionPath } = loadSession();
+  const { pipeline, sessionPath } = loadSession({ storeRoot: flags['store'], cmd: 'override', writeIntent: true });
   pipeline.addOverride({ gate: gate as keyof typeof GATES, by, reason, at: new Date().toISOString() });
   pipeline.save(sessionPath);
   process.stdout.write(`override recorded: gate=${gate} by=${by} reason=${reason}\n`);
@@ -628,7 +679,7 @@ function runOverride(args: string[]): void {
 // enters here (IDLE → CLARIFYING) instead of writing code first. With no
 // session file a fresh IDLE pipeline is used, then the result is saved.
 function runAdvance(args: string[]): void {
-  const { positionals } = parseFlags(args, COMMAND_FLAGS.advance, 'advance');
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.advance, 'advance');
   const [target] = positionals;
   if (positionals.length !== 1 || !target) {
     process.stderr.write(
@@ -642,12 +693,14 @@ function runAdvance(args: string[]): void {
     );
     process.exit(2);
   }
-  const { pipeline, sessionPath } = loadSession();
+  const { pipeline, sessionPath } = loadSession({ storeRoot: flags['store'] });
   // v1.6 B2②: block the advance when the spec store has files that failed to
   // load, so a corrupted store can't silently pass the pipeline gate. Repair
   // first with `spwg repair` (or `spwg repair --fix`).
+  // v1.8 WS1: honor --store so the gate checks the same store the session was
+  // resolved against (previously it always checked discoverProjectRoot()).
   try {
-    const loadWarnings = SpecStore.open(discoverProjectRoot()).loadWarnings;
+    const loadWarnings = SpecStore.open(flags['store'] ?? discoverProjectRoot()).loadWarnings;
     if (loadWarnings.length > 0) {
       process.stderr.write(
         `pipeline advance blocked: ${loadWarnings.length} spec file(s) failed to load — ` +
@@ -708,7 +761,9 @@ function runRecord(args: string[]): void {
     process.exit(2);
   }
   const by = (flags['by'] ?? '').trim();
-  const { pipeline, sessionPath } = loadSession();
+  // v1.8 WS1/T2 + Q3: record writes pipeline state, so the session root honors
+  // --store and a missing session triggers the louder write-intent warning.
+  const { pipeline, sessionPath } = loadSession({ storeRoot: flags['store'], cmd: 'record', writeIntent: true });
 
   if (what === 'design') {
     if (!by) {
@@ -845,7 +900,8 @@ function runPlan(args: string[]): void {
   }
   // Loud-failure first (v1-1.ws4.coverage-loud-failure): an empty plan is
   // rejected before any store resolution, with the shared service's message.
-  const { pipeline } = loadSession();
+  // v1.8 WS1: plan coverage reads the session's tasks, so honor --store here too.
+  const { pipeline } = loadSession({ storeRoot: flags['store'] });
   const tasks = pipeline.context.tasks;
   if (tasks.length === 0) {
     process.stderr.write(`${new NoPlanError().message}\n`);

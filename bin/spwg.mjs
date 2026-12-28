@@ -14040,9 +14040,10 @@ var SUBCOMMANDS = [
   "help"
 ];
 var COMMAND_FLAGS = {
+  status: ["store"],
   verify: ["store", "repo", "test-cmd", "facts"],
-  override: ["by", "reason"],
-  advance: [],
+  override: ["by", "reason", "store"],
+  advance: ["store"],
   record: ["by", "ids", "store", "file"],
   plan: ["store"],
   scan: ["out"],
@@ -14151,7 +14152,13 @@ function main(argv) {
     process.exit(2);
   }
   if (subcommand === "status") {
-    const { pipeline } = loadSession();
+    const { positionals, flags } = parseFlags(argv.slice(1), COMMAND_FLAGS.status, "status");
+    if (positionals.length > 0) {
+      process.stderr.write(`status takes no positional arguments, got: ${positionals.join(", ")}
+`);
+      process.exit(2);
+    }
+    const { pipeline } = loadSession({ storeRoot: flags["store"] });
     process.stdout.write(JSON.stringify(pipeline.status(), null, 2) + "\n");
     return;
   }
@@ -14265,11 +14272,26 @@ function parseFlags(args, known, cmd) {
   }
   return { positionals, flags };
 }
-function loadSession() {
-  const sessionPath = join8(discoverProjectRoot(), SESSION_RELATIVE2);
-  if (!existsSync8(sessionPath)) return { pipeline: new Pipeline(), sessionPath };
+function loadSession(opts = {}) {
+  const root = opts.storeRoot ?? discoverProjectRoot();
+  const sessionPath = join8(root, SESSION_RELATIVE2);
+  if (!existsSync8(sessionPath)) {
+    const where = opts.storeRoot ? `--store ${opts.storeRoot}` : "the discovered project root";
+    if (opts.writeIntent) {
+      process.stderr.write(
+        `\u26A0\uFE0F  WARNING: no pipeline session at ${sessionPath} (${where}). A NEW session will be created here and the command will WRITE pipeline state to it. If this is not the intended project root, ABORT now and re-run with the correct --store <root>.
+`
+      );
+    } else {
+      process.stderr.write(
+        `warning: no pipeline session at ${sessionPath} (${where}) \u2014 a fresh IDLE session is assumed.
+`
+      );
+    }
+    return { pipeline: new Pipeline(), sessionPath, root, created: true };
+  }
   try {
-    return { pipeline: Pipeline.load(sessionPath), sessionPath };
+    return { pipeline: Pipeline.load(sessionPath), sessionPath, root, created: false };
   } catch (error) {
     process.stderr.write(
       `session file corrupt: ${sessionPath} \u2014 ${error.message}. Fix or delete the file to start a fresh session; run \`spwg doctor\` for diagnostics.
@@ -14310,9 +14332,10 @@ function runDoctor(args) {
     failures++;
     lines.push(`FAIL ${message}`);
   };
-  const sessionPath = join8(discoverProjectRoot(), SESSION_RELATIVE2);
+  const sessionRoot = flags.store ?? repoRoot;
+  const sessionPath = join8(sessionRoot, SESSION_RELATIVE2);
   if (!existsSync8(sessionPath)) {
-    warn("session: no session file at the discovered project root \u2014 a fresh IDLE pipeline is assumed; run `spwg advance <STATE>` to start work here");
+    warn(`session: no session file at ${sessionRoot} \u2014 a fresh IDLE pipeline is assumed; run \`spwg advance <STATE>\` to start work here`);
   } else {
     try {
       const status = Pipeline.load(sessionPath).status();
@@ -14430,7 +14453,7 @@ function runVerify(args) {
   }
   const repoRoot = flags["repo"];
   const testCmd = flags["test-cmd"] ?? "pnpm test";
-  const { pipeline, sessionPath } = loadSession();
+  const { pipeline, sessionPath } = loadSession({ storeRoot: flags["store"] });
   const discoveredRoot = discoverProjectRoot();
   let storeRoot = flags["store"];
   let store;
@@ -14523,14 +14546,14 @@ function runOverride(args) {
     process.stderr.write("override requires --by <who> and --reason <text> (both non-empty)\n");
     process.exit(2);
   }
-  const { pipeline, sessionPath } = loadSession();
+  const { pipeline, sessionPath } = loadSession({ storeRoot: flags["store"], cmd: "override", writeIntent: true });
   pipeline.addOverride({ gate, by, reason, at: (/* @__PURE__ */ new Date()).toISOString() });
   pipeline.save(sessionPath);
   process.stdout.write(`override recorded: gate=${gate} by=${by} reason=${reason}
 `);
 }
 function runAdvance(args) {
-  const { positionals } = parseFlags(args, COMMAND_FLAGS.advance, "advance");
+  const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.advance, "advance");
   const [target] = positionals;
   if (positionals.length !== 1 || !target) {
     process.stderr.write(
@@ -14546,9 +14569,9 @@ function runAdvance(args) {
     );
     process.exit(2);
   }
-  const { pipeline, sessionPath } = loadSession();
+  const { pipeline, sessionPath } = loadSession({ storeRoot: flags["store"] });
   try {
-    const loadWarnings = SpecStore.open(discoverProjectRoot()).loadWarnings;
+    const loadWarnings = SpecStore.open(flags["store"] ?? discoverProjectRoot()).loadWarnings;
     if (loadWarnings.length > 0) {
       process.stderr.write(
         `pipeline advance blocked: ${loadWarnings.length} spec file(s) failed to load \u2014 run \`spwg repair\` first:
@@ -14606,7 +14629,7 @@ function runRecord(args) {
     process.exit(2);
   }
   const by = (flags["by"] ?? "").trim();
-  const { pipeline, sessionPath } = loadSession();
+  const { pipeline, sessionPath } = loadSession({ storeRoot: flags["store"], cmd: "record", writeIntent: true });
   if (what === "design") {
     if (!by) {
       process.stderr.write("record design requires --by <who> (non-empty)\n");
@@ -14722,7 +14745,7 @@ function runPlan(args) {
     process.stderr.write('plan requires an action: "coverage"\n');
     process.exit(2);
   }
-  const { pipeline } = loadSession();
+  const { pipeline } = loadSession({ storeRoot: flags["store"] });
   const tasks = pipeline.context.tasks;
   if (tasks.length === 0) {
     process.stderr.write(`${new NoPlanError().message}

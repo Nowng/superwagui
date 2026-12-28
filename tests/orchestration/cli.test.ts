@@ -369,7 +369,9 @@ describe('verify CLI', () => {
       expect(byId.tests.passed).toBe(true);
       expect(byId.citations.passed).toBe(true);
       expect(byId.drift.passed).toBe(true);
-      const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
+      // v1.8 WS1: `--store <root>` redirects the session to <root>/.superwagui/session.json,
+      // so the verification fold is persisted at the store root (not the cwd).
+      const session = JSON.parse(readFileSync(join(storeRoot, '.superwagui', 'session.json'), 'utf8'));
       expect(session.ctx.citationsPassed).toBe(true);
       expect(session.ctx.driftPassed).toBe(true);
     } finally {
@@ -2277,7 +2279,9 @@ describe('plan coverage CLI (v1-1.ws4)', () => {
           { task_id: 't2', title: 'T2', files: [], spec_ids: [], verification: 'pnpm test' },
         ],
       });
-      p.save(join(dir, '.superwagui', 'session.json'));
+      // v1.8 WS1: `plan coverage --store <root>` resolves the session under
+      // <root>, so the session is saved at the store root (not a separate cwd).
+      p.save(join(storeRoot, '.superwagui', 'session.json'));
       const node = (id: string, status: SpecNode['status']): SpecNode => ({
         id,
         type: 'requirement',
