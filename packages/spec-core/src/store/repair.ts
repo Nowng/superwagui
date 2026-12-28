@@ -402,8 +402,8 @@ export function repairSpecStore(store: SpecStore, opts: { fix: boolean }): Repai
 /**
  * Rebuild the derived SQLite index after a `repair --fix` pass so the doctor's
  * "run repair --fix to build" advice is accurate even on a clean store.
- * Best-effort: when better-sqlite3 is not loadable in this environment (e.g. the
- * esbuild bundle keeps it external and the repo root does not hoist it),
+ * Best-effort: when node:sqlite is not loadable in this environment (e.g. Node
+ * < 22.5 or --no-experimental-sqlite),
  * {@link SpecStore.rebuildIndex} throws — we swallow that and leave the store on
  * the file-scan fallback rather than failing the whole repair. `force` bypasses
  * the already-loaded check for the case where files changed under an index.

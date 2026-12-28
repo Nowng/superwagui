@@ -15,7 +15,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
     "tree-sitter": "^0.25",
     "tree-sitter-bash": "^0.25.1",
     "tree-sitter-c": "^0.24",
@@ -34,7 +33,6 @@
     "zod": "^3"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0",
     "tsx": "^4.23.15"
   }
 }

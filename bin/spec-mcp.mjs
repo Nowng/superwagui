@@ -20777,7 +20777,7 @@ var StdioServerTransport = class {
 };
 
 // packages/spec-mcp/src/server.ts
-import { existsSync as existsSync10, readFileSync as readFileSync9 } from "node:fs";
+import { existsSync as existsSync11, readFileSync as readFileSync9 } from "node:fs";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -29917,7 +29917,7 @@ function scanWithExtractor(repoRoot, manifest, opts) {
 
 // packages/spec-core/src/store/store.ts
 import {
-  existsSync as existsSync5,
+  existsSync as existsSync6,
   mkdirSync as mkdirSync5,
   readFileSync as readFileSync5,
   readdirSync as readdirSync3,
@@ -29938,20 +29938,21 @@ function appendEvent(logPath, event) {
 
 // packages/spec-core/src/store/index-db.ts
 import { createRequire as createRequire2 } from "node:module";
-import { mkdirSync as mkdirSync4 } from "node:fs";
+import { mkdirSync as mkdirSync4, existsSync as existsSync5 } from "node:fs";
 import { dirname as dirname5 } from "node:path";
 var require_2 = createRequire2(import.meta.url);
 function loadDatabase() {
   try {
-    return require_2("better-sqlite3");
+    return require_2("node:sqlite").DatabaseSync;
   } catch (err) {
     throw new Error(
-      `superwagui: better-sqlite3 is not installed, so the SQLite spec index is unavailable. Run \`pnpm install\` in the superwagui package root to enable it. (${err instanceof Error ? err.message : String(err)})`
+      `superwagui: node:sqlite is unavailable, so the SQLite spec index is disabled. It is a Node.js builtin requiring Node >= 22.5 (superwagui targets >= 22.19). (${err instanceof Error ? err.message : String(err)})`
     );
   }
 }
 var SpecIndex = class _SpecIndex {
   db;
+  closed = false;
   constructor(db) {
     this.db = db;
     this.db.exec(`
@@ -29979,7 +29980,8 @@ var SpecIndex = class _SpecIndex {
   }
   static open(dbPath) {
     mkdirSync4(dirname5(dbPath), { recursive: true });
-    return new _SpecIndex(loadDatabase()(dbPath));
+    const database = loadDatabase();
+    return new _SpecIndex(new database(dbPath));
   }
   /**
    * Add columns introduced after an index.db was first created (WS2 lazy-load:
@@ -30005,9 +30007,11 @@ var SpecIndex = class _SpecIndex {
    * until `repair --fix` rebuilds it. Opens read-only; any error -> false.
    */
   static hasCurrentSchema(dbPath) {
+    if (!existsSync5(dbPath)) return false;
     let db = null;
     try {
-      db = loadDatabase()(dbPath, { readonly: true, fileMustExist: true });
+      const database = loadDatabase();
+      db = new database(dbPath, { readOnly: true });
       const cols = db.prepare(`PRAGMA table_info(spec)`).all();
       const have = new Set(cols.map((c) => c.name));
       return have.has("ears") && have.has("review_json");
@@ -30167,6 +30171,8 @@ var SpecIndex = class _SpecIndex {
     return rows.map((r) => r.id);
   }
   close() {
+    if (this.closed) return;
+    this.closed = true;
     this.db.close();
   }
   insert(node, path2, body) {
@@ -30290,7 +30296,7 @@ var ALL_STATUS = ["generated", "under_review", "confirmed", "superseded", "delet
 var ALL_TYPES = ["requirement", "design-decision", "impl-note", "test-case", "constraint"];
 var today = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 function readPersistedSourceRoot(metaPath) {
-  if (!existsSync5(metaPath)) return null;
+  if (!existsSync6(metaPath)) return null;
   let parsed;
   try {
     parsed = JSON.parse(readFileSync5(metaPath, "utf8"));
@@ -30337,7 +30343,7 @@ var SpecStore = class _SpecStore {
    */
   static open(projectRoot, opts = {}) {
     const specsDir = specsDirFor(projectRoot);
-    if (!existsSync5(specsDir) && !opts.create) {
+    if (!existsSync6(specsDir) && !opts.create) {
       throw new SpecStoreError(
         `not a store: ${projectRoot} has no .superwagui/specs/ \u2014 pass the project root (the directory containing .superwagui/), or create: true`,
         "invalid"
@@ -30365,7 +30371,7 @@ var SpecStore = class _SpecStore {
         });
       }
     } else if (persisted !== null) {
-      if (!existsSync5(persisted)) {
+      if (!existsSync6(persisted)) {
         throw new SpecStoreError(
           `persisted sourceRoot does not exist: ${persisted} \u2014 restore that path, or pass an explicit sourceRoot to re-point the store`,
           "invalid"
@@ -30415,7 +30421,7 @@ var SpecStore = class _SpecStore {
     this.loaded = true;
     for (const dir of new Set(Object.values(TYPE_DIRS))) {
       const abs = join5(this.specsDir, dir);
-      if (!existsSync5(abs)) continue;
+      if (!existsSync6(abs)) continue;
       for (const name of readdirSync3(abs)) {
         if (!name.endsWith(".md")) continue;
         const path2 = join5(abs, name);
@@ -30451,7 +30457,7 @@ var SpecStore = class _SpecStore {
    * wrong results; we fall back to the file scan and report why.
    */
   wireIndexIfPresent() {
-    if (!existsSync5(this.indexPath)) {
+    if (!existsSync6(this.indexPath)) {
       this.indexStatus = { state: "fallback", reason: "no index.db (run repair --fix to build)" };
       return;
     }
@@ -30483,7 +30489,7 @@ var SpecStore = class _SpecStore {
     let max = 0;
     for (const dir of new Set(Object.values(TYPE_DIRS))) {
       const abs = join5(this.specsDir, dir);
-      if (!existsSync5(abs)) continue;
+      if (!existsSync6(abs)) continue;
       for (const name of readdirSync3(abs)) {
         if (!name.endsWith(".md")) continue;
         try {
@@ -30649,7 +30655,7 @@ var SpecStore = class _SpecStore {
     return [...this.entries.values()].map(({ path: path2, node, body }) => ({ path: path2, node, body })).sort((a, b) => a.node.id.localeCompare(b.node.id)).map(({ node, body }) => ({ node, body }));
   }
   get(id) {
-    if (this.index && existsSync5(this.indexPath)) {
+    if (this.index && existsSync6(this.indexPath)) {
       return this.index.nodeById(id);
     }
     this.ensureLoaded();
@@ -30657,7 +30663,7 @@ var SpecStore = class _SpecStore {
   }
   /** Query by filter; uses the index when present, else an in-memory scan. */
   query(filter = {}) {
-    if (this.index && existsSync5(this.indexPath)) {
+    if (this.index && existsSync6(this.indexPath)) {
       return this.index.queryNodes(filter);
     }
     this.ensureLoaded();
@@ -30671,7 +30677,7 @@ var SpecStore = class _SpecStore {
   }
   /** Full-text-ish search: index when present, else substring over id/title/body. */
   search(text2, limit = 50) {
-    if (this.index && existsSync5(this.indexPath)) {
+    if (this.index && existsSync6(this.indexPath)) {
       const ids = this.index.searchIds(text2, limit);
       return this.index.nodesByIds(ids).sort((a, b) => a.id.localeCompare(b.id)).slice(0, limit);
     }
@@ -30728,7 +30734,7 @@ ${body}`.toLowerCase().includes(needle)).map(({ node }) => node).sort((a, b) => 
 // packages/spec-core/src/store/repair.ts
 var import_yaml2 = __toESM(require_dist2(), 1);
 import { createHash as createHash3 } from "node:crypto";
-import { existsSync as existsSync6, mkdirSync as mkdirSync6, readFileSync as readFileSync6, readdirSync as readdirSync4, statSync as statSync3, writeFileSync as writeFileSync4 } from "node:fs";
+import { existsSync as existsSync7, mkdirSync as mkdirSync6, readFileSync as readFileSync6, readdirSync as readdirSync4, statSync as statSync3, writeFileSync as writeFileSync4 } from "node:fs";
 import { basename, join as join6, relative as relative4 } from "node:path";
 var FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?/;
 var VALID_STATUSES = new Set(StatusSchema.options);
@@ -30884,7 +30890,7 @@ function repairCachePath(specsDir) {
 }
 function readRepairCache(specsDir) {
   const path2 = repairCachePath(specsDir);
-  if (!existsSync6(path2)) return null;
+  if (!existsSync7(path2)) return null;
   try {
     const parsed = JSON.parse(readFileSync6(path2, "utf8"));
     if (typeof parsed?.fingerprint !== "string" || typeof parsed?.fixMode !== "boolean" || parsed.report === null || typeof parsed.report !== "object") {
@@ -30907,7 +30913,7 @@ function computeSpecFingerprint(specsDir) {
   const seen = /* @__PURE__ */ new Set();
   for (const dir of Object.values(TYPE_DIRS)) {
     const abs = join6(specsDir, dir);
-    if (!existsSync6(abs)) continue;
+    if (!existsSync7(abs)) continue;
     for (const name of readdirSync4(abs)) {
       if (!name.endsWith(".md")) continue;
       const full = join6(abs, name);
@@ -30978,7 +30984,7 @@ function tryRebuildIndex(store, force) {
 }
 
 // packages/spec-core/src/export/dossier.ts
-import { existsSync as existsSync7, mkdirSync as mkdirSync7, readFileSync as readFileSync7, readdirSync as readdirSync5, statSync as statSync4, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync8, mkdirSync as mkdirSync7, readFileSync as readFileSync7, readdirSync as readdirSync5, statSync as statSync4, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join7, relative as relative5, resolve as resolve3 } from "node:path";
 var ZERO_STATUSES = StatusSchema.options.reduce(
   (acc, s) => ({ ...acc, [s]: 0 }),
@@ -31004,7 +31010,7 @@ function collectSpecFiles(dir) {
 function loadDossierData(storeRoot) {
   const root = resolve3(storeRoot);
   const specsDir = specsDirFor(root);
-  if (!existsSync7(specsDir) || !statSync4(specsDir).isDirectory()) {
+  if (!existsSync8(specsDir) || !statSync4(specsDir).isDirectory()) {
     throw new Error(`invalid project root: ${storeRoot} (expected a directory containing .superwagui/specs)`);
   }
   const byStatus = { ...ZERO_STATUSES };
@@ -31272,7 +31278,7 @@ function exportDossier(storeRoot, opts = {}) {
   const data = loadDossierData(storeRoot);
   data.generatedAt = opts.generatedAt ?? (/* @__PURE__ */ new Date()).toISOString();
   const graphPath = join7(specsDirFor(storeRoot), "_graph", "graph.json");
-  if (existsSync7(graphPath)) {
+  if (existsSync8(graphPath)) {
     try {
       data.graph = JSON.parse(readFileSync7(graphPath, "utf-8"));
     } catch {
@@ -31621,7 +31627,7 @@ var Pipeline = class _Pipeline {
 };
 
 // packages/app-service/src/pipeline-service.ts
-import { existsSync as existsSync8 } from "node:fs";
+import { existsSync as existsSync9 } from "node:fs";
 import { join as join8 } from "node:path";
 var SESSION_RELATIVE = join8(".superwagui", "session.json");
 var SessionCorruptError = class extends Error {
@@ -31644,7 +31650,7 @@ var PipelineService = class {
   /** Load the session. A missing file yields a fresh IDLE pipeline and
    *  writes nothing; a corrupt file throws SessionCorruptError. */
   load() {
-    if (!existsSync8(this.sessionPath)) return new Pipeline();
+    if (!existsSync9(this.sessionPath)) return new Pipeline();
     try {
       return Pipeline.load(this.sessionPath);
     } catch (error2) {
@@ -31979,14 +31985,14 @@ var PlanCoverage = class {
 };
 
 // packages/app-service/src/discovery.ts
-import { existsSync as existsSync9 } from "node:fs";
+import { existsSync as existsSync10 } from "node:fs";
 import { dirname as dirname8, join as join9, resolve as resolve4 } from "node:path";
 var PROJECT_MARKER = ".superwagui";
 function discoverProjectRoot(startDir = process.cwd()) {
   const start = resolve4(startDir);
   let dir = start;
   for (; ; ) {
-    if (existsSync9(join9(dir, PROJECT_MARKER))) return dir;
+    if (existsSync10(join9(dir, PROJECT_MARKER))) return dir;
     const parent = dirname8(dir);
     if (parent === dir) return start;
     dir = parent;
@@ -32712,7 +32718,7 @@ function createWaguiServer() {
         }
         if (args.what === "plan") {
           if (!args.file) throw new Error("record plan requires file <plan.json>");
-          if (!existsSync10(args.file)) throw new Error(`file not found: ${args.file}`);
+          if (!existsSync11(args.file)) throw new Error(`file not found: ${args.file}`);
           let parsed;
           try {
             parsed = JSON.parse(readFileSync9(args.file, "utf8"));

@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, existsSync } from "node:fs";
 import { dirname } from "node:path";
-import type Database from "better-sqlite3";
+import type { DatabaseSync } from "node:sqlite";
 import type { Ears, Edge, EdgeType, Nature, Origin, ReviewEvent, Source, SpecNode, SpecType, Status } from "../models/index.js";
 import type { SpecFile } from "./markdown.js";
 
@@ -32,19 +32,24 @@ type SpecRow = {
 const require_ = createRequire(import.meta.url);
 
 /**
- * Lazy-load better-sqlite3 so this module (and every importer, up to the CLI)
- * stays loadable when the native dependency is absent — e.g. a bare `pi install`
- * clone without node_modules. The index is derived and optional; the store
- * falls back to in-memory scans. Fail-fast with a descriptive error on use,
- * consistent with the codebase philosophy.
+ * Lazy-load node:sqlite so this module (and every importer, up to the CLI)
+ * stays loadable even when the builtin is unavailable — e.g. a Node build
+ * compiled without sqlite, or run with `--no-experimental-sqlite`. node:sqlite
+ * is a builtin (Node >= 22.5; superwagui targets >= 22.19), so no native
+ * compile or install step is needed. The index is derived and optional; the
+ * store falls back to in-memory scans. Fail-fast with a descriptive error on
+ * use, consistent with the codebase philosophy.
  */
-function loadDatabase(): typeof Database {
+/** node:sqlite DatabaseSync constructor shape (lazy-loaded; see loadDatabase). */
+type SqliteDatabaseCtor = new (path: string, options?: { readOnly?: boolean }) => DatabaseSync;
+
+function loadDatabase(): SqliteDatabaseCtor {
   try {
-    return require_("better-sqlite3") as typeof Database;
+    return require_("node:sqlite").DatabaseSync as SqliteDatabaseCtor;
   } catch (err) {
     throw new Error(
-      "superwagui: better-sqlite3 is not installed, so the SQLite spec index is unavailable. " +
-        "Run `pnpm install` in the superwagui package root to enable it. " +
+      "superwagui: node:sqlite is unavailable, so the SQLite spec index is disabled. " +
+        "It is a Node.js builtin requiring Node >= 22.5 (superwagui targets >= 22.19). " +
         `(${err instanceof Error ? err.message : String(err)})`,
     );
   }
@@ -55,9 +60,10 @@ function loadDatabase(): typeof Database {
  * deleting the db and calling rebuild() restores full query capability.
  */
 export class SpecIndex {
-  private db: Database.Database;
+  private db: DatabaseSync;
+  private closed = false;
 
-  private constructor(db: Database.Database) {
+  private constructor(db: DatabaseSync) {
     this.db = db;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS spec (
@@ -85,7 +91,8 @@ export class SpecIndex {
 
   static open(dbPath: string): SpecIndex {
     mkdirSync(dirname(dbPath), { recursive: true });
-    return new SpecIndex(loadDatabase()(dbPath));
+    const database = loadDatabase();
+    return new SpecIndex(new database(dbPath));
   }
 
   /**
@@ -113,9 +120,13 @@ export class SpecIndex {
    * until `repair --fix` rebuilds it. Opens read-only; any error -> false.
    */
   static hasCurrentSchema(dbPath: string): boolean {
-    let db: Database.Database | null = null;
+    // node:sqlite auto-creates a missing file (no fileMustExist option), so an
+    // existence pre-check keeps "no db yet" from being mistaken for "empty db".
+    if (!existsSync(dbPath)) return false;
+    let db: DatabaseSync | null = null;
     try {
-      db = loadDatabase()(dbPath, { readonly: true, fileMustExist: true });
+      const database = loadDatabase();
+      db = new database(dbPath, { readOnly: true });
       const cols = db.prepare(`PRAGMA table_info(spec)`).all() as Array<{ name: string }>;
       const have = new Set(cols.map((c) => c.name));
       return have.has("ears") && have.has("review_json");
@@ -301,6 +312,8 @@ export class SpecIndex {
   }
 
   close(): void {
+    if (this.closed) return;
+    this.closed = true;
     this.db.close();
   }
 

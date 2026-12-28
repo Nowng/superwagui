@@ -290,7 +290,7 @@ export class SpecStore {
       this.index = SpecIndex.open(this.indexPath);
       this.indexStatus = { state: "loaded" };
     } catch {
-      // better-sqlite3 not loadable (e.g. the bundled CLI): fall back to the file scan.
+      // node:sqlite unavailable (e.g. Node < 22.5 or --no-experimental-sqlite): fall back to the file scan.
       this.index = null;
       this.indexStatus = { state: "fallback", reason: "native module not loadable" };
     }

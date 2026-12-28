@@ -9,9 +9,10 @@
 // 2. languages.ts reads queries/<id>.scm relative to import.meta.url at module
 //    load time, so the query files are copied next to the bundle (bin/queries).
 //
-// Native modules (better-sqlite3, tree-sitter, grammars) stay external: they
-// are require()d at runtime with descriptive fail-fast messages at the point
-// of use, never at import time.
+// Native modules (tree-sitter, grammars) stay external: they are require()d
+// at runtime with descriptive fail-fast messages at the point of use, never
+// at import time. node:sqlite is a Node builtin (require'd at runtime via
+// createRequire), so it needs no external entry and is never bundled.
 import { build } from "esbuild";
 import { chmodSync, cpSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -48,14 +49,14 @@ await build({
   ...shared,
   entryPoints: [resolve(root, "packages/orchestration/src/cli.ts")],
   outfile: resolve(root, "bin/spwg.mjs"),
-  external: ["better-sqlite3", "tree-sitter", "tree-sitter-*"],
+  external: ["tree-sitter", "tree-sitter-*"],
 });
 
 await build({
   ...shared,
   entryPoints: [resolve(root, "packages/spec-mcp/src/index.ts")],
   outfile: resolve(root, "bin/spec-mcp.mjs"),
-  external: ["better-sqlite3", "tree-sitter", "tree-sitter-*"],
+  external: ["tree-sitter", "tree-sitter-*"],
 });
 
 const queriesOut = resolve(root, "bin/queries");
