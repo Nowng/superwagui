@@ -26,6 +26,7 @@ import {
   SpecService,
   validatePlanBinding,
 } from "@superwagui/app-service";
+import { SUPERWAGUI_VERSION } from "@superwagui/core";
 import type { PipelineState, TaskBinding } from "@superwagui/core";
 
 // Module-level store cache keyed by root; `current` is the store used by tools 2-8.
@@ -94,7 +95,7 @@ function pipelineFail(error: unknown) {
  * response shaping.
  */
 export function createWaguiServer(): McpServer {
-  const server = new McpServer({ name: "superwagui", version: "0.1.0" });
+  const server = new McpServer({ name: "superwagui", version: SUPERWAGUI_VERSION });
 
   server.registerTool(
     "swg_store_open",

@@ -56,6 +56,7 @@ import {
   validateSpecDrafts,
 } from '@superwagui/app-service';
 import { seedCandidates } from './reverse-seed.js';
+import { SUPERWAGUI_VERSION } from '@superwagui/core';
 import type { PipelineState, TaskBinding } from '@superwagui/core';
 
 const SESSION_RELATIVE = join('.superwagui', 'session.json');
@@ -63,7 +64,7 @@ const SESSION_RELATIVE = join('.superwagui', 'session.json');
 /** Subcommand names, in help order. */
 const SUBCOMMANDS = [
   'status', 'validate-specs', 'validate-plan', 'verify', 'override', 'advance',
-  'record', 'plan', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'help',
+  'record', 'plan', 'scan', 'seed', 'review', 'coverage', 'dossier', 'doctor', 'version', 'help',
 ] as const;
 
 /** Known flags per subcommand. parseFlags rejects unknown --flags (W-10)
@@ -109,6 +110,7 @@ usage: spwg <subcommand> [args]
   coverage [--store <r>] [--repo <r>] [--facts <f>]  spec coverage report (facts default: store source root)
   dossier [--store <r>] --out <dir>    export the spec store as a dossier
   doctor [--store <r>] [--repo <r>] [--facts <f>]  diagnose session/store/facts health
+  version                            print the superwagui version
   help                               show this help
 
 --store <r> is optional everywhere: it is the project root (the directory
@@ -164,6 +166,10 @@ function readJsonFile(file: string): { ok: true; value: unknown } | { ok: false 
 
 function main(argv: string[]): void {
   const subcommand = argv[0];
+  if (subcommand === 'version' || subcommand === '--version' || subcommand === '-V') {
+    process.stdout.write(`${SUPERWAGUI_VERSION}\n`);
+    return;
+  }
   if (subcommand === 'help' || subcommand === '--help' || subcommand === '-h') {
     process.stdout.write(USAGE);
     return;

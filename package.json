@@ -1,6 +1,6 @@
 {
   "name": "superwagui",
-  "version": "1.2.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "keywords": [
@@ -40,6 +40,7 @@
   "scripts": {
     "build": "pnpm -r --if-present build",
     "build:bundle": "node scripts/build-bundle.mjs",
+    "version:check": "node scripts/check-version.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b packages/core packages/app-service packages/orchestration && tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/spec-core/tsconfig.json && tsc --noEmit -p packages/spec-mcp/tsconfig.json"
   },
