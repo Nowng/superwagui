@@ -5,6 +5,46 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-28
+
+Performance and robustness workstreams (WS1–WS6) plus the migration off
+`better-sqlite3` to Node's builtin `node:sqlite`.
+
+### Added
+
+- **Actionable spec coverage ranking (WS4).** `spwg plan coverage` now ranks
+  uncovered specs by citation density and flags orphan specs (no inbound edges),
+  so planners can prioritize the highest-impact gaps first.
+- **Lifecycle documentation (WS5).** Added `docs/superwagui/lifecycle.md`
+  documenting the spec maturity states and their transitions.
+- **Safe frontmatter normalization in repair (WS6).** `spwg repair --fix` now
+  normalizes malformed YAML frontmatter (derives missing ids, fixes indentation)
+  before reloading the store.
+
+### Changed
+
+- **Unified `--store` project root (WS1).** All pipeline commands (`advance`,
+  `verify`, `record`, etc.) now honor `--store` consistently, so the gate checks
+  the same store the session was resolved against.
+- **Migrated to builtin `node:sqlite`.** Dropped the `better-sqlite3` dependency
+  in favor of Node's builtin `node:sqlite` (≥ 22.5). The spec index uses a lazy
+  loader and falls back to a file scan when the builtin is unavailable.
+
+### Performance
+
+- **Spec index reuse with lazy-load (WS2).** The `index.db` SQLite cache is now
+  reused across commands with a freshness guard; cold-start is 61×–239× faster
+  on large stores.
+- **Repair fast path (WS3).** `spwg repair` now uses a fingerprint + cache to
+  skip unchanged spec files, making repeat repairs near-instant.
+- **Streaming `scanRepo` (WS3).** Fact scanning now streams results to disk
+  instead of holding everything in memory, reducing peak memory on large repos.
+
+### Fixed
+
+- **`repair --fix` builds the SQLite index on a clean store.** After applying
+  auto-repairs, the index is rebuilt so subsequent commands see the fixed specs.
+
 ## [1.6.0] - 2026-12-28
 
 Stress-test backlog burn-down (B1/B2/A1/A2/A3/V1 from `BACKLOG.md`) plus the

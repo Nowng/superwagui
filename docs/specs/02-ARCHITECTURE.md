@@ -115,7 +115,7 @@ Any attempt to jump from the wrong state to the next state should be rejected by
 
 ## 2.5 Relationship with Existing Projects
 
-- **superpowers**: The main source of Process Skills. Introduced via vendoring (Phase 2.5 decision, see 07 §7.2): 15 skills copied into `packages/skills/` (9 remain after v1.1 pruning), with triggers and gates added by the integration layer.
+- **superpowers**: The main source of Process Skills. Introduced via vendoring (Phase 2.5 decision, see 07 §7.2): 15 skills copied into `packages/skills/` (9 superpowers-derived skills remain after v1.1 pruning, plus 6 `spwg-*` pipeline skills added by superwagui), with triggers and gates added by the integration layer.
 - **wagui**: The main source of the Spec Store, MCP tools, extraction, and drift. Also vendoring: core → `packages/spec-core/`, mcp → `packages/spec-mcp/` (tools renamed `wg_*` → `swg_*`).
 - **superwagui**: The new project for orchestration + integration + strengthened automation, not a simple fork.
 

@@ -55,7 +55,7 @@ superwagui set out to deliver, and now ships:
 - **A reverse path** — existing codebases can be scanned, mined, and seeded into
   the store so legacy behavior becomes citable specs that rejoin the forward
   lifecycle.
-- **Multiple surfaces** — a `spwg` CLI, a built-in MCP server (22 `swg_*` tools),
+- **Multiple surfaces** — a `spwg` CLI, a built-in MCP server (23 `swg_*` tools),
   and a set of stage skills, so the same pipeline is reachable from any harness.
 - **Zero-dependency bundles** — the CLI and MCP server ship as committed,
   dependency-free bundles (`bin/spwg.mjs`, `bin/spec-mcp.mjs`).
@@ -116,9 +116,9 @@ either: completion is gated.
 
 ## MCP tools
 
-The built-in MCP server exposes **22 tools** under the `swg_*` namespace. Sixteen
+The built-in MCP server exposes **23 tools** under the `swg_*` namespace. Sixteen
 are vendored from wagui (renamed `wg_*` → `swg_*` to avoid namespace collisions);
-six are superwagui extensions (marked ★). The server registers as
+seven are superwagui extensions (marked ★). The server registers as
 `superwagui__spec`; in `pi` its tools are reached through the `mcp__superwagui__spec`
 proxy (e.g. `{ tool: "swg_store_open", root: "." }`).
 
@@ -131,6 +131,8 @@ proxy (e.g. `{ tool: "swg_store_open", root: "." }`).
 - `swg_spec_transition` — move a spec node through the lifecycle state machine
 - `swg_spec_link` — add or remove a typed edge between two spec nodes
 - `swg_spec_note` — append a review note to a spec node
+- `swg_repair` ★ — diagnose/repair malformed spec files the store skipped
+  (`--fix` applies safe auto-repair)
 
 **Verification & analysis**
 - `swg_scan` — scan a codebase for facts
@@ -214,10 +216,12 @@ Then register the surfaces with your harness:
 ## Troubleshooting
 
 - **`spwg scan` fails / fact extraction unavailable.** `spwg scan` needs optional
-  native extras (tree-sitter grammars, `better-sqlite3`). Run `pnpm install` once
+  native extras (tree-sitter grammars). Run `pnpm install` once
   in the installed package directory (e.g.
   `~/.pi/agent/git/github.com/Nowng/superwagui/`). The CLI prints this hint itself
-  when the grammars are missing; everything else works without them.
+  when the grammars are missing; everything else works without them. The SQLite
+  index uses Node's builtin `node:sqlite` (≥ 22.5) and falls back to a file scan
+  when unavailable.
 - **MCP server path is wrong after a non-default install.** The command path in
   `mcp.json` is pinned to the default install location
   (`~/.pi/agent/git/github.com/Nowng/superwagui/`). Installing via `npm:` or a
@@ -243,6 +247,7 @@ spwg advance <STATE>                # advance (refuses illegal transitions / unm
 spwg validate-specs <drafts.json>   # validate spec drafts before binding
 spwg validate-plan <plan.json>      # validate plan↔spec bindings
 spwg verify [--store <root>] [--test-cmd <cmd>]   # tests + citations + drift
+spwg repair [--store <root>] [--fix]        # diagnose/repair malformed spec files
 spwg plan coverage                  # which specs are covered by plan tasks
 spwg record design|specs|plan|review ...          # record a decision event
 spwg override <gate> --by <who> --reason <text>   # auditable human override
@@ -316,10 +321,12 @@ stage skill (`spwg-bind-design-to-specs`, `spwg-plan-with-specs`,
   `swg_verify_citations`) to avoid namespace collisions; superpowers' process
   skills are vendored into `packages/skills/` under their original names. See
   `NOTICE.md` for full attributions.
-- **The vendored wagui core is never modified.** Its state machine and the
-  `confirmed` citation-verified gate are preserved exactly as upstream;
-  superwagui keeps its own orchestration-level pipeline state and spec maturity
-  view on top.
+- **The vendored wagui state machine and citation-verified gate are preserved
+  exactly as upstream.** Superwagui has extended the store loader, index, scan,
+  and repair modules (v1.6 B2, v1.8) — see CHANGELOG — but the core lifecycle
+  guarantees (state machine, `confirmed` citation gate) remain byte-identical to
+  upstream. Superwagui keeps its own orchestration-level pipeline state and spec
+  maturity view on top.
 - **Upstream reference trees are not committed.** If you need to cross-reference
   the originals during development, clone them under `repo/` (which is gitignored),
   e.g. `git clone git@github.com:Nowng/wagui.git repo/wagui`.

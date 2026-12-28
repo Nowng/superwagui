@@ -10,10 +10,13 @@ run tests, and contribute changes that respect the project's iron rules.
 
 1. **Specs before code.** New development requests go through the pipeline
    described in `docs/specs/03-CORE-WORKFLOW.md`. Start at `docs/specs/00-README.md`.
-2. **The vendored wagui core is immutable.** The state machine and the
-   `confirmed` citation-verified gate in `packages/spec-core/` are **never
-   modified** (iron rule from the Approach C design decision). Extend around
-   it in `packages/orchestration/` instead.
+2. **The vendored wagui state machine and citation-verified gate are preserved
+   exactly as upstream.** The state machine and the `confirmed` citation-verified
+   gate in `packages/spec-core/` are byte-identical to upstream (iron rule from
+   the Approach C design decision). Superwagui has extended the store loader,
+   index, scan, and repair modules (v1.6 B2, v1.8) — see CHANGELOG — but the
+   core lifecycle guarantees remain untouched. Extend around them in
+   `packages/orchestration/` instead.
 3. **`repo/` is not committed.** Upstream reference trees (superpowers, wagui)
    live under `repo/` for reading only; they are gitignored.
 4. **Gates are real.** Do not add code paths that bypass gate enforcement or
@@ -22,7 +25,8 @@ run tests, and contribute changes that respect the project's iron rules.
 ## Setup
 
 ```bash
-pnpm install        # Node 22+
+pnpm install        # Node ≥ 22.5 (22.19+ recommended; the SQLite index falls
+                    # back to file-scan below that)
 ```
 
 The repo is a pnpm workspace:
@@ -32,8 +36,8 @@ The repo is a pnpm workspace:
 | `packages/core` | Pipeline types (states, gates, context) |
 | `packages/orchestration` | `spwg` CLI, reverse-seed |
 | `packages/app-service` | Shared service layer: pipeline, state machine, gates, verification, spec services |
-| `packages/spec-core` | Vendored wagui spec store (immutable core) |
-| `packages/spec-mcp` | Vendored wagui MCP server, tools renamed `wg_*` → `swg_*` |
+| `packages/spec-core` | Vendored wagui spec store (state machine + citation gate upstream-identical; store/index/scan/repair extended by superwagui) |
+| `packages/spec-mcp` | Vendored wagui MCP server, tools renamed `wg_*` → `swg_*`, plus 7 superwagui extensions (23 total) |
 | `packages/skills` | Vendored + superwagui process skills (`spwg-*`) |
 | `extensions/` | Harness integrations (pi extension, Claude Code / Cursor templates) |
 | `docs/specs/` | The specification document set (start at `00-README.md`) |
@@ -56,9 +60,10 @@ Note: the bundled CLI (`bin/spwg.mjs`) and MCP server (`bin/spec-mcp.mjs`, built
 by `scripts/build-bundle.mjs`) are **committed on purpose** — `pi install git:...`
 clones the repo and runs them without `npm install`. After any change to the CLI,
 the MCP server, or `packages/spec-core` source, run `pnpm build:bundle` and
-commit the regenerated `bin/`. Native dependencies (tree-sitter grammars,
-better-sqlite3) are optional at runtime: `spwg scan` and the SQLite index degrade
-with descriptive errors when absent.
+commit the regenerated `bin/`. Native dependencies (tree-sitter grammars) are
+optional at runtime: `spwg scan` degrades with descriptive errors when absent.
+The SQLite index uses Node's builtin `node:sqlite` (≥ 22.5) and falls back to a
+file scan when unavailable.
 
 Note: tests import `@superwagui/spec-core` through the workspace symlink,
 which resolves to its **built `dist/`** — after changing `packages/spec-core`

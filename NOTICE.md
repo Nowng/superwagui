@@ -12,9 +12,13 @@ Vendoring decision: Phase 2.5 (see `docs/superwagui/plans/2026-12-26-phase-2.5-v
   - `packages/spec-core/` ← `repo/wagui/packages/core` (spec store, state machine,
     citation/drift verification, facts scanning)
   - `packages/spec-mcp/` ← `repo/wagui/packages/mcp` (MCP server; tools renamed
-    `wg_*` → `swg_*` to avoid namespace collisions; handler logic unchanged)
+    `wg_*` → `swg_*` to avoid namespace collisions, plus 7 superwagui extensions
+    added and some handlers adapted in v1.6 A1/A2 — see CHANGELOG)
 - The wagui core state machine and the `confirmed` citation-verified gate are
-  NOT modified.
+  NOT modified (byte-identical to upstream). Superwagui has extended the store
+  loader, index, scan, and repair modules in `packages/spec-core/` (v1.6 B2,
+  v1.8) — see CHANGELOG — while the core lifecycle guarantees remain upstream-
+  identical.
 
 ## superpowers
 

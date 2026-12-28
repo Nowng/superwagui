@@ -11,6 +11,11 @@ probe passes), legacy detection, and edge cases. Focus for v1.3: **process and
 feature completeness, and robustness** — superwagui must be a durable,
 practical agentic tool.
 
+> **Status update (v1.8):** B1, B2, A1, A2, A3, and V1 below were fixed in
+> v1.6.0 (see CHANGELOG `[1.6.0]`). They remain listed here for historical
+> reference. R2 (orphan-spec/edge cleanup) and T1 (large stress test) remain
+> open.
+
 ---
 
 ### Bugs (confirmed)

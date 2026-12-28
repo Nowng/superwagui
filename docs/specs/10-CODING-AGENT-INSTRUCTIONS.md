@@ -5,7 +5,7 @@ Please follow it strictly.
 
 ## 10.1 Before starting any work
 
-1. **Read completely** all markdown files numbered `00`–`10` in the `docs/specs/` directory (or after extracting this zip).
+1. **Read completely** all markdown files numbered `00`–`12` in the `docs/specs/` directory (or after extracting this zip).
 2. Confirm that you understand:
    - The final goal is a fully automated superpowers + wagui integration pipeline
    - The Spec Store is the single source of truth
