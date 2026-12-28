@@ -2097,6 +2097,29 @@ describe('review supersede (v1.1 WS2)', () => {
     }
   });
 
+  it('leaves no orphaned spec or dangling edge when supersede is rejected (B1)', () => {
+    const { repo, storeRoot, cleanup } = seedDemoStore();
+    try {
+      // req.calc.add is still under_review (seed default) — supersede must be
+      // rejected. The point of B1: the rejection happens BEFORE any write, so
+      // the replacement spec and the supersedes edge must NOT be persisted.
+      const file = writeReplacement(repo, 'req.calc.add2');
+      const { status } = runCli(
+        ['review', 'supersede', 'req.calc.add', '--from', file, '--store', storeRoot, '--by', 'alice'],
+        process.cwd(),
+      );
+      expect(status).toBe(1);
+      const store = SpecStore.open(storeRoot);
+      // The rejected replacement spec must not exist…
+      expect(store.list().some((f) => f.node.id === 'req.calc.add2')).toBe(false);
+      // …and the old spec must carry no dangling supersedes edge.
+      const old = store.list().find((f) => f.node.id === 'req.calc.add')!.node;
+      expect(old.edges.some((e) => e.type === 'supersedes')).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
   it('rejects supersede of an already-superseded spec (terminal)', () => {
     const { repo, storeRoot, cleanup } = seedDemoStore();
     try {

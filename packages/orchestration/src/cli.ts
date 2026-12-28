@@ -1023,23 +1023,22 @@ function runReview(args: string[]): void {
     } catch (error) {
       fail(`supersede failed: invalid spec file: ${(error as Error).message}`);
     }
-    const newId = parsed.node.id;
-    if (newId === oldId) fail(`supersede failed: ${newId} cannot supersede itself`);
-    if (service.get(newId)) fail(`supersede failed: spec already exists: ${newId}`);
+    // v1.6 B1: the shared SpecService.supersede owns every precondition (old id
+    // exists, not self, target id free, old status may retire) and the writes,
+    // so a rejected supersede never leaves an orphaned new spec or a dangling
+    // edge behind. The surface keeps its output conventions: rejected → stdout,
+    // other failures → stderr.
     try {
-      // The new spec always enters the queue as under_review, whatever the
-      // file's frontmatter claims — review is a human decision, not file data.
-      service.upsert({ ...parsed.node, status: 'under_review' }, { body: parsed.body, by });
-      service.link(oldId, { type: 'supersedes', to: newId });
-      service.transition(oldId, 'superseded', { by, note: note || `superseded by ${newId}` });
+      service.supersede(oldId, parsed.node, parsed.body, { by, ...(note ? { note } : {}) });
     } catch (error) {
       if (error instanceof SpecStoreError && error.code === 'transition_rejected') {
-        process.stdout.write(`supersede rejected: ${(error as Error).message}\n`);
+        process.stdout.write(`supersede rejected: ${error.message}\n`);
         process.exit(1);
       }
+      if (error instanceof SpecStoreError) fail(`supersede failed: ${error.message}`);
       throw error;
     }
-    process.stdout.write(`superseded: ${oldId} → ${newId} by=${by}\n`);
+    process.stdout.write(`superseded: ${oldId} → ${parsed.node.id} by=${by}\n`);
     return;
   }
   if (action === 'list') {

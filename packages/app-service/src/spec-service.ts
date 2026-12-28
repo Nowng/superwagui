@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 import {
   SpecStore,
   SpecStoreError,
+  LEGAL_TRANSITIONS,
   checkDrift,
   defaultFactsPath,
   factsAreStale,
@@ -175,6 +176,47 @@ export class SpecService {
 
   note(id: string, entry: { by?: string; note: string; action?: ReviewEvent['action'] }): SpecNode {
     return this.store.note(id, entry);
+  }
+
+  /**
+   * v1.6 B1: the shared supersede sequence used by both surfaces (CLI
+   * `review supersede`, MCP `swg_review_supersede`). Every precondition is
+   * checked BEFORE the first write, so a rejected supersede never leaves an
+   * orphaned new spec or a dangling `supersedes` edge behind — the old
+   * per-surface code wrote upsert+link before the transition gate could reject
+   * a non-confirmed old spec, leaking half the work on failure.
+   *
+   * The new spec always enters the queue as `under_review` whatever the source
+   * file claims — review is a human decision, not file data.
+   */
+  supersede(
+    oldId: string,
+    newNode: SpecNode,
+    newBody: string,
+    opts: { by: string; note?: string },
+  ): SpecNode {
+    const old = this.store.get(oldId);
+    if (!old) throw new SpecStoreError(`spec not found: ${oldId}`, 'not_found');
+    const newId = newNode.id;
+    if (newId === oldId) throw new SpecStoreError(`${newId} cannot supersede itself`, 'invalid');
+    if (this.store.get(newId)) throw new SpecStoreError(`spec already exists: ${newId}`, 'invalid');
+    // Fail-fast: only a status that legally allows `superseded` (just
+    // `confirmed`) may be retired. Reject before any write. The message
+    // mirrors the store's own transition rejection so surfaces format it
+    // identically (`supersede rejected: transition rejected: illegal_transition …`).
+    if (!LEGAL_TRANSITIONS[old.status].includes('superseded')) {
+      throw new SpecStoreError(
+        `transition rejected: illegal_transition (${old.status} -> superseded)`,
+        'transition_rejected',
+      );
+    }
+    // All preconditions hold — now perform the writes.
+    this.store.upsert({ ...newNode, status: 'under_review' }, { body: newBody, by: opts.by });
+    this.store.link(oldId, { type: 'supersedes', to: newId });
+    return this.store.transition(oldId, 'superseded', {
+      by: opts.by,
+      note: opts.note ?? `superseded by ${newId}`,
+    });
   }
 
   counts(): ReturnType<SpecStore['counts']> {

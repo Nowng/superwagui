@@ -720,30 +720,19 @@ export function createWaguiServer(): McpServer {
             "invalid",
           );
         }
-        const newId = parsed.node.id;
-        if (newId === args.specId) {
-          throw new SpecStoreError(`${newId} cannot supersede itself`, "invalid");
-        }
-        if (service.get(newId)) {
-          throw new SpecStoreError(`spec already exists: ${newId}`, "invalid");
-        }
-
-        // The new spec always enters the queue as under_review — review is a
-        // human decision, not file data.
-        service.upsert(
-          { ...parsed.node, status: "under_review" },
-          { body: parsed.body, by: args.reviewer },
-        );
-        service.link(args.specId, { type: "supersedes", to: newId });
-        service.transition(args.specId, "superseded", {
+        // v1.6 B1: the shared SpecService.supersede owns every remaining
+        // precondition (not self, target id free, old status may retire) and
+        // the writes, so a rejected supersede never leaves an orphaned new
+        // spec or a dangling edge behind.
+        service.supersede(args.specId, parsed.node, parsed.body, {
           by: args.reviewer,
-          note: args.note ?? `superseded by ${newId}`,
+          ...(args.note ? { note: args.note } : {}),
         });
 
         return text({
           ok: true,
           supersededId: args.specId,
-          newId,
+          newId: parsed.node.id,
           newStatus: "under_review",
         });
       } catch (error) {
