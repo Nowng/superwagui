@@ -35,6 +35,14 @@ export class SpecStoreError extends Error {
   }
 }
 
+/**
+ * A spec file that failed to parse during load (B2 skip-and-warn). Instead of
+ * one malformed file making the whole store unreadable, the loader skips it,
+ * records a warning here, and keeps loading the rest. Surfaces carry these to
+ * the user and gate pipeline advancement until they are repaired.
+ */
+export type LoadWarning = { path: string; reason: string };
+
 export type SpecQueryFilter = {
   status?: Status[];
   type?: SpecType[];
@@ -100,6 +108,7 @@ export class SpecStore {
   private index: SpecIndex | null = null;
   private entries = new Map<string, Entry>();
   private loaded = false;
+  private warnings: LoadWarning[] = [];
 
   private constructor(
     public readonly root: string,
@@ -175,10 +184,24 @@ export class SpecStore {
     return join(this.specsDir, TYPE_DIRS[node.type], `${node.id}.md`);
   }
 
+  /**
+   * Spec files skipped during the last load because they were malformed
+   * (B2 skip-and-warn). Empty when the store is clean. Read this after any
+   * operation to decide whether to surface warnings / gate advancement.
+   */
+  get loadWarnings(): readonly LoadWarning[] {
+    this.ensureLoaded();
+    return this.warnings;
+  }
+
   private ensureLoaded(): void {
     if (this.loaded) return;
     this.loaded = true;
-    for (const dir of Object.values(TYPE_DIRS)) {
+    // Dedupe: TYPE_DIRS maps several spec types onto the same directory
+    // (requirement + constraint -> "requirements"), so Object.values yields
+    // repeats. Scan each directory exactly once (idempotent for entries, but
+    // a duplicate scan would double-push load warnings).
+    for (const dir of new Set(Object.values(TYPE_DIRS))) {
       const abs = join(this.specsDir, dir);
       if (!existsSync(abs)) continue;
       for (const name of readdirSync(abs)) {
@@ -188,11 +211,27 @@ export class SpecStore {
         try {
           file = markdownToSpec(readFileSync(path, "utf-8"));
         } catch (error) {
-          throw new SpecStoreError(`invalid spec file: ${path}: ${(error as Error).message}`, "invalid");
+          // B2 skip-and-warn: one malformed file must not make the whole store
+          // unreadable. Skip it, record a warning, and keep loading the rest.
+          this.warnings.push({ path, reason: (error as Error).message });
+          continue;
         }
         this.entries.set(file.node.id, { path, node: file.node, body: file.body });
       }
     }
+  }
+
+  /**
+   * Drop the in-memory load and re-read every spec file from disk (B2). Used
+   * after `repair --fix` mutates spec files so a cached store sees the fixes
+   * and its {@link loadWarnings} are recomputed.
+   */
+  reload(): void {
+    this.close();
+    this.loaded = false;
+    this.entries.clear();
+    this.warnings.length = 0;
+    this.ensureLoaded();
   }
 
   private persist(file: SpecFile, event: { action: string; by: string; note?: string; from?: Status; to?: Status }): void {

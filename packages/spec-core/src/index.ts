@@ -12,6 +12,7 @@ export * from "./facts/languages.js";
 export * from "./facts/scan.js";
 export * from "./facts/external.js";
 export * from "./store/store.js";
+export * from "./store/repair.js";
 export * from "./run/ledger.js";
 export * from "./store/index-db.js";
 export * from "./store/events.js";
