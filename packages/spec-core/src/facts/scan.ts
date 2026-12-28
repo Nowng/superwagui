@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { FactNode } from "../models/index.js";
 import { extractFacts, languagesForFile } from "./languages.js";
@@ -55,6 +65,19 @@ export function factsMigrationHint(repoRoot: string, scanSuggestion: string): st
 
 function toPosix(path: string): string {
   return path.split("\\").join("/");
+}
+
+/**
+ * Write an entire string to an open file descriptor, looping over partial
+ * writes. Used by the v1.8 streaming scan so facts/cache chunks reach disk
+ * incrementally instead of being concatenated into one giant string.
+ */
+function writeAllSync(fd: number, chunk: string): void {
+  const buf = Buffer.from(chunk, "utf-8");
+  let offset = 0;
+  while (offset < buf.length) {
+    offset += writeSync(fd, buf, offset, buf.length - offset);
+  }
 }
 
 function collectFiles(dir: string, repoRoot: string, excludes: Set<string>, acc: string[]): void {
@@ -147,6 +170,18 @@ export function factsAreStale(repoRoot: string, factsPath: string): boolean {
  * Walk the repository, extract facts for every registered language, and
  * write the facts file. With `incremental: true`, unchanged files (full-file
  * SHA-256 match) reuse cached facts from `.scan-cache.json`.
+ *
+ * v1.8 WS3 (streaming write): facts and cache entries are written to disk as
+ * they are extracted instead of being accumulated into a full `facts[]`
+ * array, a duplicated `nextCache`, and one giant `JSON.stringify`. Peak
+ * memory on a cold/full scan is therefore decoupled from the total fact
+ * count — only the current file's facts are resident. The output is still
+ * JSON (streamed), so `loadFacts` and `.scan-cache.json` consumers are
+ * unaffected. `fileCount` is only known after the full walk, so it is
+ * emitted last; JSON object key order is immaterial to `loadFacts`, which
+ * validates by field presence. (Incremental re-scan still `JSON.parse`s the
+ * whole prior cache in `loadCache` — that read path is a known limitation /
+ * follow-up, out of v1.8 scope.)
  */
 export function scanRepo(opts: ScanOptions): ScanResult {
   const { repoRoot, incremental = false, excludeDirs = [] } = opts;
@@ -154,61 +189,92 @@ export function scanRepo(opts: ScanOptions): ScanResult {
   const excludes = new Set([...DEFAULT_EXCLUDES, ...excludeDirs]);
   const cachePath = join(dirname(outPath), ".scan-cache.json");
   const cache = loadCache(cachePath);
-  const nextCache: Record<string, CacheEntry> = {};
 
   const relPaths: string[] = [];
   collectFiles(repoRoot, repoRoot, excludes, relPaths);
   relPaths.sort();
 
-  const facts: FactNode[] = [];
   const byLanguage: Record<string, number> = {};
   const byKind: Record<string, number> = {};
   const skipped: Record<string, number> = {};
   let fileCount = 0;
   let cached = 0;
+  let factCount = 0;
 
-  for (const rel of relPaths) {
-    const spec = languagesForFile(rel);
-    if (!spec) {
-      // Self-report unsupported files so a scan of an unexpected language
-      // tree is visible instead of a silent zero-fact result.
-      // Extensionless files (LICENSE, Makefile) are ignored on purpose.
-      const dot = rel.lastIndexOf(".");
-      if (dot > 0) {
-        const ext = rel.slice(dot);
-        skipped[ext] = (skipped[ext] ?? 0) + 1;
+  mkdirSync(dirname(outPath), { recursive: true });
+
+  const factsFd = openSync(outPath, "w");
+  const cacheFd = incremental ? openSync(cachePath, "w") : -1;
+  try {
+    writeAllSync(
+      factsFd,
+      `{\n  "generatedAt": ${JSON.stringify(new Date().toISOString())},\n  "facts": [`,
+    );
+    if (cacheFd >= 0) writeAllSync(cacheFd, "{");
+
+    let firstFact = true;
+    let firstCacheEntry = true;
+    for (const rel of relPaths) {
+      const spec = languagesForFile(rel);
+      if (!spec) {
+        // Self-report unsupported files so a scan of an unexpected language
+        // tree is visible instead of a silent zero-fact result.
+        // Extensionless files (LICENSE, Makefile) are ignored on purpose.
+        const dot = rel.lastIndexOf(".");
+        if (dot > 0) {
+          const ext = rel.slice(dot);
+          skipped[ext] = (skipped[ext] ?? 0) + 1;
+        }
+        continue;
       }
-      continue;
-    }
-    fileCount += 1;
-    const absPath = join(repoRoot, rel);
-    let fileFacts: FactNode[];
-    if (incremental) {
-      const sha = sha256OfFile(absPath);
-      const hit = cache[rel];
-      if (hit && hit.sha256 === sha) {
-        fileFacts = hit.facts;
-        cached += 1;
+      fileCount += 1;
+      const absPath = join(repoRoot, rel);
+      let fileFacts: FactNode[];
+      let sha: string | undefined;
+      if (incremental) {
+        sha = sha256OfFile(absPath);
+        const hit = cache[rel];
+        if (hit && hit.sha256 === sha) {
+          fileFacts = hit.facts;
+          cached += 1;
+        } else {
+          fileFacts = extractFacts(absPath, repoRoot, spec);
+        }
       } else {
         fileFacts = extractFacts(absPath, repoRoot, spec);
       }
-      nextCache[rel] = { sha256: sha256OfFile(absPath), facts: fileFacts };
-    } else {
-      fileFacts = extractFacts(absPath, repoRoot, spec);
+      for (const fact of fileFacts) {
+        if (!firstFact) writeAllSync(factsFd, ",");
+        firstFact = false;
+        writeAllSync(factsFd, `\n    ${JSON.stringify(fact)}`);
+        factCount += 1;
+        byLanguage[spec.id] = (byLanguage[spec.id] ?? 0) + 1;
+        byKind[fact.kind] = (byKind[fact.kind] ?? 0) + 1;
+      }
+      if (cacheFd >= 0 && sha !== undefined) {
+        if (!firstCacheEntry) writeAllSync(cacheFd, ",");
+        firstCacheEntry = false;
+        writeAllSync(
+          cacheFd,
+          `\n  ${JSON.stringify(rel)}: ${JSON.stringify({ sha256: sha, facts: fileFacts })}`,
+        );
+      }
     }
-    for (const fact of fileFacts) {
-      byLanguage[spec.id] = (byLanguage[spec.id] ?? 0) + 1;
-      byKind[fact.kind] = (byKind[fact.kind] ?? 0) + 1;
-    }
-    facts.push(...fileFacts);
+
+    // fileCount is only known after the full walk — emit it last.
+    writeAllSync(factsFd, firstFact ? "],\n" : "\n  ],\n");
+    writeAllSync(factsFd, `  "fileCount": ${fileCount}\n}\n`);
+    if (cacheFd >= 0) writeAllSync(cacheFd, firstCacheEntry ? "}\n" : "\n}\n");
+  } finally {
+    closeSync(factsFd);
+    if (cacheFd >= 0) closeSync(cacheFd);
   }
 
-  mkdirSync(dirname(outPath), { recursive: true });
-  const payload: FactsFile = { generatedAt: new Date().toISOString(), fileCount, facts };
-  writeFileSync(outPath, JSON.stringify(payload, null, 2));
-  writeFileSync(cachePath, JSON.stringify(nextCache));
+  // Non-incremental scans do not build a cache; preserve the historical
+  // behavior of resetting `.scan-cache.json` to an empty object.
+  if (!incremental) writeFileSync(cachePath, "{}");
 
-  return { fileCount, factCount: facts.length, byLanguage, byKind, skipped, cached, outPath };
+  return { fileCount, factCount, byLanguage, byKind, skipped, cached, outPath };
 }
 
 /** Read a facts file; throws a clear message on missing or invalid content. */
