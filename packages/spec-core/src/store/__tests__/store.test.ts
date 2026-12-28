@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -276,6 +276,79 @@ describe("store path convention (v1-2.ws3)", () => {
       expect(existsSync(join(legacy, ".superwagui"))).toBe(false); // never auto-created
     } finally {
       rmSync(legacy, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("v1.8 WS2 — derived index reuse + fallback", () => {
+  const indexPath = (root: string) => join(root, ".superwagui", "specs", "_meta", "index.db");
+
+  it("reuses a fresh index.db across open() and reports indexState=loaded", () => {
+    store.upsert(NODE({ id: "req.a", title: "Alpha" }));
+    store.upsert(NODE({ id: "req.b", title: "Beta" }));
+    store.rebuildIndex();
+    expect(existsSync(indexPath(storeRoot))).toBe(true);
+    store.close();
+
+    const reopened = SpecStore.open(storeRoot);
+    try {
+      expect(reopened.indexState).toEqual({ state: "loaded" });
+      expect(reopened.query({ status: ["generated"] }).map((n) => n.id).sort()).toEqual(["req.a", "req.b"]);
+    } finally {
+      reopened.close();
+    }
+  });
+
+  it("falls back when index.db is stale (spec files newer) and query stays correct", () => {
+    store.upsert(NODE({ id: "req.a", title: "Alpha" }));
+    store.upsert(NODE({ id: "req.b", title: "Beta" }));
+    store.rebuildIndex();
+    store.close();
+
+    // Make the spec files newer than the index so the freshness guard trips.
+    const reqDir = join(storeRoot, ".superwagui", "specs", "requirements");
+    const future = new Date(Date.now() + 60_000);
+    for (const name of readdirSync(reqDir)) {
+      if (name.endsWith(".md")) utimesSync(join(reqDir, name), future, future);
+    }
+
+    const reopened = SpecStore.open(storeRoot);
+    try {
+      expect(reopened.indexState?.state).toBe("fallback");
+      expect(reopened.indexState?.state === "fallback" && reopened.indexState.reason).toMatch(/stale/);
+      // Fallback scan must still return correct results.
+      expect(reopened.query({ status: ["generated"] }).map((n) => n.id).sort()).toEqual(["req.a", "req.b"]);
+    } finally {
+      reopened.close();
+    }
+  });
+
+  it("falls back with a reason when no index.db exists, and query still works", () => {
+    store.upsert(NODE({ id: "req.a", title: "Alpha" }));
+    store.upsert(NODE({ id: "req.b", title: "Beta" }));
+    // No rebuildIndex() -> no index.db.
+    expect(existsSync(indexPath(storeRoot))).toBe(false);
+    expect(store.indexState?.state).toBe("fallback");
+    expect(store.indexState?.state === "fallback" && store.indexState.reason).toMatch(/no index\.db/);
+    expect(store.query({ status: ["generated"] }).map((n) => n.id).sort()).toEqual(["req.a", "req.b"]);
+  });
+
+  it("query/search results are identical whether the index is loaded or not", () => {
+    store.upsert(NODE({ id: "req.a", title: "Alpha requirement" }));
+    store.upsert(NODE({ id: "req.b", title: "Beta requirement" }));
+    store.upsert(NODE({ id: "req.c", title: "Gamma design" }));
+    const scanQuery = store.query({ status: ["generated"] }).map((n) => n.id).sort();
+    const scanSearch = store.search("requirement").map((n) => n.id).sort();
+
+    store.rebuildIndex();
+    store.close();
+    const reopened = SpecStore.open(storeRoot);
+    try {
+      expect(reopened.indexState).toEqual({ state: "loaded" });
+      expect(reopened.query({ status: ["generated"] }).map((n) => n.id).sort()).toEqual(scanQuery);
+      expect(reopened.search("requirement").map((n) => n.id).sort()).toEqual(scanSearch);
+    } finally {
+      reopened.close();
     }
   });
 });

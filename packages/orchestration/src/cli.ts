@@ -452,6 +452,12 @@ function runDoctor(args: string[]): void {
     for (const node of nodes) byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
     const counts = [...byStatus.entries()].sort().map(([s, n]) => `${s}=${n}`).join(', ');
     ok(`store: ${nodes.length} spec(s) at ${storeTarget}${counts ? ` — ${counts}` : ''}`);
+    const idx = store.indexState;
+    if (idx?.state === 'loaded') {
+      ok('index: index.db loaded — query/search filter via the SQLite index');
+    } else if (idx) {
+      warn(`index: ${idx.reason}`);
+    }
     const unknownCount = byStatus.get('unknown') ?? 0;
     if (unknownCount > 0) {
       warn(`unknown pool: ${unknownCount} unknown spec(s) — rework or delete per docs/specs/11-REVERSE-PATH.md`);

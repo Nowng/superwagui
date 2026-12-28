@@ -4,6 +4,7 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -42,6 +43,13 @@ export class SpecStoreError extends Error {
  * the user and gate pipeline advancement until they are repaired.
  */
 export type LoadWarning = { path: string; reason: string };
+
+/**
+ * State of the derived SQLite index for a store (WS2). "loaded" means a fresh
+ * index.db is in use for query/search filtering; "fallback" means query/search
+ * scan the spec files instead (no native module, or a stale/absent index).
+ */
+export type IndexStatus = { state: "loaded" } | { state: "fallback"; reason: string };
 
 export type SpecQueryFilter = {
   status?: Status[];
@@ -106,6 +114,7 @@ type Entry = { path: string; node: SpecNode; body: string };
  */
 export class SpecStore {
   private index: SpecIndex | null = null;
+  private indexStatus: IndexStatus | null = null;
   private entries = new Map<string, Entry>();
   private loaded = false;
   private warnings: LoadWarning[] = [];
@@ -168,7 +177,7 @@ export class SpecStore {
       sourceRoot = projectRoot;
       origin = "root";
     }
-    return new SpecStore(
+    const store = new SpecStore(
       projectRoot,
       sourceRoot,
       specsDir,
@@ -177,6 +186,8 @@ export class SpecStore {
       join(specsDir, "_graph", "graph.json"),
       origin,
     );
+    store.wireIndexIfPresent();
+    return store;
   }
 
   /** Markdown path for a node, derived from its type (spec §6.4). */
@@ -192,6 +203,15 @@ export class SpecStore {
   get loadWarnings(): readonly LoadWarning[] {
     this.ensureLoaded();
     return this.warnings;
+  }
+
+  /**
+   * State of the derived index (WS2): "loaded" when a fresh index.db is in use,
+   * "fallback" (with reason) when query/search scan the files instead. Null
+   * before the store has opened or after it is closed.
+   */
+  get indexState(): IndexStatus | null {
+    return this.indexStatus;
   }
 
   private ensureLoaded(): void {
@@ -232,6 +252,56 @@ export class SpecStore {
     this.entries.clear();
     this.warnings.length = 0;
     this.ensureLoaded();
+  }
+
+  /**
+   * Reuse a persisted index.db if one exists and the native module loads (WS2).
+   * Never creates a fresh index here — an empty index would shadow real specs.
+   * The index is built by {@link rebuildIndex} (repair --fix) and kept in sync by
+   * persist(). A stale index (older than the newest spec file) is NOT reused:
+   * query filters read status/type from the db, so a stale index would return
+   * wrong results; we fall back to the file scan and report why.
+   */
+  private wireIndexIfPresent(): void {
+    if (!existsSync(this.indexPath)) {
+      this.indexStatus = { state: "fallback", reason: "no index.db (run repair --fix to build)" };
+      return;
+    }
+    try {
+      const indexMtime = statSync(this.indexPath).mtimeMs;
+      if (this.newestSpecFileMtime() > indexMtime) {
+        this.indexStatus = {
+          state: "fallback",
+          reason: "index.db stale (spec files newer) — repair --fix to refresh",
+        };
+        return;
+      }
+      this.index = SpecIndex.open(this.indexPath);
+      this.indexStatus = { state: "loaded" };
+    } catch {
+      // better-sqlite3 not loadable (e.g. the bundled CLI): fall back to the file scan.
+      this.index = null;
+      this.indexStatus = { state: "fallback", reason: "native module not loadable" };
+    }
+  }
+
+  /** Newest mtime among spec files (stat-only, no content parse) — WS2 freshness guard. */
+  private newestSpecFileMtime(): number {
+    let max = 0;
+    for (const dir of new Set(Object.values(TYPE_DIRS))) {
+      const abs = join(this.specsDir, dir);
+      if (!existsSync(abs)) continue;
+      for (const name of readdirSync(abs)) {
+        if (!name.endsWith(".md")) continue;
+        try {
+          const m = statSync(join(abs, name)).mtimeMs;
+          if (m > max) max = m;
+        } catch {
+          /* unreadable file: ignore for freshness purposes */
+        }
+      }
+    }
+    return max;
   }
 
   private persist(file: SpecFile, event: { action: string; by: string; note?: string; from?: Status; to?: Status }): void {
@@ -466,6 +536,7 @@ export class SpecStore {
     this.ensureLoaded();
     this.index?.close();
     this.index = SpecIndex.open(this.indexPath);
+    this.indexStatus = { state: "loaded" };
     this.index.rebuild([...this.entries.values()].map(({ path, node, body }) => ({ path, file: { node, body } })));
     mkdirSync(dirname(this.graphPath), { recursive: true });
     writeFileSync(
@@ -490,5 +561,6 @@ export class SpecStore {
   close(): void {
     this.index?.close();
     this.index = null;
+    this.indexStatus = null;
   }
 }

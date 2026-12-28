@@ -7374,7 +7374,7 @@ var require_dist = __commonJS({
 });
 
 // packages/orchestration/src/cli.ts
-import { existsSync as existsSync8, readFileSync as readFileSync9, statSync as statSync3 } from "node:fs";
+import { existsSync as existsSync8, readFileSync as readFileSync9, statSync as statSync4 } from "node:fs";
 import { join as join8 } from "node:path";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
@@ -12183,6 +12183,7 @@ import {
   readFileSync as readFileSync5,
   readdirSync as readdirSync2,
   renameSync,
+  statSync as statSync2,
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { dirname as dirname5, join as join4, resolve as resolve2 } from "node:path";
@@ -12463,6 +12464,7 @@ var SpecStore = class _SpecStore {
   graphPath;
   sourceRootOrigin;
   index = null;
+  indexStatus = null;
   entries = /* @__PURE__ */ new Map();
   loaded = false;
   warnings = [];
@@ -12514,7 +12516,7 @@ var SpecStore = class _SpecStore {
       sourceRoot = projectRoot;
       origin = "root";
     }
-    return new _SpecStore(
+    const store = new _SpecStore(
       projectRoot,
       sourceRoot,
       specsDir,
@@ -12523,6 +12525,8 @@ var SpecStore = class _SpecStore {
       join4(specsDir, "_graph", "graph.json"),
       origin
     );
+    store.wireIndexIfPresent();
+    return store;
   }
   /** Markdown path for a node, derived from its type (spec §6.4). */
   specPath(node) {
@@ -12536,6 +12540,14 @@ var SpecStore = class _SpecStore {
   get loadWarnings() {
     this.ensureLoaded();
     return this.warnings;
+  }
+  /**
+   * State of the derived index (WS2): "loaded" when a fresh index.db is in use,
+   * "fallback" (with reason) when query/search scan the files instead. Null
+   * before the store has opened or after it is closed.
+   */
+  get indexState() {
+    return this.indexStatus;
   }
   ensureLoaded() {
     if (this.loaded) return;
@@ -12568,6 +12580,52 @@ var SpecStore = class _SpecStore {
     this.entries.clear();
     this.warnings.length = 0;
     this.ensureLoaded();
+  }
+  /**
+   * Reuse a persisted index.db if one exists and the native module loads (WS2).
+   * Never creates a fresh index here — an empty index would shadow real specs.
+   * The index is built by {@link rebuildIndex} (repair --fix) and kept in sync by
+   * persist(). A stale index (older than the newest spec file) is NOT reused:
+   * query filters read status/type from the db, so a stale index would return
+   * wrong results; we fall back to the file scan and report why.
+   */
+  wireIndexIfPresent() {
+    if (!existsSync5(this.indexPath)) {
+      this.indexStatus = { state: "fallback", reason: "no index.db (run repair --fix to build)" };
+      return;
+    }
+    try {
+      const indexMtime = statSync2(this.indexPath).mtimeMs;
+      if (this.newestSpecFileMtime() > indexMtime) {
+        this.indexStatus = {
+          state: "fallback",
+          reason: "index.db stale (spec files newer) \u2014 repair --fix to refresh"
+        };
+        return;
+      }
+      this.index = SpecIndex.open(this.indexPath);
+      this.indexStatus = { state: "loaded" };
+    } catch {
+      this.index = null;
+      this.indexStatus = { state: "fallback", reason: "native module not loadable" };
+    }
+  }
+  /** Newest mtime among spec files (stat-only, no content parse) — WS2 freshness guard. */
+  newestSpecFileMtime() {
+    let max = 0;
+    for (const dir of new Set(Object.values(TYPE_DIRS))) {
+      const abs = join4(this.specsDir, dir);
+      if (!existsSync5(abs)) continue;
+      for (const name of readdirSync2(abs)) {
+        if (!name.endsWith(".md")) continue;
+        try {
+          const m = statSync2(join4(abs, name)).mtimeMs;
+          if (m > max) max = m;
+        } catch {
+        }
+      }
+    }
+    return max;
   }
   persist(file, event) {
     const path2 = this.specPath(file.node);
@@ -12775,6 +12833,7 @@ ${body}`.toLowerCase().includes(needle)
     this.ensureLoaded();
     this.index?.close();
     this.index = SpecIndex.open(this.indexPath);
+    this.indexStatus = { state: "loaded" };
     this.index.rebuild([...this.entries.values()].map(({ path: path2, node, body }) => ({ path: path2, file: { node, body } })));
     mkdirSync4(dirname5(this.graphPath), { recursive: true });
     writeFileSync2(
@@ -12798,6 +12857,7 @@ ${body}`.toLowerCase().includes(needle)
   close() {
     this.index?.close();
     this.index = null;
+    this.indexStatus = null;
   }
 };
 
@@ -12938,7 +12998,7 @@ function repairSpecStore(store, opts) {
 }
 
 // packages/spec-core/src/export/dossier.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync7, readdirSync as readdirSync3, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync7, readdirSync as readdirSync3, statSync as statSync3, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join5, relative as relative3, resolve as resolve3 } from "node:path";
 var ZERO_STATUSES = StatusSchema.options.reduce(
   (acc, s) => ({ ...acc, [s]: 0 }),
@@ -12952,7 +13012,7 @@ function collectSpecFiles(dir) {
   const out = [];
   for (const name of readdirSync3(dir).sort()) {
     const abs = join5(dir, name);
-    if (statSync2(abs).isDirectory()) {
+    if (statSync3(abs).isDirectory()) {
       if (name.startsWith("_")) continue;
       out.push(...collectSpecFiles(abs));
     } else if (name.endsWith(".md")) {
@@ -12964,7 +13024,7 @@ function collectSpecFiles(dir) {
 function loadDossierData(storeRoot) {
   const root = resolve3(storeRoot);
   const specsDir = specsDirFor(root);
-  if (!existsSync6(specsDir) || !statSync2(specsDir).isDirectory()) {
+  if (!existsSync6(specsDir) || !statSync3(specsDir).isDirectory()) {
     throw new Error(`invalid project root: ${storeRoot} (expected a directory containing .superwagui/specs)`);
   }
   const byStatus = { ...ZERO_STATUSES };
@@ -14365,6 +14425,12 @@ function runDoctor(args) {
     for (const node of nodes) byStatus.set(node.status, (byStatus.get(node.status) ?? 0) + 1);
     const counts = [...byStatus.entries()].sort().map(([s, n]) => `${s}=${n}`).join(", ");
     ok(`store: ${nodes.length} spec(s) at ${storeTarget}${counts ? ` \u2014 ${counts}` : ""}`);
+    const idx = store.indexState;
+    if (idx?.state === "loaded") {
+      ok("index: index.db loaded \u2014 query/search filter via the SQLite index");
+    } else if (idx) {
+      warn(`index: ${idx.reason}`);
+    }
     const unknownCount = byStatus.get("unknown") ?? 0;
     if (unknownCount > 0) {
       warn(`unknown pool: ${unknownCount} unknown spec(s) \u2014 rework or delete per docs/specs/11-REVERSE-PATH.md`);
@@ -14395,7 +14461,7 @@ function runDoctor(args) {
       const facts = loadFacts(factsPath);
       ok(`facts: ${facts.fileCount} file(s), ${facts.facts.length} fact(s), generated ${facts.generatedAt}`);
       const newestSource = newestSourceMtime(repoRoot);
-      if (newestSource > statSync3(factsPath).mtimeMs) {
+      if (newestSource > statSync4(factsPath).mtimeMs) {
         warn(`facts: source files under ${repoRoot} are newer than ${factsPath} \u2014 facts may be stale; re-run \`spwg scan\``);
       }
     } catch (error) {
