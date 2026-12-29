@@ -66,7 +66,7 @@ deletes them without refusing. From the top of the worktree, check for
 surviving directories there too:
 
 ```bash
-find .superwagui/sdd .superwagui/brainstorm -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true
+find .superwagui/brainstorm -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true
 ```
 
 Each printed directory (an unfinished or sibling plan workspace, or a
@@ -215,7 +215,7 @@ created this worktree — we own cleanup:
 
 Run the block below only when both Step 2 checks, re-run against
 `"$WORKTREE_PATH"` (`git -C "$WORKTREE_PATH" status --porcelain -uall` and
-`find "$WORKTREE_PATH/.superwagui/sdd" "$WORKTREE_PATH/.superwagui/brainstorm" -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true`),
+`find "$WORKTREE_PATH/.superwagui/brainstorm" -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true`),
 print nothing (`git worktree remove` deletes `.superwagui/` without
 refusing):
 
