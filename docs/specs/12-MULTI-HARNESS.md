@@ -7,10 +7,10 @@
 
 | Harness | Integration method | Bootstrap injection | Source of enforcement | Status |
 |---------|----------|----------------|------------|------|
-| **pi** | `extensions/pi/index.ts` (extension + skills registration + MCP server registration) | `context` handler returns bootstrap (does not write to session history; re-arms on session_start/session_compact) | pi extension API + orchestration state machine gate | ✅ Implemented (Phase 4) |
-| **Claude Code** | `extensions/claude-code/`: SessionStart hook template (`settings.template.json` + `session-start.mjs`) | SessionStart hook stdout injects context | hook injection + skill description + orchestration state machine | 📄 Template (not e2e tested in this environment) |
-| **Cursor** | `extensions/cursor/`: rules template (`.mdc`) + MCP config template (`mcp.template.json`) | rules `alwaysApply: true` injects throughout | rules description + MCP tools + orchestration state machine | 📄 Template (not e2e tested in this environment) |
-| **Other / generic** | `packages/skills/spwg-*/SKILL.md` + `spwg` CLI | loaded by the harness's skill/rules mechanism | skill description + orchestration state machine (weakest) | ✅ Docs and CLI ready |
+| **pi** | `extensions/pi/index.ts` (extension + skills registration + MCP server registration) | `context` handler returns bootstrap (does not write to session history; re-arms on session_start/session_compact) | pi extension API + app-service state machine gate | ✅ Implemented (Phase 4) |
+| **Claude Code** | `extensions/claude-code/`: SessionStart hook template (`settings.template.json` + `session-start.mjs`) | SessionStart hook stdout injects context | hook injection + skill description + app-service state machine | 📄 Template (not e2e tested in this environment) |
+| **Cursor** | `extensions/cursor/`: rules template (`.mdc`) + MCP config template (`mcp.template.json`) | rules `alwaysApply: true` injects throughout | rules description + MCP tools + app-service state machine | 📄 Template (not e2e tested in this environment) |
+| **Other / generic** | `packages/skills/spwg-*/SKILL.md` + `spwg` CLI | loaded by the harness's skill/rules mechanism | skill description + app-service state machine (weakest) | ✅ Docs and CLI ready |
 
 ## 12.2 Details per harness
 
@@ -48,7 +48,7 @@
    environment; the deliverable only guarantees "files exist, JSON is valid, hook script output is legal" (see
    `tests/extensions/templates.test.ts`).
 2. **Harnesses without strong hooks only have simulated enforcement**: skill/rules descriptions can be ignored; the
-   final line of defense is always the orchestration state machine gate (`spwg advance`/`spwg verify`) and CI.
+   final line of defense is always the app-service state machine gate (`spwg advance`/`spwg verify`) and CI.
 3. **MCP requires build artifacts**: the spec-mcp bin points to `dist/index.js`, so the template's consumer must
    build first.
 4. **Single source for bootstrap content**: what all harnesses inject is the same

@@ -7,14 +7,25 @@ superwagui/
 ├── README.md
 ├── LICENSE                          # MIT
 ├── NOTICE.md                        # Upstream attribution notice (superpowers / wagui)
+├── CHANGELOG.md
+├── BACKLOG.md
+├── CONTRIBUTING.md
 ├── package.json
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
 ├── vitest.config.ts
+├── mcp.json                         # spec-mcp server registration template
+│
+├── bin/                             # spwg.mjs (CLI), spec-mcp.mjs (MCP server), queries/
+├── image/                           # docs images
+├── licenses/                        # upstream MIT license texts
 │
 ├── docs/
-│   ├── plans/                       # Implementation plans per phase (historical record)
-│   └── specs/                       # Numbered spec documents 00-12
+│   ├── perf/                        # Performance baseline (baseline.json)
+│   ├── specs/                       # Numbered spec documents 00-12
+│   └── superwagui/
+│       ├── plans/                   # Implementation plans per phase (historical record)
+│       └── specs/                   # Design docs (v1.0/v1.1/v1.2/v1.8)
 │
 ├── packages/
 │   ├── core/                        # Shared types (TaskBinding, etc.)
@@ -27,7 +38,7 @@ superwagui/
 ├── extensions/                      # Extensions for each harness
 │   ├── pi/                          # index.ts (session_start injection)
 │   ├── claude-code/                 # session-start.mjs + settings template
-│   └── cursor/                      # rules.mdc + mcp template
+│   └── cursor/                      # superwagui-rules.mdc + mcp template
 │
 ├── extractors/                      # Extractor manifests for non-tree-sitter languages
 │
@@ -68,6 +79,7 @@ superpowers and wagui". Execution approach:
 - wagui core → `packages/spec-core/` (@superwagui/spec-core)
 - wagui mcp → `packages/spec-mcp/` (@superwagui/spec-mcp); 16 tools renamed
   `wg_*` → `swg_*`, with zero changes to handler logic and the core state machine/confirmed gate
+  (at vendoring time; v1.6 A1/A2 later adapted some handlers — see `NOTICE.md`)
 - superpowers' 15 skills → `packages/skills/` (original names kept; 9 superpowers-derived skills remain after v1.1 pruning, plus 6 `spwg-*` pipeline skills added by superwagui)
 - See the root `NOTICE.md` for attribution; see `docs/superwagui/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md` for details
 
@@ -125,5 +137,5 @@ When `strictMode: true`, all mandatory gates are in effect.
 ## 7.6 Structural constraints for coding agents
 
 1. New skills must be placed under `packages/skills/`, and this document or the corresponding index must be updated.
-2. Core state machine logic must not be scattered across multiple skills' prompts; the state machine should be centralized in the `orchestration` package.
+2. Core state machine logic must not be scattered across multiple skills' prompts; the state machine should be centralized in the `app-service` package (`packages/app-service/src/state-machine.ts`).
 3. Interface changes with wagui / superpowers must have corresponding tests or at least a documentation note.

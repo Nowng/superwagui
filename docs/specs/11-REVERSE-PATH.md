@@ -24,7 +24,7 @@ candidates.json                        # array of SpecCandidateSchema
 Spec Store
   ├─ citation verification passes → status: under_review   # enters review queue
   └─ citation verification fails → status: unknown        # enters rework pool (never silently dropped)
-  │  spwg review list / confirm / reject          # human review
+  │  spwg review list / confirm / reject / rework / supersede   # human review
   ▼
 confirmed specs
   │  ── hand-off point (see 11.5) ──
@@ -84,12 +84,13 @@ If the store doesn't exist, it is created with `create:true, sourceRoot:repoRoot
    the rework pool with `unknown` status, until it is fixed or dispositioned.
 2. **unknown cannot be confirmed**: the lifecycle forbids `unknown → confirmed` (the gate directly
    rejects it, exit 1). The only legal way out is rework.
-3. **rework**: after fixing the candidate (correct citation/digest), run `spwg seed` again —
-   upsert with the same id moves the status `unknown → under_review` (a legal transition), then go through human
-   confirm.
+3. **rework**: after fixing the candidate (correct citation/digest), run `spwg review rework <id>` (or
+   re-run `spwg seed` with the corrected candidate) — upsert with the same id moves the status
+   `unknown → under_review` (a legal transition), then go through human confirm.
 4. **verify covers everything**: `spwg verify --store` verifies the citations of **all** nodes in the store (including
-   unknown) — a broken citation in the rework pool will make verify fail,
-   unless it is rejected or fixed first. This guarantees the rework pool won't be forgotten.
+   unknown) — a broken citation in the rework pool will make verify fail, unless it is fixed (or the spec is
+   deleted) first. Rejecting only changes status to `unknown`; it does not clear the citation, so the gate still
+   fails. This guarantees the rework pool won't be forgotten.
 
 ## 11.5 Hand-off point with the forward flow
 

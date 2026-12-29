@@ -47,7 +47,7 @@ If you must modify upstream skill content, note the differences and reasons in t
 2. Create empty `packages/orchestration`, `packages/skills`, `packages/core`.
 3. Add LICENSE and root README.
 4. Copy this spec document to `docs/specs/`.
-5. Write down the chosen integration strategy (suggestion: reference wagui and superpowers skills via dependency/submodule).
+5. Write down the chosen integration strategy. (Superseded: the project adopted **Option B vendoring** — wagui core → `packages/spec-core`, wagui mcp → `packages/spec-mcp`, skills → `packages/skills/`; see `07-DIRECTORY-STRUCTURE.md` §7.2. The dependency/submodule suggestion below is kept only as the original Phase 0 proposal.)
 6. Check against the Phase 0 acceptance checklist, and only proceed to Phase 1 after everything is checked.
 
 ## 10.7 Output and reporting format

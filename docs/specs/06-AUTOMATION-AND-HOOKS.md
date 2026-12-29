@@ -40,8 +40,8 @@ Orchestration must implement the following gates (block if not passed):
 | `specs_bound` | Valid `spec_ids[]` has been produced | Stay in SPEC_BINDING |
 | `plan_has_spec_ids` | Every task has a non-empty spec_ids | Require the plan to be fixed |
 | `tests_pass` | Tests pass | Stay in VERIFYING |
-| `citations_ok` | Relevant citations pass verification (or a legitimate override) | Stay in VERIFYING |
-| `no_blocking_drift` | No blocking items in the drift check (or a legitimate override) | Stay in VERIFYING / FINISHING |
+| `citations_ok` | Relevant citations pass verification (or a legitimate override) | Block `DONE` (stay in `FINISHING`) |
+| `no_blocking_drift` | No blocking items in the drift check (or a legitimate override) | Block `DONE` (stay in `FINISHING`) |
 | `review_done` | Critical issues from code review have been handled | Stay in REVIEWING |
 
 ## 6.5 Recommended Hook Points (implement according to harness capabilities)

@@ -18,6 +18,9 @@ All design decisions, implementation tasks, and verification results must ultima
 
 ### Recommended Lifecycle States
 
+> **Superseded by §5.8.0** — the states below were never written into the Spec Store; see
+> §5.8.0 for the shipped lifecycle (`generated`/`under_review`/`confirmed`/`superseded`/`deleted`/`unknown`).
+
 ```
 proposed       → just created from the design; no reliable citation yet
 under_review   → entered review
@@ -184,7 +187,8 @@ The strategy was revised from "relying on the external wagui MCP (the original A
    `private: true`), so dependency is not feasible; and the product positioning is that
    "users install only one set of superwagui and no longer install superpowers and wagui".
 2. **Approach**: wagui core → `packages/spec-core/`; wagui mcp → `packages/spec-mcp/`,
-   with 16 tools renamed `wg_*` → `swg_*` (to avoid naming collisions); handler logic, the state
+   with 16 tools renamed `wg_*` → `swg_*` (to avoid naming collisions); superwagui has since added
+   7 more `swg_*` extension tools — **23 total** (see root `README.md`); handler logic, the state
    machine, and the `confirmed` citation-verified gate are modified by **zero** (all iron rules
    in §5.8 of this document are preserved; the equivalent tools in superwagui for the
    `wg_verify_citations` / `wg_check_drift` mentioned above are

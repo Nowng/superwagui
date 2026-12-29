@@ -50,7 +50,7 @@ Before declaring "Phase X complete," the coding agent must check and satisfy eac
 - [x] `node packages/spec-mcp/dist/index.js` can start the stdio server ("[superwagui-mcp] listening on stdio")
 - [x] The demo script (`scripts/phase2-demo.mjs`) switched to the built-in server; the whole flow does not depend on `repo/wagui` or external installation; PHASE2 DEMO PASS (including the hard-track negative case)
 - [x] The skill contracts (spwg-bind-design-to-specs / spwg-plan-with-specs) switched to `swg_*`
-- [x] The 15 superpowers skills were incorporated into `packages/skills/` (original names kept); residual `superpowers:` references have been cleared (grep returns zero)
+- [x] The superpowers skills were incorporated into `packages/skills/` (9 superpowers-derived skills remain after v1.1 pruning, plus 6 `spwg-*` pipeline skills added by superwagui); residual `superpowers:` references have been cleared (grep returns zero)
 - [x] `NOTICE.md` has complete MIT notices for both upstreams (wagui © 2026 Nowng, superpowers © 2025 Jesse Vincent)
 - [x] `pnpm test` (35 files / 237 tests) / `pnpm typecheck` / demo all pass
 
@@ -126,7 +126,7 @@ Known limitation: actual injection verification at the pi session level requires
 > proposed by `docs/superwagui/plans/2026-12-26-phase-7-multi-harness-polish.md`, recorded per execution rule 4.
 
 - [x] `spwg help` lists all subcommands; unknown subcommands get approximate suggestions; a corrupted session file gives an actionable error message
-  - `spwg help` lists 15 subcommands (cli.ts SUBCOMMANDS); unknown → editDistance approximate suggestion (cli.ts suggestSubcommand); corrupt session → `session file corrupt` actionable error (cli.ts:247/320) + tests cli.test.ts:1128/1170 (commit 59341ac)
+  - `spwg help` lists 17 subcommands (cli.ts SUBCOMMANDS: status, validate-specs, validate-plan, verify, override, advance, record, plan, scan, seed, review, coverage, dossier, doctor, repair, version, help); unknown → editDistance approximate suggestion (cli.ts suggestSubcommand); corrupt session → `session file corrupt` actionable error + tests cli.test.ts (commit 59341ac; `repair`/`version` added in v1.6/v1.8)
 - [x] `spwg doctor` can diagnose common problems (session missing/corrupt, store cannot be opened, facts missing or stale, gate blocking reasons, unknown pool) and output actionable hints
   - `spwg doctor` (cli.ts runDoctor, commit 59341ac) checks session/store/facts/gates/unknown pool item by item and prints hints
 - [x] ~~The fast path has strict criteria and a recording mechanism (`sw fastpath`); the `sw-fast-path` skill exists with trigger conditions/input/output/failure behavior clearly written~~ **REMOVED in v1.1 (WS0)** — command, skill, and API removed; every change goes through the full pipeline

@@ -76,7 +76,7 @@ The coding agent must proceed **in phase order**, and may move to the next phase
 
 **Work items**:
 1. Vendor wagui core as `packages/spec-core`; vendor wagui mcp as `packages/spec-mcp`, with tools renamed `wg_*` → `swg_*` (zero modifications to the core state machine and confirmed gate).
-2. Bring the 15 superpowers skills into `packages/skills/`, removing leftover `superpowers:` references.
+2. Bring the superpowers skills into `packages/skills/` (9 superpowers-derived skills remain after v1.1 pruning, plus 6 `spwg-*` pipeline skills added by superwagui), removing leftover `superpowers:` references.
 3. Switch the demo and skill contracts to the built-in server; `NOTICE.md` states dual-upstream MIT attribution.
 
 **Acceptance**: See `docs/superwagui/plans/2026-12-26-phase-2.5-vendor-swg-mcp.md`.
@@ -171,6 +171,6 @@ The coding agent must proceed **in phase order**, and may move to the next phase
 
 1. **Do only one Phase at a time**.
 2. Only start the next Phase after completing the current Phase's acceptance criteria.
-3. At the end of each Phase, update the "current progress" section in the root README.
+3. At the end of each Phase, update the root README (usage / progress) so it reflects the shipped state.
 4. If a contradiction in the spec is found, first record the issue and propose a change, rather than silently deviating from the spec.
 5. Prioritize the correctness of gates and the state machine, then pursue more features.
