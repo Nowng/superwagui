@@ -159,6 +159,29 @@ proxy (e.g. `{ tool: "swg_store_open", root: "." }`).
 - `swg_pipeline_advance` — advance the pipeline (refuses illegal transitions)
 - `swg_pipeline_record` — record a decision event that gates consume
 
+## Prerequisites
+
+Before installing superwagui, ensure your system meets these requirements:
+
+### Required
+
+- **Node.js ≥ 22.5** — the spec store index uses Node's builtin `node:sqlite` module. On older Node versions, the CLI falls back to a slower file-scan mode (not recommended for large projects).
+- **[pi](https://github.com/badlogic/pi-mono)** (or a compatible MCP-capable harness) — superwagui is designed as a pi package. Claude Code and Cursor templates are provided in `extensions/`.
+
+### Optional
+
+- **pnpm** — only needed if you're building from source or installing dependencies manually. The pre-built bundles (`bin/spwg.mjs`, `bin/spec-mcp.mjs`) have zero runtime dependencies.
+- **tree-sitter grammars** — required for `spwg scan` fact extraction (language-aware code analysis). Without them, `spwg scan` still works but uses simpler regex-based extraction. Install via `pnpm install` in the package directory.
+
+### Verification
+
+After installation, verify your setup:
+
+```sh
+spwg doctor    # checks Node version, spec store health, and common issues
+spwg status    # shows pipeline state and any blocking gates
+```
+
 ## Installation
 
 ### Automatic (recommended)
