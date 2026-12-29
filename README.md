@@ -105,7 +105,12 @@ either: completion is gated.
   returns actionable fix suggestions.
 - **Reverse path** — scan a codebase for facts, mine them into EARS candidates,
   seed them into the store, and drive a review queue until they are confirmed and
-  can rejoin the forward lifecycle.
+  can rejoin the forward lifecycle. The scanner supports **24 languages**: C, C++,
+  Go, Java, JavaScript, Kotlin, Python, Ruby, Rust, TypeScript, Bash, SQL, HTML,
+  CSS, JSON, YAML, TOML, Markdown, Shell, PHP, Scala, Erlang, Elixir, and
+  Dockerfile. Seven languages (C, C++, Go, JavaScript, Python, Rust, TypeScript)
+  use tree-sitter grammars for structural precision when the optional native
+  extras are installed; the rest use regex-based extraction.
 - **Plan coverage** — `spwg plan coverage` reports which specs are covered by
   planned tasks and which tasks lack spec bindings.
 - **Doctor & status** — `spwg doctor` diagnoses session, store, facts, gates, and
