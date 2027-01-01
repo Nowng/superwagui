@@ -132,7 +132,9 @@ exists for every command accepting `--store`.
     `runSeed` does pass `create: true` (`packages/orchestration/src/cli.ts`),
     so `seed --store <subdir>` inside a marked project previously bootstrapped
     a nested skeleton; fail-fast now rejects that invocation — spec-compliant,
-    since every `--store` command outside a project root exits 2. Workaround
+    since every `--store` command inside a marked project exits 2 when the named
+    path lacks its own `.superwagui` (a path with no marker ancestor anywhere
+    fails later, exit 1, via `openStoreOrExit`). Workaround
     for a deliberate nested store: `mkdir -p <subdir>/.superwagui/specs`
     first, which satisfies the marker check.)
   - Else pass through; `SpecStore.open`'s existing "not a store" error stands
