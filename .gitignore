@@ -3,3 +3,4 @@ dist/
 /repo/
 /.superwagui/
 docs/perf/baseline.local.json
+.worktrees/
