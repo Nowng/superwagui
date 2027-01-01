@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SpecNode } from "../../models/index.js";
-import { SpecStore } from "../store.js";
+import { computeDigest } from "../../verify/digest.js";
+import { SpecStore, SpecStoreError } from "../store.js";
 
 /**
  * Review-history ownership in upsert (spec upsert.review-store-owned).
@@ -93,5 +94,42 @@ describe("upsert review ownership", () => {
     } finally {
       reloaded.close();
     }
+  });
+});
+
+describe("superseded gate via upsert (design §4)", () => {
+  // The review-presence half of the gate (`missing_review_event`) is
+  // unreachable through upsert by construction: the store appends its own
+  // transition event to the review history before evaluating the gate, so
+  // review.length >= 1 always holds on this path. These tests pin the
+  // successor-edge half (spec upsert.gate-uses-store-history).
+  beforeEach(() => {
+    writeFileSync(join(sourceRoot, "target.c"), "line one\nline two\n");
+  });
+
+  const verified = () => ({
+    path: "target.c",
+    startLine: 1,
+    endLine: 2,
+    digest: computeDigest(join(sourceRoot, "target.c"), 1, 2),
+    certainty: "static" as const,
+  });
+
+  it("rejects upsert to superseded without a supersedes edge", () => {
+    store.upsert(NODE({ status: "under_review", sources: [verified()] }));
+    store.transition(ID, "confirmed");
+    const toSupersede = () =>
+      store.upsert({ ...store.get(ID)!, status: "superseded" }, { by: "tester", note: "replace" });
+    expect(toSupersede).toThrow(SpecStoreError);
+    expect(toSupersede).toThrow(/missing_successor_edge/);
+  });
+
+  it("accepts upsert to superseded once a supersedes edge exists", () => {
+    store.upsert(NODE({ status: "under_review", sources: [verified()] }));
+    store.transition(ID, "confirmed");
+    store.upsert(NODE({ id: "req.repl", title: "Replacement" }));
+    store.link(ID, { type: "supersedes", to: "req.repl" });
+    store.upsert({ ...store.get(ID)!, status: "superseded" }, { by: "tester", note: "replaced" });
+    expect(store.get(ID)!.status).toBe("superseded");
   });
 });
