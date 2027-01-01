@@ -24,7 +24,7 @@
 // the discovered project root; with no session file, reports a fresh IDLE
 // pipeline.
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   SpecStore,
   SpecStoreError,
@@ -45,12 +45,14 @@ import {
   GATE_BY_TARGET,
   OVERRIDABLE_GATES,
   PIPELINE_STATES,
+  PROJECT_MARKER,
   Pipeline,
   NoPlanError,
   PlanCoverage,
   SpecService,
   discoverProjectRoot,
   evaluateGates,
+  findMarkerAncestor,
   legalNext,
   runVerification,
   validatePlanBinding,
@@ -198,6 +200,7 @@ function main(argv: string[]): void {
   }
   if (subcommand === 'status') {
     const { positionals, flags } = parseFlags(argv.slice(1), COMMAND_FLAGS.status, 'status');
+    assertStoreRoot(flags['store'], 'status');
     if (positionals.length > 0) {
       process.stderr.write(`status takes no positional arguments, got: ${positionals.join(', ')}\n`);
       process.exit(2);
@@ -391,10 +394,34 @@ function openStoreOrExit(root: string): SpecStore {
   }
 }
 
+// ── fail-fast store-root validation (cli.store-root.fail-fast) ──────────
+
+// An explicit --store must be a project root (the directory containing
+// .superwagui/). When it is not but an ancestor IS, the caller pointed at a
+// subdirectory (e.g. .superwagui/specs) — exit 2 with a hint naming the
+// ancestor root BEFORE any session load, store write, or gate run. Previously
+// such a path silently loaded/created a nested junk session under the
+// subdirectory. Discovered default roots (storeRoot undefined) are never
+// rejected; a path with no marker ancestor passes through to the command's
+// own store error.
+function assertStoreRoot(storeRoot: string | undefined, cmd: string): void {
+  if (storeRoot === undefined) return;
+  const resolved = resolve(storeRoot);
+  if (existsSync(join(resolved, PROJECT_MARKER))) return;
+  const ancestor = findMarkerAncestor(resolved);
+  if (ancestor === null) return;
+  process.stderr.write(
+    `${cmd}: --store ${storeRoot} is not a project root (no ${PROJECT_MARKER}/ directory here), ` +
+      `but ${ancestor} is — re-run with --store ${ancestor} or run from inside it.\n`,
+  );
+  process.exit(2);
+}
+
 // ── spwg doctor ──────────────────────────────────────────────────────────
 
 function runDoctor(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.doctor, 'doctor');
+  assertStoreRoot(flags['store'], 'doctor');
   if (positionals.length > 0) {
     process.stderr.write(`doctor takes no positional arguments, got: ${positionals.join(', ')}\n`);
     process.exit(2);
@@ -524,6 +551,7 @@ function runDoctor(args: string[]): void {
 // reloads. Mirrors the MCP swg_repair tool.
 function runRepair(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.repair, 'repair');
+  assertStoreRoot(flags['store'], 'repair');
   if (positionals.length > 0) {
     process.stderr.write(`repair takes no positional arguments, got: ${positionals.join(', ')}\n`);
     process.exit(2);
@@ -559,6 +587,7 @@ function runRepair(args: string[]): void {
 
 function runVerify(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.verify, 'verify');
+  assertStoreRoot(flags['store'], 'verify');
   if (positionals.length > 0) {
     process.stderr.write(`verify takes no positional arguments (got: ${positionals.join(', ')})\n`);
     process.exit(2);
@@ -658,6 +687,7 @@ function runVerify(args: string[]): void {
 // known and by/reason must be non-empty, otherwise exit 2.
 function runOverride(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.override, 'override');
+  assertStoreRoot(flags['store'], 'override');
   const [gate, ...rest] = positionals;
   if (rest.length > 0) {
     process.stderr.write(`override takes exactly one <gate> argument (got extra: ${rest.join(', ')})\n`);
@@ -692,6 +722,7 @@ function runOverride(args: string[]): void {
 // session file a fresh IDLE pipeline is used, then the result is saved.
 function runAdvance(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.advance, 'advance');
+  assertStoreRoot(flags['store'], 'advance');
   const [target] = positionals;
   if (positionals.length !== 1 || !target) {
     process.stderr.write(
@@ -761,6 +792,7 @@ function runAdvance(args: string[]): void {
 // Each target saves the session and prints a one-line summary.
 function runRecord(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.record, 'record');
+  assertStoreRoot(flags['store'], 'record');
   const [what, ...rest] = positionals;
   if (rest.length > 0) {
     process.stderr.write(`record takes exactly one <what> argument (got extra: ${rest.join(', ')})\n`);
@@ -905,6 +937,7 @@ function runRecord(args: string[]): void {
 // itself comes from the shared PlanCoverage service (v1-1.ws4.plan-coverage).
 function runPlan(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.plan, 'plan');
+  assertStoreRoot(flags['store'], 'plan');
   const action = positionals[0];
   if (action !== 'coverage' || positionals.length > 1) {
     process.stderr.write('plan requires an action: "coverage"\n');
@@ -1007,6 +1040,7 @@ function runScan(args: string[]): void {
 
 function runSeed(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.seed, 'seed');
+  assertStoreRoot(flags['store'], 'seed');
   const file = positionals[0];
   if (!file || positionals.length > 1) {
     process.stderr.write('seed requires exactly one <candidates.json> argument\n');
@@ -1094,6 +1128,7 @@ function runSeed(args: string[]): void {
 
 function runReview(args: string[]): void {
   const { positionals, flags } = parseFlags(args, COMMAND_FLAGS.review, 'review');
+  assertStoreRoot(flags['store'], 'review');
   const action = positionals[0];
   if (!action || !['list', 'confirm', 'reject', 'rework', 'supersede'].includes(action)) {
     process.stderr.write(
@@ -1267,6 +1302,7 @@ const COVERAGE_KINDS = ['function', 'macro', 'class'] as const;
 
 function runCoverage(args: string[]): void {
   const { flags } = parseFlags(args, COMMAND_FLAGS.coverage, 'coverage');
+  assertStoreRoot(flags['store'], 'coverage');
   // v1.2 WS3: --store is optional — the default is the discovered project root.
   const storeRoot = flags['store'] ?? discoverProjectRoot();
   const kind = flags['kind'];
@@ -1366,6 +1402,7 @@ function runCoverage(args: string[]): void {
 
 function runDossier(args: string[]): void {
   const { flags } = parseFlags(args, COMMAND_FLAGS.dossier, 'dossier');
+  assertStoreRoot(flags['store'], 'dossier');
   const outDir = flags['out'];
   if (!outDir) {
     process.stderr.write('dossier requires --out <dir>\n');

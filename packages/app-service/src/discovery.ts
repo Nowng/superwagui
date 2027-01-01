@@ -27,3 +27,21 @@ export function discoverProjectRoot(startDir: string = process.cwd()): string {
     dir = parent;
   }
 }
+
+/**
+ * The nearest directory containing `.superwagui/`, walking up from `startDir`
+ * (inclusive). Unlike `discoverProjectRoot`, returns `null` when no ancestor
+ * has the marker — callers that must distinguish "this path IS a project
+ * root" / "an ancestor IS" / "nothing IS" need all three answers
+ * (cli.store-root.fail-fast).
+ */
+export function findMarkerAncestor(startDir: string): string | null {
+  let dir = resolve(startDir);
+  if (existsSync(join(dir, PROJECT_MARKER))) return dir;
+  for (;;) {
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+    if (existsSync(join(dir, PROJECT_MARKER))) return dir;
+  }
+}

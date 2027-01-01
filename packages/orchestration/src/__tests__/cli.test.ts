@@ -148,3 +148,42 @@ describe('spwg session commands reject the store-only --repo flag (v1.8 WS5)', (
     expect(accepted.code).toBe(0);
   });
 });
+
+// cli.store-root.fail-fast: an explicit --store that is not a project root
+// while an ancestor IS one means the caller pointed at a subdirectory (e.g.
+// .superwagui/specs). Fail fast with exit 2 and a hint naming the ancestor
+// root BEFORE any session load, store write, or gate run — previously the
+// command happily created a nested junk session under the subdirectory.
+// Discovered default roots are never rejected, and a path with no marker
+// ancestor passes through to the command's own store error.
+describe('spwg fails fast on an explicit --store that is not a project root (cli.store-root.fail-fast)', () => {
+  it('advance --store <root>/.superwagui/specs exits 2 with an ancestor hint and writes no session', () => {
+    const root = freshRoot();
+    const specs = join(root, '.superwagui', 'specs');
+    mkdirSync(specs, { recursive: true });
+    const r = runCli(['advance', 'CLARIFYING', '--store', specs]);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain(`--store ${root}`); // the hint must name the ancestor project root
+    // No nested junk session under specs/, and nothing written at the real root.
+    expect(existsSync(join(specs, '.superwagui', 'session.json'))).toBe(false);
+    expect(existsSync(sessionFile(root))).toBe(false);
+  });
+
+  it('a path deeper than specs/ and a trailing-slash form get the same hint', () => {
+    const root = freshRoot();
+    const deep = join(root, '.superwagui', 'specs', 'requirements');
+    mkdirSync(deep, { recursive: true });
+    const r = runCli(['status', '--store', `${deep}/`]);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain(`--store ${root}`);
+    expect(existsSync(join(deep, '.superwagui'))).toBe(false);
+  });
+
+  it('a path with no marker ancestor passes through to the command\'s own error, not the hint', () => {
+    const root = freshRoot(); // no .superwagui anywhere up the tree
+    const r = runCli(['repair', '--store', root]);
+    expect(r.code).toBe(1); // the store's own error (openStoreOrExit), not fail-fast
+    expect(r.stderr).toContain('store open failed');
+    expect(r.stderr).not.toContain('is not a project root');
+  });
+});
