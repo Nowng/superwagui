@@ -203,7 +203,10 @@ export function createWaguiServer(): McpServer {
   server.registerTool(
     "swg_spec_upsert",
     {
-      description: "Create or update a spec node. Idempotent per id; lifecycle gates enforced in core.",
+      description:
+        "Create or update a spec node. Idempotent per id; lifecycle gates enforced in core. " +
+        "Review history is store-owned: on update an incoming node.review array is ignored, " +
+        "manual review events are appended through the note interface (swg_spec_note / by+note).",
       inputSchema: {
         // W-5: expose the real SpecNode schema so tools/list teaches the shape
         // (ids, EARS enum, sources) up front instead of letting callers guess.

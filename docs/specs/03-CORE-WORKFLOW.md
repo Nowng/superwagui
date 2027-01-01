@@ -94,6 +94,11 @@ User Request
 - `swg_spec_link`
 - `swg_scan` when necessary (if there is existing code to reference)
 
+**Review-history semantics (upsert)**:
+- Review history is store-owned: `swg_spec_upsert` appends only store-generated review events.
+- On update, an incoming `node.review` array is ignored — it cannot rewrite or duplicate history.
+- Manual review events are appended through the note interface (`swg_spec_note`).
+
 **Completion criteria**:
 - Spec nodes corresponding to this Design exist in the Spec Store, with a stable `spec_id` list available for subsequent tasks to reference.
 

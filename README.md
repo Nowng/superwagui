@@ -132,7 +132,9 @@ proxy (e.g. `{ tool: "swg_store_open", root: "." }`).
 - `swg_spec_get` — fetch a single spec node by id
 - `swg_spec_query` — structured filter (status / type / nature / missing evidence)
 - `swg_spec_search` — full-text / substring search over node content
-- `swg_spec_upsert` — create or update a spec node (idempotent; gates enforced)
+- `swg_spec_upsert` — create or update a spec node (idempotent; gates enforced).
+  Review history is store-owned: an incoming `review` array is ignored on update;
+  manual review events are appended through the note interface (`swg_spec_note`).
 - `swg_spec_transition` — move a spec node through the lifecycle state machine
 - `swg_spec_link` — add or remove a typed edge between two spec nodes
 - `swg_spec_note` — append a review note to a spec node
