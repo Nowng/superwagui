@@ -127,9 +127,14 @@ exists for every command accepting `--store`.
     `--store <path> is not the project root — the spec store lives at
     <ancestor>/.superwagui/specs; pass <ancestor> (the directory containing
     .superwagui/)`. Wording is a suggestion, not an assertion (a monorepo
-    subproject may deliberately want its own store — but no CLI command creates
-    one today: `create: true` appears only in spec-core tests, so nothing
-    regresses).
+    subproject may deliberately want its own store — but the documented
+    contract is that `--store` names a project root. Post-review correction:
+    `runSeed` does pass `create: true` (`packages/orchestration/src/cli.ts`),
+    so `seed --store <subdir>` inside a marked project previously bootstrapped
+    a nested skeleton; fail-fast now rejects that invocation — spec-compliant,
+    since every `--store` command outside a project root exits 2. Workaround
+    for a deliberate nested store: `mkdir -p <subdir>/.superwagui/specs`
+    first, which satisfies the marker check.)
   - Else pass through; `SpecStore.open`'s existing "not a store" error stands
     (no better hint exists).
 - Wire into every command that consumes `--store` (lines listed in
