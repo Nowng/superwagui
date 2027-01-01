@@ -1,6 +1,6 @@
 # superwagui — Fix: upsert review duplication & `--store` root fail-fast
 
-Status: **Proposed** — awaiting human approval.
+Status: **Approved** by Nowng, 2027-01-01.
 Date: 2027-01-01
 
 Two agent-reported issues, both empirically reproduced against HEAD (`bffdedd`):
