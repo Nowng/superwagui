@@ -360,7 +360,7 @@ export class SpecStore {
       const ctx = {
         ...this.verificationCtx(parsed),
         edges: parsed.edges,
-        review: [...parsed.review, { at: today(), by: opts.by ?? "agent", action: "transition" as const }],
+        review: [...existing.node.review, { at: today(), by: opts.by ?? "agent", action: "transition" as const }],
       };
       const gate = canTransition(existing.node.status, parsed.status, ctx);
       if (!gate.ok) {
@@ -379,9 +379,11 @@ export class SpecStore {
         );
       }
     }
+    // Review history is store-owned: on update the incoming node's review
+    // array is ignored (spec upsert.review-store-owned); on create the
+    // incoming array is the initial history (seed/import flows).
     const review: ReviewEvent[] = [
-      ...(existing?.node.review ?? []),
-      ...parsed.review,
+      ...(created ? parsed.review : existing.node.review),
       {
         at: today(),
         by: opts.by ?? "agent",
