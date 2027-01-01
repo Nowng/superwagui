@@ -263,7 +263,7 @@ describe('verify CLI', () => {
   it('runs tests but fails citations and drift without a store root', () => {
     const { dir, cleanup } = makeWorkspace();
     try {
-      const { stdout, status } = runCli(['verify', '--test-cmd', 'true'], dir);
+      const { stdout, stderr, status } = runCliFull(['verify', '--test-cmd', 'true'], dir);
       expect(status).toBe(1);
       const report = JSON.parse(stdout);
       expect(report.ok).toBe(false);
@@ -276,11 +276,11 @@ describe('verify CLI', () => {
       // The report must tell a human exactly which override to record.
       expect(byId.citations.suggestions.join(' ')).toContain('spwg override citations_ok');
       expect(byId.drift.suggestions.join(' ')).toContain('spwg override no_blocking_drift');
-      // Results land in the session so gates consume them.
-      const session = JSON.parse(readFileSync(join(dir, '.superwagui', 'session.json'), 'utf8'));
-      expect(session.ctx.testsPassed).toBe(true);
-      expect(session.ctx.citationsPassed).toBe(false);
-      expect(session.ctx.driftPassed).toBe(false);
+      // cli.verify.no-session-on-store-failure: with no openable store the
+      // fold is NOT recorded — no session file is created, stderr says so,
+      // and the stdout JSON report is the source of truth.
+      expect(stderr).toContain('were not recorded');
+      expect(existsSync(join(dir, '.superwagui', 'session.json'))).toBe(false);
     } finally {
       cleanup();
     }

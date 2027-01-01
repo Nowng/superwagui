@@ -85,8 +85,11 @@ describe('spwg session commands honor --store (v1.8 WS1)', () => {
   it('verify --store loads the session from the store root and persists the fold (T3)', () => {
     const root = freshRoot();
     runCli(['advance', 'CLARIFYING', '--store', root]);
-    // No spec store here, so citations/drift gates fail (exit 1), but the tests
-    // gate passes with a trivial command and the fold must still be persisted.
+    // A specs/ dir makes the store openable; citations/drift still fail (the
+    // store is empty and the sourceRoot is not a code repo), so the exit
+    // stays 1, but the tests gate passes with a trivial command and the fold
+    // must still be persisted.
+    mkdirSync(join(root, '.superwagui', 'specs'), { recursive: true });
     const r = runCli(['verify', '--store', root, '--test-cmd', 'true']);
     expect(r.code).toBe(1);
     const session = readSession(root);
@@ -185,5 +188,33 @@ describe('spwg fails fast on an explicit --store that is not a project root (cli
     expect(r.code).toBe(1); // the store's own error (openStoreOrExit), not fail-fast
     expect(r.stderr).toContain('store open failed');
     expect(r.stderr).not.toContain('is not a project root');
+  });
+});
+
+// cli.verify.no-session-on-store-failure: verify must never create or modify
+// a session file when the spec store could not be opened — the fold
+// (recordVerification + save) belongs to a successful store load only. The
+// stdout JSON report stays the source of truth for the run itself.
+describe('spwg verify records no session fold when the store cannot be opened (cli.verify.no-session-on-store-failure)', () => {
+  it('a store-open failure creates no session file and says the fold was not recorded', () => {
+    const root = freshRoot(); // empty, no marker ancestor anywhere → fail-fast passes through
+    const r = runCli(['verify', '--store', root, '--test-cmd', 'true']);
+    expect(r.code).toBe(1); // citations/drift gates fail: store open failed
+    const report = JSON.parse(r.stdout);
+    expect(report.ok).toBe(false);
+    const tests = report.checks.find((c: { id: string; passed: boolean }) => c.id === 'tests');
+    expect(tests.passed).toBe(true); // the tests gate itself ran fine
+    expect(r.stderr).toContain('were not recorded');
+    expect(existsSync(join(root, '.superwagui', 'session.json'))).toBe(false); // no session created
+  });
+
+  it('an existing session is left byte-identical when the store cannot be opened', () => {
+    const root = freshRoot();
+    runCli(['advance', 'CLARIFYING', '--store', root]); // session exists; no specs → store open fails
+    const before = readFileSync(sessionFile(root), 'utf8');
+    const r = runCli(['verify', '--store', root, '--test-cmd', 'true']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('were not recorded');
+    expect(readFileSync(sessionFile(root), 'utf8')).toBe(before); // untouched
   });
 });

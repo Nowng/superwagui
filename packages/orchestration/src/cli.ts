@@ -677,8 +677,19 @@ function runVerify(args: string[]): void {
   }, pipeline.context.overrides);
 
   store?.close();
-  pipeline.recordVerification(report);
-  pipeline.save(sessionPath);
+  if (store) {
+    pipeline.recordVerification(report);
+    pipeline.save(sessionPath);
+  } else {
+    // cli.verify.no-session-on-store-failure: when the store could not be
+    // opened, the verification fold belongs to no session — creating or
+    // modifying a session file here would persist state the run could not
+    // fully evaluate. The stdout JSON report is the source of truth.
+    process.stderr.write(
+      'warning: the spec store could not be opened — verification results were not recorded ' +
+        'to the pipeline session; the JSON report on stdout is the source of truth for this run.\n',
+    );
+  }
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   process.exit(report.ok ? 0 : 1);
 }
